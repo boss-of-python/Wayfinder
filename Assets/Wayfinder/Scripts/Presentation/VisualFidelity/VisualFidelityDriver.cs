@@ -544,9 +544,12 @@ namespace Wayfinder.Presentation
         void OnGUI()
         {
             if (!showOnScreenLevelButton || !Application.isMobilePlatform) return;
-            const float w = 128f;
+            const float w = 176f;
             const float h = 46f;
-            if (GUI.Button(new Rect(10f, Screen.height - h - 10f, w, h), "FX LEVEL " + RequestedLevel + "  >"))
+            string label = EffectiveLevel != RequestedLevel
+                ? "FX LEVEL " + RequestedLevel + " (eff " + EffectiveLevel + ") >"
+                : "FX LEVEL " + RequestedLevel + "  >";
+            if (GUI.Button(new Rect(10f, Screen.height - h - 10f, w, h), label))
                 SetLevel((RequestedLevel + 1) % 10);
         }
 
