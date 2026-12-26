@@ -20,10 +20,11 @@ namespace Wayfinder.Presentation
     /// captured original, which is what makes a LEVEL 0 capture identical
     /// to the pre-ladder game.
     ///
-    /// UNITY-UNVERIFIED (KI-050): this file is type-checked against the URP
-    /// stub surface and syntax-checked headlessly; no editor has compiled or
-    /// run it yet. Motion blur is added by reflection so a URP version
-    /// without it degrades to a warning instead of a compile break.
+    /// Compiled by real Unity in cloud runs 51945791273+ (KI-056/057); still
+    /// unverified at runtime (KI-050): no editor/device has run it yet.
+    /// Shipped scenes enable digit-key switching, and mobile builds get the
+    /// on-screen FX button (KI-058). Motion blur is added by reflection so a
+    /// URP version without it degrades to a warning instead of a compile break.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class VisualFidelityDriver : MonoBehaviour
