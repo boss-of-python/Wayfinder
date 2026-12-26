@@ -330,8 +330,19 @@ namespace Wayfinder.Editor
                 }
 
                 // Fallback only if the package layout changes: ask URP to
-                // populate the current asset from its registered defaults.
+                // populate the current asset from its registered defaults,
+                // creating our own asset first when the renderer has none.
                 var current = renderer.postProcessData;
+                if (current == null)
+                {
+                    var dataType = Type.GetType(
+                        "UnityEngine.Rendering.Universal.PostProcessData, Unity.RenderPipelines.Universal.Runtime");
+                    if (dataType != null)
+                    {
+                        current = (PostProcessData)ScriptableObject.CreateInstance(dataType);
+                        AssetDatabase.CreateAsset(current, "Assets/Wayfinder/Settings/WayfinderPostProcessData.asset");
+                    }
+                }
                 if (current != null)
                 {
                     current.GetType().GetMethod("Populate",
@@ -340,7 +351,9 @@ namespace Wayfinder.Editor
                     EditorUtility.SetDirty(current);
                     if (HasPostProcessShaders(current))
                     {
-                        Debug.Log("[Wayfinder] URP populated the existing PostProcessData asset (KI-059 fallback).");
+                        renderer.postProcessData = current;
+                        EditorUtility.SetDirty(renderer);
+                        Debug.Log("[Wayfinder] URP populated a PostProcessData asset (KI-059 fallback).");
                         return;
                     }
                 }
