@@ -58,12 +58,62 @@ namespace Wayfinder.Editor
             var cam = cameraGo.AddComponent<Camera>();
             cam.fieldOfView = 60f; // §3.4 baseline
             cameraGo.AddComponent<AudioListener>();
+            // Visual-fidelity LEVEL driver (Docs/VISUAL_FIDELITY_LEVELS.md):
+            // starts at LEVEL 0 (today's look, restores everything it touches).
+            // Digit-key switching stays off in shipped scenes; enable it in the
+            // inspector for editor play, or drive it from capture/host code.
+            var fidelity = cameraGo.AddComponent<VisualFidelityDriver>();
+            fidelity.listenForDigitKeys = false;
             cameraGo.transform.position = new Vector3(0f, 6f, -10f);
         }
 
         static void Save(string name)
         {
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), $"{ScenesDir}/{name}.unity");
+        }
+
+        /// <summary>Sample LEVEL 1 avenue along the flat braking lane (centreline
+        /// x=0, z=0..300) plus the LEVEL 7 cone view its lamps register into.
+        /// Draw-only: InstancedScatterView adds no colliders or rigidbodies.</summary>
+        static void AddVisualFidelityAvenue(Transform parent)
+        {
+            var go = new GameObject("VisualFidelityAvenue");
+            go.transform.SetParent(parent, false);
+            var cones = go.AddComponent<VolumetricConeView>();
+            var view = go.AddComponent<InstancedScatterView>();
+            view.roadStart = new Vector3(0f, -0.1f, 0f);
+            view.roadEnd = new Vector3(0f, -0.1f, 300f);
+            view.coneView = cones;
+
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit == null)
+            {
+                Debug.LogWarning("[Wayfinder] URP Lit shader not found; sample avenue has no material and draws nothing.");
+                return;
+            }
+            view.partMaterial = GetOrCreateScatterMaterial(lit, false);
+            view.emissiveMaterial = GetOrCreateScatterMaterial(lit, true);
+        }
+
+        static Material GetOrCreateScatterMaterial(Shader shader, bool emissive)
+        {
+            string path = emissive
+                ? "Assets/Wayfinder/Settings/WayfinderScatterEmissiveMat.mat"
+                : "Assets/Wayfinder/Settings/WayfinderScatterMat.mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null) return existing;
+
+            var material = new Material(shader) { name = emissive ? "WayfinderScatterEmissive" : "WayfinderScatter" };
+            material.SetColor("_BaseColor", emissive ? new Color(0.35f, 0.28f, 0.20f, 1f) : new Color(0.62f, 0.58f, 0.52f, 1f));
+            if (emissive)
+            {
+                // HDR emission tint (prompt 7 values live on the profile/materials;
+                // this sample material uses a warm lamp glow).
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", new Color(2.2f, 1.4f, 0.55f, 1f));
+            }
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
 
         static void BuildBootstrap()
@@ -194,6 +244,20 @@ namespace Wayfinder.Editor
             driver.vehicle = vehicle;
             driver.input = router;
             driver.chaseCamera = camera;
+
+            // LEVEL capture references (Docs/VISUAL_FIDELITY_LEVELS.md): this is
+            // the desktop-reference scene, so the fidelity tier is High here and
+            // a sample LEVEL 1 avenue dresses the flat braking lane (visuals
+            // only — no colliders, LEVEL 0 unchanged).
+            var fidelityDriver = Camera.main.GetComponent<VisualFidelityDriver>();
+            if (fidelityDriver != null)
+            {
+                fidelityDriver.useTierOverride = true;
+                fidelityDriver.visualTier = VisualFidelityTier.High;
+                fidelityDriver.vehicleBody = vehicle.transform;
+                fidelityDriver.chaseCamera = camera;
+            }
+            AddVisualFidelityAvenue(root.transform);
 
             Save("PhysicsTestGround");
         }

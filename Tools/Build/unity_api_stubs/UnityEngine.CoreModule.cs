@@ -40,6 +40,7 @@ namespace UnityEngine
         public static T Instantiate<T>(T original, Vector3 position, Quaternion rotation) where T : Object => throw new NotImplementedException();
         public static T FindFirstObjectByType<T>() where T : Component => throw new NotImplementedException();
         public static T[] FindObjectsByType<T>(FindObjectsSortMode sortMode) where T : Component => throw new NotImplementedException();
+        public static T[] FindObjectsByType<T>(FindObjectsInactive findObjectsInactive, FindObjectsSortMode sortMode) where T : Component => throw new NotImplementedException();
         public static bool operator ==(Object a, Object b) => ReferenceEquals(a, b);
         public static bool operator !=(Object a, Object b) => !ReferenceEquals(a, b);
         public override bool Equals(object other) => ReferenceEquals(this, other);
@@ -48,6 +49,7 @@ namespace UnityEngine
     }
 
     public enum FindObjectsSortMode { None = 0, InstanceID = 1 }
+    public enum FindObjectsInactive { Exclude = 0, Include = 1 }
 
     public class ScriptableObject : Object
     {
@@ -189,6 +191,7 @@ namespace UnityEngine
         public Vector3 MultiplyPoint(Vector3 v) => throw new NotImplementedException();
         public Vector3 MultiplyVector(Vector3 v) => throw new NotImplementedException();
         public static Matrix4x4 identity => throw new NotImplementedException();
+        public static Matrix4x4 TRS(Vector3 pos, Quaternion q, Vector3 s) => throw new NotImplementedException();
     }
 
     public class GameObject : Object
@@ -738,6 +741,7 @@ namespace UnityEngine
         public void SetPixels32(Color32[] colors, int miplevel) => throw new NotImplementedException();
         public bool Resize(int width, int height) => throw new NotImplementedException();
         public bool Resize(int width, int height, TextureFormat format, bool hasMipMap) => throw new NotImplementedException();
+        public void ReadPixels(Rect source, int destX, int destY) => throw new NotImplementedException();
         public byte[] EncodeToPNG() => throw new NotImplementedException();
         public byte[] EncodeToJPG() => throw new NotImplementedException();
         public bool LoadImage(byte[] data) => throw new NotImplementedException();
@@ -758,6 +762,7 @@ namespace UnityEngine
         public RenderTexture(int width, int height, int depth) { }
         public bool useMipMap { get; set; }
         public static RenderTexture GetTemporary(int width, int height) => throw new NotImplementedException();
+        public void Release() => throw new NotImplementedException();
         public static void ReleaseTemporary(RenderTexture temp) => throw new NotImplementedException();
         public static RenderTexture active { get; set; }
     }
@@ -825,6 +830,8 @@ namespace UnityEngine
         public void SetVertices(Vector3[] inVertices) => throw new NotImplementedException();
         public void SetTriangles(int[] triangles, int submesh) => throw new NotImplementedException();
         public void SetUVs(int channel, List<Vector2> uvs) => throw new NotImplementedException();
+        public void SetUVs(int channel, Vector2[] uvs) => throw new NotImplementedException();
+        public void SetNormals(Vector3[] normals) => throw new NotImplementedException();
         public void MarkDynamic() => throw new NotImplementedException();
         public void UploadMeshData(bool markNoLongerReadable) => throw new NotImplementedException();
     }
@@ -947,8 +954,39 @@ namespace UnityEngine
         public static Color ambientEquatorColor { get; set; }
         public static Color ambientGroundColor { get; set; }
         public static float fogDensity { get; set; }
+        public static Color fogColor { get; set; }
+        public static FogMode fogMode { get; set; }
+        public static float fogStartDistance { get; set; }
+        public static float fogEndDistance { get; set; }
+        public static float reflectionIntensity { get; set; }
+        public static float ambientIntensity { get; set; }
+        public static Material skybox { get; set; }
         public static bool fog { get; set; }
         public static Light sun { get; set; }
+    }
+
+
+    public enum FogMode { Linear = 1, Exponential = 2, ExponentialSquared = 3 }
+
+    public enum ReflectionProbeMode { Baked = 0, Custom = 1, Realtime = 2 }
+    public enum ReflectionProbeRefreshMode { ViaScript = 0, EveryFrame = 1 }
+    public enum ReflectionProbeTimeSlicingMode { NoTimeSlicing = 0, AllFacesAtOnce = 1, IndividualFaces = 2 }
+
+    public class ReflectionProbe : Behaviour
+    {
+        public float intensity { get; set; }
+        public ReflectionProbeMode mode { get; set; }
+        public ReflectionProbeRefreshMode refreshMode { get; set; }
+        public ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; }
+        public bool boxProjection { get; set; }
+        public float blendDistance { get; set; }
+        public void Render() => throw new NotImplementedException();
+    }
+
+    public static class Graphics
+    {
+        public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, Matrix4x4[] matrices, int count) => throw new NotImplementedException();
+        public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, Matrix4x4[] matrices, int count, MaterialPropertyBlock properties, Rendering.ShadowCastingMode shadowCastingMode, bool receiveShadows, int layer, Camera camera) => throw new NotImplementedException();
     }
 
     public static class ColorUtility
@@ -1331,6 +1369,53 @@ namespace UnityEngine.Rendering
     }
 
     public struct ScriptableRenderContext { }
+
+    public abstract class VolumeParameter<T>
+    {
+        protected VolumeParameter(T value) { this.value = value; }
+        public T value { get; set; }
+        public bool overrideState { get; set; }
+    }
+
+    public sealed class MinFloatParameter : VolumeParameter<float>
+    {
+        public MinFloatParameter(float value, float min, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
+    public sealed class ClampedFloatParameter : VolumeParameter<float>
+    {
+        public ClampedFloatParameter(float value, float min, float max, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
+    public sealed class BoolParameter : VolumeParameter<bool>
+    {
+        public BoolParameter(bool value, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
+    public sealed class ColorParameter : VolumeParameter<UnityEngine.Color>
+    {
+        public ColorParameter(UnityEngine.Color value, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
+    public abstract class VolumeComponent : ScriptableObject
+    {
+        public bool active { get; set; }
+    }
+
+    public class VolumeProfile : ScriptableObject
+    {
+        public T Add<T>(bool overrideState = true) where T : VolumeComponent => throw new NotImplementedException();
+        public bool TryGet<T>(out T component) where T : VolumeComponent => throw new NotImplementedException();
+    }
+
+    public class Volume : Behaviour
+    {
+        public VolumeProfile profile { get; set; }
+        public VolumeProfile sharedProfile { get; set; }
+        public bool isGlobal { get; set; }
+        public float weight { get; set; }
+        public float priority { get; set; }
+    }
 }
 
 namespace UnityEngine.SceneManagement

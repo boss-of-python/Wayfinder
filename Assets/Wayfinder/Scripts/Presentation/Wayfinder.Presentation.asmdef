@@ -10,7 +10,8 @@
         "Wayfinder.Campaign",
         "Wayfinder.Platform",
         "Unity.InputSystem",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

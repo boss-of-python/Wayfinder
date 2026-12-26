@@ -274,3 +274,33 @@ All 25 relics (`5` sets × `5` biomes) have validated mainland `positionHint` co
 ## KI-048 — §8.4 60% exploration map coverage progression target (**resolved 2026-10-21**, `e70b6c4`)
 
 With the full `6,144 m` mainland coastal hydrology (`7,518 / 9,216` countable land cells), `26` validated mainland route edges (`maxGradeDegrees = 14.20°`), and placed POIs across all 5 biomes, `CampaignExplorationProgressionTests` reaches **`67.05%`** countable coverage by vehicle driving alone (`70.10%` with vista surveys), exceeding §8.4's unmodified `60%` Frontier Observatory finale requirement (`D-048`).
+
+---
+
+## KI-050 — Visual-fidelity LEVEL ladder: Unity/editor/device verification pending (opened 2026-12-26)
+
+**Severity:** Major for the ladder's claims; none for the shipped game (LEVEL 0 default, driver restores captured originals).
+
+`VisualFidelityDriver`, `InstancedScatterView`, `VolumetricConeView` + `SoftCone.shader`, `VisualCaptureCommands`, `PbrMaterialBuilder`, and the `ProjectSetup`/`SceneBuilder` wiring in D-050 are type-checked against hand-written URP stubs and syntax-checked headlessly, but **no Unity editor has compiled or run them** (same evidence class as KI-034's remainder). Unknowns include real URP 17.3 API drift in the Volume components, whether the code-created renderer picks up the reflection-wired `PostProcessData`, shader compilation of `SoftCone.shader`, edit-mode `Camera.Render()` post evaluation during captures, and every frame-rate/thermal number on device.
+
+**Next step (first editor session):** Setup Project → Build PBR Materials → Capture LEVEL 0 vs 9 → `Tools/Build/compare_screenshots.py` → look at both → record per-LEVEL frame times on the weakest target device. Until then, do not quote LEVEL frame rates or screenshot differences this batch did not produce.
+
+## KI-051 — LEVEL 8 per-pixel motion blur is the URP component only (fallback, 2026-12-26)
+
+The sheet asks for per-pixel reprojection blur (depth + previous camera matrix + moving objects, 12+ samples, hero/far sharp). `VisualFidelityProfile` carries the sample count and `WeatherMotionRules.MotionBlurWeight` encodes the mask rule (hero = 0, far = 0, speed ramp), and the driver enables URP's `MotionBlur` volume component **by reflection** when the installed URP provides it. A custom depth/history reprojection pass (with object-velocity handling) is not implemented; if the reflection misses, LEVEL 8 degrades to weather + camera lag with a console warning. Verify which path the pinned URP 17.3 actually takes during the KI-050 editor session.
+
+## KI-052 — LEVEL 5 planar reflections are a realtime-probe approximation (2026-12-26)
+
+The mirrored-camera half-resolution planar pass (with oblique near-plane clipping and normal-bent sampling) is not implemented: blind mirrored-projection code risks flipped winding/culling artefacts that cannot be checked without an editor. LEVEL 5 instead enables a realtime `ReflectionProbe` (box-projected, refreshed via script) plus the verified wet-roughness ladder (puddle 0.05 / damp 0.4 / dry 0.9) and Fresnel/darkening rules, which is the standard mobile wet-ground look. Implement the true planar pass only with capture-pair evidence on device.
+
+## KI-053 — LEVEL 7 volumetric ray marching replaced by soft cones on the mobile path (2026-12-26)
+
+Profile carries 24–32 steps at half resolution per the sheet, and `VolumetricConeView` draws additive soft cones for registered lamp emitters (nearest 12 from the avenue plan). The depth-aware ray-march pass (blue-noise jitter, edge-aware blur, ground-hugging mist) is not implemented — it is the single most device-expensive item on the ladder and must be introduced only with Moto-class frame-time evidence from KI-050. Cone look is also unverified until the shader compiles in a real editor.
+
+## KI-054 — LEVEL 9 split-tone (teal shadows / amber highlights) is approximated (2026-12-26)
+
+The final grade uses URP `ColorAdjustments` (exposure −0.35 for the hero, saturation ×0.92, slight contrast, warm-neutral filter) plus Vignette/FilmGrain/ChromaticAberration at the profile strengths. True per-luma split-toning needs a small custom post pass or LUT generation; the profile stores both tints (`GradeShadowTint`/`GradeHighlightTint`) so the pass can be dropped in without touching callers. Grain is URP's lookup grain; the seeded per-frame `WeatherMotionRules.GrainValue` helper exists for the custom pass/capture determinism. Judge the LEVEL 9 look only from the KI-050 capture pair.
+
+## KI-055 — LEVEL 4 GTAO pass not yet wired to a renderer feature (2026-12-26)
+
+Profile encodes the sheet's two radii (≈1 m corners, ≈15 cm gaps), sky-light-only invariant, and contact-shadow radius, and the driver enables the camera depth texture from LEVEL 4. The actual AO pass (URP SSAO renderer feature or a custom GTAO pass from depth+normals with edge-aware blur and black-and-white debug view) is not enabled by the driver: toggling renderer features blind was deliberately avoided because a wrong guess breaks editor builds (the PR #15 lesson). Wire it in the editor session (SSAO feature on `WayfinderRenderer.asset`, per-quality radius/intensity), then capture the AO-alone view the sheet asks for.

@@ -780,3 +780,26 @@ FINISH-01 (Implemented definitions; credits flow coded).
 4. M3 batch: `ScatterPlacer` (§7.6) + pure `WorldStreamer` planner with handle-leak tests (KI-017, QA case 12); slice terrain bake so the 1,024 m area has real relief (KI-027).
 5. Device: Moto G45 30-minute slice playtest (interruption/kill tests, 30 FPS budget) to close the M2 gate.
 6. Keep `python3 Tools/Build/headless_cs.py all` green on every batch.
+
+## 2026-12-26 — Visual-fidelity LEVEL ladder (D-050, KI-050…KI-055)
+
+The owner's three.js "10 Prompts for a Realistic Game" sheet is adapted to
+Unity/URP as a cumulative, seeded, tier-capped LEVEL 0–9 system
+(`Docs/VISUAL_FIDELITY_LEVELS.md`). **LEVEL 0 is the shipped default in
+every scene** (driver restores captured originals); nothing about gameplay,
+controls, camera placement, or object placement changes at any LEVEL.
+
+| Piece | Status |
+|---|---|
+| LEVEL/profile contract, tier caps, sheet numbers (emissives 2/10/6, AO radii, wet ladder, volumetric steps, motion samples, ACES grade) | **Verified (headless)** — `VisualFidelityTests`, 26 tests |
+| Procedural avenue plan: thousands of copies, ≤33 draw groups, road/camera clearance, LOD layers, lamps-in-line / pipes / signs-above-doors, half-lit windows (§prompt 2) | **Verified (headless)**; evidence: 1,971 instances / 25 batches (800 m avenue) |
+| PBR set generator + 13-material catalog + `visual_materials.json` parity (§prompt 3) | **Verified (headless)**; brick sheet in `Docs/evidence/visual-fidelity-2026-12-26/` |
+| Capture-pair contract + Python comparator with half-second metric (§prompts 1/10) | **Verified (headless)** — C# tests + 8 Python unit tests |
+| Unity driver / instanced view / cones+shader / capture rendering / PBR material build / setup+scene wiring | **Implemented, type-checked only** — no editor run this batch (KI-050) |
+| GTAO pass, planar RT pass, volumetric ray march, custom motion-blur reprojection, split-tone pass | **Blocked/documented** — KI-051…KI-055 with mobile approximations in place |
+
+Full-suite evidence for this batch is recorded in the batch report (headless
+`all`, Unity-API type check, content/economy/formula validators, Python
+tool tests). The M2/M5 gates are unchanged: the ladder is opt-in polish
+infrastructure, and no LEVEL frame rate or screenshot claim exists until
+the KI-050 editor session produces the first capture pair.
