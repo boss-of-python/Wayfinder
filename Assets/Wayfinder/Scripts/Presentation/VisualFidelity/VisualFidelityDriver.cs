@@ -33,6 +33,11 @@ namespace Wayfinder.Presentation
         public VisualFidelityTier visualTier = VisualFidelityTier.Balanced;
         public bool useTierOverride;
         public bool listenForDigitKeys = true;
+        /// <summary>On-screen "FX LEVEL n" button (a tap cycles 0->9->0). Drawn only
+        /// on mobile platforms, where there is no digit keyboard (KI-058); desktop
+        /// and editor captures never see it, so LEVEL 0 stays pixel-identical there.
+        /// Disable in the inspector to remove it from mobile gameplay too.</summary>
+        public bool showOnScreenLevelButton = true;
 
         [Header("References (auto-found when left empty)")]
         public Camera cameraOverride;
@@ -533,6 +538,15 @@ namespace Wayfinder.Presentation
                     rng.Range(-22f, 22f), rng.Range(0f, 22f), rng.Range(-22f, 22f));
                 _weatherSpeeds[i] = rng.Range(8f, 14f);
             }
+        }
+
+        void OnGUI()
+        {
+            if (!showOnScreenLevelButton || !Application.isMobilePlatform) return;
+            const float w = 128f;
+            const float h = 46f;
+            if (GUI.Button(new Rect(10f, Screen.height - h - 10f, w, h), "FX LEVEL " + RequestedLevel + "  >"))
+                SetLevel((RequestedLevel + 1) % 10);
         }
 
         void Update()

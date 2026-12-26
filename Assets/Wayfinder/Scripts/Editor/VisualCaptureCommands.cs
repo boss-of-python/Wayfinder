@@ -87,6 +87,7 @@ namespace Wayfinder.Editor
             Debug.LogWarning("[Wayfinder] Capture scene has no VisualFidelityDriver; adding one to the camera in memory (scene is not saved).");
             driver = cam.gameObject.AddComponent<VisualFidelityDriver>();
             driver.listenForDigitKeys = false;
+            driver.showOnScreenLevelButton = false;
             return driver;
         }
 

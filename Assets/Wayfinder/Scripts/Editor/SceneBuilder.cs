@@ -59,11 +59,14 @@ namespace Wayfinder.Editor
             cam.fieldOfView = 60f; // §3.4 baseline
             cameraGo.AddComponent<AudioListener>();
             // Visual-fidelity LEVEL driver (Docs/VISUAL_FIDELITY_LEVELS.md):
-            // starts at LEVEL 0 (today's look, restores everything it touches).
-            // Digit-key switching stays off in shipped scenes; enable it in the
-            // inspector for editor play, or drive it from capture/host code.
+            // starts at LEVEL 0 (today's look exactly; it restores everything
+            // it touches). Digit keys 0-9 switch it live (PDF prompt 1) and
+            // the on-screen FX button does the same on mobile, where there is
+            // no keyboard. KI-058: with key-listening off here, the shipped
+            // game had no reachable way off LEVEL 0 and looked unchanged.
             var fidelity = cameraGo.AddComponent<VisualFidelityDriver>();
-            fidelity.listenForDigitKeys = false;
+            fidelity.listenForDigitKeys = true;
+            fidelity.showOnScreenLevelButton = true;
             cameraGo.transform.position = new Vector3(0f, 6f, -10f);
         }
 

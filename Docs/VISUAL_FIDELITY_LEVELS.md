@@ -30,7 +30,11 @@ LEVEL 9), capped per quality tier on phones.
 
 One number, `LEVEL`, keys **0–9** switch it live
 (`VisualFidelityDriver`, digit row; shipped scenes build with key-listening
-off — enable it in the inspector for editor play, or set it from host code).
+**on**). On mobile there is no digit keyboard, so the driver also draws a
+small `FX LEVEL n` button (bottom-left, mobile platforms only) whose tap
+cycles 0→9→0; desktop/editor captures never see it, preserving the
+LEVEL 0 pixel-identical claim there (KI-058). It ships at LEVEL 0 —
+today's look exactly — until the player raises it.
 Features are **cumulative**; every generator is seeded
 (`VisualFidelity.CanonicalVisualSeed = 20261226`, plus the canonical world
 seed where state persists), so the same moment gives the same picture.

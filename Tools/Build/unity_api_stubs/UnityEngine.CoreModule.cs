@@ -993,6 +993,11 @@ namespace UnityEngine
         public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, Matrix4x4[] matrices, int count, MaterialPropertyBlock properties, Rendering.ShadowCastingMode shadowCastingMode, bool receiveShadows, int layer, Camera camera) => throw new NotImplementedException();
     }
 
+    public static class GUI
+    {
+        public static bool Button(Rect position, string text) => throw new NotImplementedException();
+    }
+
     public static class ColorUtility
     {
         public static bool TryParseHtmlString(string htmlString, out Color color) => throw new NotImplementedException();
