@@ -309,7 +309,7 @@ Profile encodes the sheet's two radii (≈1 m corners, ≈15 cm gaps), sky-light
 
 ## KI-056 — Presentation missing direct `Unity.RenderPipelines.Core.Runtime` reference (found by cloud run 51942543479, fixed 2026-12-26)
 
-**Severity:** Build-breaking (Editor assembly abort before `-executeMethod`); fixed in the batch that follows this entry, pending the next cloud dispatch to confirm.
+**Severity:** Build-breaking (Editor assembly abort before `-executeMethod`); FIXED and cloud-verified (see verification below).
 
 The first real-Unity compilation of the D-050 ladder (cloud run **51942543479**, `main` after PR #34 merged; "Explain the Unity result" annotations on check-runs 160596143845/160599380011, log excerpt in `Docs/evidence/visual-fidelity-cs0246-2026-12-26/`) failed with exactly three errors, all in `Wayfinder.Presentation`:
 
@@ -323,11 +323,12 @@ error CS0246: The type or namespace name 'VolumeParameter<>' could not be found
 
 **Fix.** (1) Direct `Unity.RenderPipelines.Core.Runtime` reference added to `Wayfinder.Presentation.asmdef`. (2) The stub types moved to a new `Unity.RenderPipelines.Core.Runtime` stub assembly (`Tools/Build/unity_api_stubs/`, registered in `unity_type_check.py` before the URP stub), so the headless type check now enforces the direct reference — removing it from the asmdef reproduces CS0246 locally. All 12 assemblies pass the type check with the fix.
 
-**Still open:** Unity itself has not yet recompiled Presentation with the fix. The next cloud dispatch either produces the APK or names the next error (the Editor assembly, downstream of Presentation, had not compiled in the failed run, so its files are still unproven by a real editor — KI-050 stands).
+**Verification:** cloud run 51944205411 compiled Presentation cleanly (the three CS0246s were gone; that run failed later on KI-057's probe APIs), and run 51945791273 then produced a full green APK build (27m29s, 51,960,680 bytes) — so Presentation *and* the downstream Editor assembly now compile in real Unity 6000.3. KI-050 (no editor screenshot/FPS capture yet) still stands; compilation is no longer the open question.
 
-### KI-057 — ReflectionProbe.Render()/ViaScript do not exist in Unity 6000.3 (FIXED, cloud-verifying)
+### KI-057 — ReflectionProbe.Render()/ViaScript do not exist in Unity 6000.3 (FIXED, cloud-verified)
 - Symptom (cloud run 51944205411, after KI-056 fix): `CS1061 'ReflectionProbe' does not contain a definition for 'Render'` and 2x `CS0117 'ReflectionProbeRefreshMode' does not contain a definition for 'ViaScript'` in `VisualFidelityDriver.cs`. The Volume CS0246s from run 51942543479 were gone — KI-056 verified fixed.
 - Cause: the headless stub had invented `ReflectionProbe.Render()` and a `ViaScript` enum member; real Unity 6000.3 has neither (refresh-mode enum offers per-frame options only). Hand-written stubs can hallucinate APIs; cloud builds are the arbiter.
 - Fix: driver no longer references either name — refresh mode is set by reflection to whichever enum member name contains "Frame" (no-op + clear warning if absent), and the realtime probe relies on automatic per-frame refresh instead of a manual render call. Stub corrected to match proven reality (probe `Render()` removed, enum reduced to `EveryFrame`; accidental removal of `Camera.Render()` during the stub edit was caught by the type-check and restored).
 - Lesson: treat every newly-stubbed Unity API name as a hypothesis until a cloud build compiles it. KNOWN_UNVERIFIED is the right default state for it until then.
 - Evidence: `gh run view 51944205411` annotations; local `unity_type_check.py` OK with the reduced stub (a driver still calling the removed names would fail locally too).
+- Cloud verification: run 51945791273 (commit 1740cce) — Build Wayfinder-dev.apk SUCCESS in 27m29s, APK artifact 51,960,680 bytes, ProjectSetup finished cleanly under Unity 6000.3.26f1. First fully green real-Unity build containing the visual-fidelity ladder.
