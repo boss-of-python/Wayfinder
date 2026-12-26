@@ -62,4 +62,58 @@ namespace UnityEngine.Rendering.Universal
         protected override void Render(UnityEngine.Rendering.ScriptableRenderContext context, UnityEngine.Camera[] cameras) =>
             throw new NotImplementedException();
     }
+    public enum TonemappingMode { None = 0, Neutral = 1, ACES = 2 }
+
+    public sealed class TonemappingModeParameter : UnityEngine.Rendering.VolumeParameter<TonemappingMode>
+    {
+        public TonemappingModeParameter(TonemappingMode value, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
+    public sealed class Tonemapping : UnityEngine.Rendering.VolumeComponent
+    {
+        public TonemappingModeParameter mode;
+    }
+
+    public sealed class Bloom : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.MinFloatParameter threshold;
+        public UnityEngine.Rendering.MinFloatParameter intensity;
+        public UnityEngine.Rendering.ClampedFloatParameter scatter;
+        public UnityEngine.Rendering.ColorParameter tint;
+    }
+
+    public sealed class ColorAdjustments : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.ClampedFloatParameter postExposure;
+        public UnityEngine.Rendering.ClampedFloatParameter hueShift;
+        public UnityEngine.Rendering.ColorParameter colorFilter;
+        public UnityEngine.Rendering.ClampedFloatParameter contrast;
+        public UnityEngine.Rendering.ClampedFloatParameter saturation;
+    }
+
+    public sealed class Vignette : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.ClampedFloatParameter intensity;
+        public UnityEngine.Rendering.ClampedFloatParameter smoothness;
+        public UnityEngine.Rendering.BoolParameter rounded;
+        public UnityEngine.Rendering.ColorParameter color;
+    }
+
+    public sealed class FilmGrain : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.ClampedFloatParameter intensity;
+    }
+
+    public sealed class ChromaticAberration : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.ClampedFloatParameter intensity;
+    }
+
+    public sealed class UniversalAdditionalCameraData : UnityEngine.Behaviour
+    {
+        public bool renderPostProcessing { get; set; }
+        public bool requiresDepthTexture { get; set; }
+        public bool requiresOpaqueTexture { get; set; }
+    }
+
 }

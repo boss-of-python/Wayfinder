@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Wayfinder.Presentation
+{
+    /// <summary>
+    /// LEVEL 7 light cones for Wayfinder's mobile path: registered lamp and
+    /// headlight emitters drawn as additive soft cones (see
+    /// <c>Assets/Wayfinder/Shaders/SoftCone.shader</c>). The sheet's
+    /// 24–32-step half-resolution ray march is the reference profile
+    /// (<see cref="VisualFidelityProfile.VolumetricSteps"/>); the marching
+    /// pass itself is tracked in KI-053 because it cannot be verified
+    /// without the Unity editor/device frame timings (KI-050). Draws nothing
+    /// unless the fidelity driver has LEVEL 7 active (or no driver is present
+    /// and <see cref="forceActiveForStandaloneUse"/> is set).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class VolumetricConeView : MonoBehaviour
+    {
+        public const string ShaderName = "Wayfinder/SoftCone";
+
+        struct Emitter
+        {
+            public Vector3 Origin;
+            public Vector3 Direction;
+            public float Length;
+            public float Radius;
+            public float Intensity;
+        }
+
+        readonly List<Emitter> _emitters = new List<Emitter>();
+        Material _material;
+        bool _warnedMissingShader;
+
+        /// <summary>Set by VisualFidelityDriver. When no driver exists in the
+        /// scene this view stays dormant unless forced (avoids stray cones).</summary>
+        public bool levelActive;
+        public bool forceActiveForStandaloneUse;
+
+        public int EmitterCount => _emitters.Count;
+
+        public void SetLevelActive(bool active) => levelActive = active;
+
+        public void RegisterEmitter(Vector3 origin, Vector3 direction, float length, float radius, float intensity = 1f)
+        {
+            if (direction.sqrMagnitude < 0.0001f || length <= 0f || radius <= 0f) return;
+            _emitters.Add(new Emitter
+            {
+                Origin = origin,
+                Direction = direction.normalized,
+                Length = length,
+                Radius = radius,
+                Intensity = Mathf.Max(0f, intensity),
+            });
+        }
+
+        public void ClearEmitters() => _emitters.Clear();
+
+        /// <summary>Registers cones at the plan's lit lamp heads nearest the focus:
+        /// each beam points from the lamp toward the road centreline, tilted down,
+        /// so beams rake across the street the way real lamp spill does.</summary>
+        public void RegisterLampHeads(ProceduralInstancePlan plan, Vector3 focus, int maxCount = 12)
+        {
+            ClearEmitters();
+            if (plan == null) return;
+            var parms = plan.Params;
+            var heads = new List<InstancePlacement>();
+            var lamps = plan.OfPart(InstancePart.LampHead);
+            lamps.Sort((a, b) => a.DistanceTo(focus.x, focus.z).CompareTo(b.DistanceTo(focus.x, focus.z)));
+            float dx = parms.EndX - parms.OriginX;
+            float dz = parms.EndZ - parms.OriginZ;
+            float lenSq = dx * dx + dz * dz;
+            for (int i = 0; i < lamps.Count && heads.Count < maxCount; i++)
+            {
+                var lamp = lamps[i];
+                heads.Add(lamp);
+                float relX = lamp.X - parms.OriginX;
+                float relZ = lamp.Z - parms.OriginZ;
+                float t = lenSq > 0f ? Mathf.Clamp01((relX * dx + relZ * dz) / lenSq) : 0f;
+                var roadPoint = new Vector3(parms.OriginX + dx * t, lamp.Y, parms.OriginZ + dz * t);
+                var origin = new Vector3(lamp.X, lamp.Y, lamp.Z);
+                var dir = (roadPoint - origin);
+                dir.y = -lamp.Y * 0.35f; // spill reaches the ground a few metres out
+                RegisterEmitter(origin, dir, 14f, 3.5f, 0.8f);
+            }
+        }
+
+        Material ConeMaterial()
+        {
+            if (_material != null) return _material;
+            var shader = Shader.Find(ShaderName);
+            if (shader == null)
+            {
+                if (!_warnedMissingShader)
+                {
+                    _warnedMissingShader = true;
+                    Debug.LogWarning("[Wayfinder] Volumetric cone shader '" + ShaderName +
+                                     "' not found; LEVEL 7 cones are skipped (import Assets/Wayfinder/Shaders/SoftCone.shader).");
+                }
+                return null;
+            }
+            _material = new Material(shader) { name = "WayfinderSoftConeMat" };
+            _material.SetColor("_Color", new Color(1f, 0.78f, 0.48f, 1f));
+            _material.SetFloat("_Intensity", 0.55f);
+            return _material;
+        }
+
+        void LateUpdate()
+        {
+            if (!levelActive && !forceActiveForStandaloneUse) return;
+            if (_emitters.Count == 0) return;
+            var material = ConeMaterial();
+            if (material == null) return;
+
+            int count = Math.Min(_emitters.Count, 64);
+            var matrices = new Matrix4x4[count];
+            for (int i = 0; i < count; i++)
+            {
+                var e = _emitters[i];
+                var rotation = Quaternion.LookRotation(e.Direction, Vector3.up);
+                matrices[i] = Matrix4x4.TRS(e.Origin, rotation, new Vector3(e.Radius, e.Radius, e.Length));
+            }
+            Graphics.DrawMeshInstanced(VisualMeshFactory.UnitCone(), 0, material, matrices, count,
+                null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, null);
+        }
+
+        void OnDestroy()
+        {
+            if (_material != null) Destroy(_material);
+        }
+    }
+}

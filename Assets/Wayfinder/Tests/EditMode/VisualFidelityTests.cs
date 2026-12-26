@@ -1,0 +1,692 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Wayfinder.Core;
+using Wayfinder.Presentation;
+
+namespace Wayfinder.Tests
+{
+    /// <summary>
+    /// LEVEL 0–9 visual-fidelity ladder (owner's "10 Prompts for a Realistic
+    /// Game", adapted to Unity/URP — Docs/VISUAL_FIDELITY_LEVELS.md, KI-050).
+    /// Engine-free assertions only: the ladder/profile contract, the seeded
+    /// avenue instancing plan (prompt 2), the height-derived PBR set
+    /// (prompt 3), light/wetness rules (prompts 6–7), motion helpers
+    /// (prompt 9), and the capture-pair contract (prompts 1/10). The Unity
+    /// driver/capture rendering itself is syntax-checked only until an
+    /// editor run produces LEVEL 0 vs LEVEL 9 frames.
+    /// </summary>
+    public class VisualFidelityTests
+    {
+        // ---------------------------------------------------------------- LEVEL ladder
+
+        [Test]
+        public void Level_ClampsAndParsesDigits()
+        {
+            Assert.AreEqual(0, VisualFidelity.ClampLevel(-3));
+            Assert.AreEqual(9, VisualFidelity.ClampLevel(42));
+            Assert.AreEqual(0, VisualFidelity.ClampLevel(0));
+            Assert.AreEqual(5, VisualFidelity.ParseLevel("5"));
+            Assert.AreEqual(0, VisualFidelity.ParseLevel("junk"));
+            Assert.AreEqual(0, VisualFidelity.ParseLevel(null));
+            int level;
+            Assert.IsTrue(VisualFidelity.TryParseDigitKey('0', out level));
+            Assert.AreEqual(0, level);
+            Assert.IsTrue(VisualFidelity.TryParseDigitKey('9', out level));
+            Assert.AreEqual(9, level);
+            Assert.IsFalse(VisualFidelity.TryParseDigitKey('a', out level));
+            Assert.IsFalse(VisualFidelity.TryParseDigitKey('-', out level));
+        }
+
+        [Test]
+        public void Features_AreCumulative_OneNewFeaturePerLevel()
+        {
+            Assert.AreEqual(VisualFeature.None, VisualFidelity.FeaturesForLevel(0));
+            var previous = VisualFidelity.FeaturesForLevel(0);
+            for (int level = 1; level <= 9; level++)
+            {
+                var current = VisualFidelity.FeaturesForLevel(level);
+                Assert.IsTrue((current & previous) == previous, "level " + level + " dropped a feature");
+                int added = PopCount((int)(current & ~previous));
+                Assert.AreEqual(1, added, "level " + level + " must add exactly one feature");
+                previous = current;
+            }
+            Assert.AreEqual(1, VisualFidelity.LevelForFeature(VisualFeature.ProceduralInstancing));
+            Assert.AreEqual(9, VisualFidelity.LevelForFeature(VisualFeature.FilmGrade));
+        }
+
+        static int PopCount(int value)
+        {
+            int n = 0;
+            while (value != 0) { n += value & 1; value >>= 1; }
+            return n;
+        }
+
+        [Test]
+        public void EveryLevelProfile_Validates()
+        {
+            for (int level = 0; level <= 9; level++)
+            {
+                var errors = VisualFidelityProfile.ForLevel(level).Validate();
+                Assert.IsEmpty(errors, "LEVEL " + level + ": " + string.Join("; ", errors));
+            }
+            foreach (VisualFidelityTier tier in Enum.GetValues(typeof(VisualFidelityTier)))
+            for (int level = 0; level <= 9; level++)
+            {
+                int effective;
+                var profile = VisualFidelityProfile.CappedFor(level, tier, out effective);
+                var errors = profile.Validate();
+                Assert.IsEmpty(errors, tier + " LEVEL " + level + " (effective " + effective + "): " + string.Join("; ", errors));
+                Assert.AreEqual(effective, profile.Level);
+                Assert.AreEqual(VisualFidelityTierRules.EffectiveLevel(level, tier), effective);
+            }
+        }
+
+        [Test]
+        public void Level0Profile_IsExactlyBaseline()
+        {
+            var p = VisualFidelityProfile.ForLevel(0);
+            Assert.IsFalse(p.EnableHdrBuffer);
+            Assert.AreEqual(VisualTonemapping.None, p.Tonemapping);
+            Assert.AreEqual(0, p.AnisotropicFilteringLevel);
+            Assert.IsFalse(p.HeightFogEnabled);
+            Assert.AreEqual(0f, p.AmbientOcclusionStrength);
+            Assert.AreEqual(0f, p.PlanarReflectionScale);
+            Assert.AreEqual(0f, p.BloomIntensity);
+            Assert.AreEqual(0, p.MaxRealLights);
+            Assert.AreEqual(0, p.VolumetricSteps);
+            Assert.AreEqual(0, p.WeatherParticleCount);
+            Assert.AreEqual(0, p.MotionBlurSamples);
+            Assert.AreEqual(1f, p.GradeSaturationScale);
+            Assert.AreEqual(0f, p.CameraLagSeconds);
+            Assert.AreEqual(VisualFeature.None, p.Features);
+        }
+
+        [Test]
+        public void Profile_CarriesTheSheetsCanonicalNumbers()
+        {
+            var l4 = VisualFidelityProfile.ForLevel(4);
+            Assert.AreEqual(1.0f, l4.AmbientOcclusionRadiusLargeMeters, 1e-4);
+            Assert.AreEqual(0.15f, l4.AmbientOcclusionRadiusSmallMeters, 1e-4);
+            Assert.IsFalse(l4.AmbientOcclusionDarkensDirectLight);
+            Assert.Greater(l4.ContactShadowRadiusMeters, 0f);
+
+            var l5 = VisualFidelityProfile.ForLevel(5);
+            Assert.AreEqual(0.5f, l5.PlanarReflectionScale, 1e-4);
+            Assert.AreEqual(0.05f, l5.PuddleRoughness, 1e-4);
+            Assert.AreEqual(0.4f, l5.DampGroundRoughness, 1e-4);
+            Assert.AreEqual(0.9f, l5.DryGroundRoughness, 1e-4);
+
+            var l6 = VisualFidelityProfile.ForLevel(6);
+            Assert.AreEqual(2f, l6.EmissiveWindow, 1e-4);
+            Assert.AreEqual(10f, l6.EmissiveLamp, 1e-4);
+            Assert.AreEqual(6f, l6.EmissiveTailLight, 1e-4);
+            Assert.AreEqual(30, l6.MaxRealLights);
+            Assert.AreEqual(3, l6.PaletteColourCount);
+            Assert.GreaterOrEqual(l6.BloomThreshold, 1f);
+
+            var l7 = VisualFidelityProfile.ForLevel(7);
+            Assert.GreaterOrEqual(l7.VolumetricSteps, 24);
+            Assert.LessOrEqual(l7.VolumetricSteps, 32);
+            Assert.LessOrEqual(l7.VolumetricResolutionScale, 0.5f);
+
+            var l8 = VisualFidelityProfile.ForLevel(8);
+            Assert.GreaterOrEqual(l8.WeatherParticleCount, 1000);
+            Assert.GreaterOrEqual(l8.MotionBlurSamples, 12);
+            Assert.Greater(l8.CameraLagSeconds, 0f);
+
+            var l9 = VisualFidelityProfile.ForLevel(9);
+            Assert.AreEqual(VisualTonemapping.Aces, l9.Tonemapping);
+            Assert.Less(l9.GradeSaturationScale, 1f);
+            Assert.Less(l9.ExposureStops, 0f, "exposure is set for the hero, below the lamp-blown default");
+            Assert.AreEqual(VisualTonemapping.Neutral, VisualFidelityProfile.ForLevel(8).Tonemapping);
+        }
+
+        [Test]
+        public void TierCaps_KeepHeavyPassesOffSmallTiers()
+        {
+            Assert.AreEqual(3, VisualFidelityTierRules.EffectiveLevel(9, VisualFidelityTier.BatteryLow));
+            Assert.AreEqual(7, VisualFidelityTierRules.EffectiveLevel(9, VisualFidelityTier.Balanced));
+            Assert.AreEqual(9, VisualFidelityTierRules.EffectiveLevel(9, VisualFidelityTier.High));
+            Assert.AreEqual(2, VisualFidelityTierRules.EffectiveLevel(2, VisualFidelityTier.BatteryLow));
+
+            int eff;
+            var battery = VisualFidelityProfile.CappedFor(9, VisualFidelityTier.BatteryLow, out eff);
+            Assert.AreEqual(3, eff);
+            Assert.AreEqual(0f, battery.PlanarReflectionScale);
+            Assert.AreEqual(0, battery.VolumetricSteps);
+            Assert.AreEqual(0, battery.MotionBlurSamples);
+
+            var balanced = VisualFidelityProfile.CappedFor(9, VisualFidelityTier.Balanced, out eff);
+            Assert.AreEqual(7, eff);
+            Assert.AreEqual(0, balanced.WeatherParticleCount);
+            Assert.AreEqual(0, balanced.MotionBlurSamples);
+            Assert.AreEqual(1f, balanced.GradeSaturationScale);
+            Assert.IsTrue(balanced.Has(VisualFeature.VolumetricLight));
+            Assert.LessOrEqual(balanced.VolumetricResolutionScale, 0.5f);
+            Assert.GreaterOrEqual(balanced.VolumetricSteps, 24);
+
+            var balanced5 = VisualFidelityProfile.CappedFor(5, VisualFidelityTier.Balanced, out eff);
+            Assert.AreEqual(5, eff);
+            Assert.Greater(balanced5.PlanarReflectionScale, 0f);
+            Assert.Less(balanced5.PlanarReflectionScale, 0.5f, "tier scaling reduces the second render");
+        }
+
+        [Test]
+        public void CostModel_IsMonotonicInLevel()
+        {
+            float prev = float.NegativeInfinity;
+            for (int level = 0; level <= 9; level++)
+            {
+                float cost = VisualFidelityProfile.ForLevel(level).EstimatedCostUnits;
+                Assert.Greater(cost, prev, "LEVEL " + level + " must cost more than LEVEL " + (level - 1));
+                prev = cost;
+            }
+        }
+
+        [Test]
+        public void MotionBlurWeight_HeroFarAndStationaryStaySharp()
+        {
+            Assert.AreEqual(0f, WeatherMotionRules.MotionBlurWeight(60f, true, 10f));
+            Assert.AreEqual(0f, WeatherMotionRules.MotionBlurWeight(60f, false, 260f));
+            Assert.AreEqual(0f, WeatherMotionRules.MotionBlurWeight(0f, false, 10f));
+            Assert.Greater(WeatherMotionRules.MotionBlurWeight(60f, false, 20f), 0.5f);
+            Assert.Greater(WeatherMotionRules.MotionBlurWeight(60f, false, 20f),
+                WeatherMotionRules.MotionBlurWeight(60f, false, 200f));
+            Assert.AreEqual(0f, WeatherMotionRules.CameraShakeAmplitude(80f, 0.015f, true));
+            Assert.Greater(WeatherMotionRules.CameraShakeAmplitude(80f, 0.015f, false), 0f);
+            Assert.AreEqual(0f, WeatherMotionRules.CameraShakeAmplitude(20f, 0.015f, false));
+        }
+
+        [Test]
+        public void Grain_IsSeededPerFrame()
+        {
+            Assert.AreEqual(WeatherMotionRules.GrainValue(7UL, 100), WeatherMotionRules.GrainValue(7UL, 100));
+            Assert.AreNotEqual(WeatherMotionRules.GrainValue(7UL, 100), WeatherMotionRules.GrainValue(7UL, 101));
+            float v = WeatherMotionRules.GrainValue(7UL, 100);
+            Assert.GreaterOrEqual(v, 0f);
+            Assert.Less(v, 1f);
+        }
+
+        // ---------------------------------------------------------------- Prompt 2: instancing
+
+        static AvenuePlanParams TestAvenue(ulong seed = 481516UL)
+        {
+            return new AvenuePlanParams(seed, -600f, 0f, 600f, 0f,
+                roadHalfWidthMeters: 6f, frontageMeters: 9f, slotWidthMeters: 13f,
+                lampSpacingMeters: 18f, anchorX: 0f, anchorZ: 0f);
+        }
+
+        [Test]
+        public void AvenuePlan_IsDeterministicAndSeeded()
+        {
+            var a = ProceduralInstancePlanner.PlanAvenue(TestAvenue());
+            var b = ProceduralInstancePlanner.PlanAvenue(TestAvenue());
+            Assert.AreEqual(a.TotalInstances, b.TotalInstances);
+            for (int i = 0; i < a.TotalInstances; i++)
+            {
+                Assert.AreEqual(a.Placements[i].X, b.Placements[i].X);
+                Assert.AreEqual(a.Placements[i].Y, b.Placements[i].Y);
+                Assert.AreEqual(a.Placements[i].YawDegrees, b.Placements[i].YawDegrees);
+                Assert.AreEqual(a.Placements[i].Part, b.Placements[i].Part);
+            }
+            var other = ProceduralInstancePlanner.PlanAvenue(TestAvenue(99UL));
+            bool differs = other.TotalInstances != a.TotalInstances ||
+                           other.Placements.Zip(a.Placements, (x, y) => Math.Abs(x.X - y.X)).Any(d => d > 0.001f);
+            Assert.IsTrue(differs, "a different seed must reshuffle the avenue");
+        }
+
+        [Test]
+        public void AvenuePlan_ThousandsOfCopiesFewDrawGroups()
+        {
+            var plan = ProceduralInstancePlanner.PlanAvenue(TestAvenue());
+            Assert.Greater(plan.TotalInstances, 1500, "copies: " + plan.TotalInstances);
+            Assert.LessOrEqual(plan.DrawCallGroups, 33, "one InstancedMesh per (part, LOD)");
+            Assert.Less(plan.DrawBatches(), plan.TotalInstances / 20,
+                "draw batches " + plan.DrawBatches() + " for " + plan.TotalInstances + " copies");
+            foreach (InstancePart part in Enum.GetValues(typeof(InstancePart)))
+                Assert.Greater(plan.CountPart(part), 0, "part " + part + " missing");
+        }
+
+        [Test]
+        public void AvenuePlan_NothingBlocksRoadOrCamera()
+        {
+            var parms = TestAvenue();
+            var plan = ProceduralInstancePlanner.PlanAvenue(parms);
+            foreach (var p in plan.Placements)
+            {
+                float lateral = ProceduralInstancePlanner.LateralDistanceFromCentreline(parms, p.X, p.Z);
+                Assert.GreaterOrEqual(lateral, parms.RoadHalfWidthMeters + 0.4f,
+                    p.Part + " at lateral " + lateral);
+                Assert.GreaterOrEqual(p.DistanceTo(parms.AnchorX, parms.AnchorZ), 2.0f,
+                    p.Part + " inside the camera near plane");
+                if (p.Part == InstancePart.LampPole)
+                    Assert.GreaterOrEqual(lateral, parms.RoadHalfWidthMeters + 0.8f);
+            }
+        }
+
+        [Test]
+        public void AvenuePlan_LampsInALinePipesDownWallsSignsAboveDoors()
+        {
+            var plan = ProceduralInstancePlanner.PlanAvenue(TestAvenue());
+            foreach (int side in new[] { -1, 1 })
+            {
+                var poles = plan.Placements
+                    .Where(p => p.Part == InstancePart.LampPole && p.Side == side)
+                    .OrderBy(p => p.X).ToList();
+                Assert.Greater(poles.Count, 10);
+                for (int i = 1; i < poles.Count; i++)
+                {
+                    float spacing = poles[i].X - poles[i - 1].X;
+                    Assert.AreEqual(18f, spacing, 1.2f, "lamp spacing must stay a regular line");
+                }
+            }
+
+            foreach (var pipe in plan.Placements.Where(p => p.Part == InstancePart.Pipe))
+                Assert.Greater(pipe.ScaleY, pipe.ScaleX * 10f, "pipes run down walls");
+
+            var doorsBySlotSide = plan.Placements.Where(p => p.Part == InstancePart.DoorPanel)
+                .GroupBy(p => p.SlotIndex * 10 + p.Side)
+                .ToDictionary(g => g.Key, g => g.First());
+            foreach (var sign in plan.Placements.Where(p => p.Part == InstancePart.SignPanel))
+            {
+                Assert.AreEqual(2.9f, sign.Y, 0.01f);
+                var door = doorsBySlotSide[sign.SlotIndex * 10 + sign.Side];
+                Assert.AreEqual(1.1f, door.Y, 0.01f);
+                Assert.Less(Math.Abs(sign.X - door.X), 0.01f);
+            }
+        }
+
+        [Test]
+        public void AvenuePlan_LodLayersRoundedNearVaryAndHalfWindowsDark()
+        {
+            var plan = ProceduralInstancePlanner.PlanAvenue(TestAvenue());
+            foreach (InstanceLod lod in Enum.GetValues(typeof(InstanceLod)))
+                Assert.Greater(plan.Placements.Count(p => p.Lod == lod), 0, "LOD " + lod + " empty");
+
+            foreach (var p in plan.Placements)
+            {
+                if (p.RoundedEdges) Assert.AreEqual(InstanceLod.Near, p.Lod);
+                if (p.Lod == InstanceLod.Far)
+                {
+                    Assert.IsTrue(p.Part == InstancePart.WallPanel || p.Part == InstancePart.Cornice ||
+                                  p.Part == InstancePart.LampHead,
+                        "far layer must be silhouettes only, found " + p.Part);
+                }
+            }
+
+            var walls = plan.OfPart(InstancePart.WallPanel);
+            Assert.Greater(walls.Select(w => w.ScaleY).Distinct().Count(), 5, "building heights vary");
+            Assert.Greater(walls.Select(w => w.ScaleX).Distinct().Count(), 5, "building widths vary");
+            Assert.Greater(walls.Select(w => Math.Round(w.TintR, 2)).Distinct().Count(), 5, "tints vary");
+            Assert.Greater(walls.Select(w => Math.Round(w.YawDegrees, 1)).Distinct().Count(), 3, "yaw varies slightly");
+
+            var windows = plan.OfPart(InstancePart.WindowFrame).Where(w => w.Lod != InstanceLod.Far).ToList();
+            Assert.Greater(windows.Count, 100);
+            float litFraction = windows.Count(w => w.EmissiveLit) / (float)windows.Count;
+            Assert.Greater(litFraction, 0.3f);
+            Assert.Less(litFraction, 0.7f, "about half the windows stay dark (seeded, not exact)");
+        }
+
+        // ---------------------------------------------------------------- Prompt 3: PBR
+
+        static float[] FilledHeight(int w, int h, Func<int, int, float> fn)
+        {
+            var data = new float[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                data[y * w + x] = fn(x, y);
+            return data;
+        }
+
+        [Test]
+        public void PbrCatalog_ValidatesAndSnapsMetalness()
+        {
+            var errors = PbrCatalog.Validate();
+            Assert.IsEmpty(errors, string.Join("; ", errors));
+            Assert.AreEqual(0f, PbrSetGenerator.SnapMetalness(0.37f));
+            Assert.AreEqual(1f, PbrSetGenerator.SnapMetalness(0.9f));
+            Assert.AreEqual(1f, PbrCatalog.ById("painted_metal").Metalness);
+            Assert.AreEqual(0f, PbrCatalog.ById("glass_dark").Metalness);
+            Assert.IsTrue(PbrCatalog.ById("vehicle_paint_hero").IsHeroVehicleMaterial);
+            Assert.AreEqual(1, PbrCatalog.All.Count(m => m.IsHeroVehicleMaterial));
+        }
+
+        [Test]
+        public void VisualMaterialsJson_MatchesCatalogExactly()
+        {
+            var path = Path.Combine(CampaignTestKit.ContentDir, "visual_materials.json");
+            Assert.IsTrue(File.Exists(path), "missing " + path);
+            var json = JArray.Parse(File.ReadAllText(path));
+            Assert.AreEqual(PbrCatalog.All.Length, json.Count);
+            foreach (var material in PbrCatalog.All)
+            {
+                JObject row = null;
+                foreach (var token in json)
+                    if ((string)token["id"] == material.Id) row = (JObject)token;
+                Assert.IsNotNull(row, "json missing " + material.Id);
+                Assert.AreEqual(material.FeatureSizeMeters, (float)row["featureSizeMeters"], 1e-4, material.Id);
+                Assert.AreEqual(material.TileWorldSizeMeters, (float)row["tileWorldSizeMeters"], 1e-4, material.Id);
+                Assert.AreEqual(material.BaseAlbedoLinear.R, (float)row["albedoLinear"][0], 1e-4, material.Id);
+                Assert.AreEqual(material.BaseAlbedoLinear.G, (float)row["albedoLinear"][1], 1e-4, material.Id);
+                Assert.AreEqual(material.BaseAlbedoLinear.B, (float)row["albedoLinear"][2], 1e-4, material.Id);
+                Assert.AreEqual(material.RoughnessDry, (float)row["roughnessDry"], 1e-4, material.Id);
+                Assert.AreEqual(material.RoughnessWet, (float)row["roughnessWet"], 1e-4, material.Id);
+                Assert.AreEqual(material.MetalnessInput, (float)row["metalnessInput"], 1e-4, material.Id);
+                Assert.AreEqual(material.ReliefMeters, (float)row["reliefMeters"], 1e-4, material.Id);
+                Assert.AreEqual(material.EdgeWearStrength, (float)row["edgeWearStrength"], 1e-4, material.Id);
+                Assert.AreEqual(material.DirtAtBottomStrength, (float)row["dirtAtBottomStrength"], 1e-4, material.Id);
+                Assert.AreEqual(material.IsHeroVehicleMaterial, (bool)row["heroVehicleMaterial"], material.Id);
+            }
+        }
+
+        [Test]
+        public void PbrGenerator_FlatHeightGivesUpNormalsAndUnityAo()
+        {
+            var material = PbrCatalog.ById("concrete_paving");
+            var set = PbrSetGenerator.Generate(material, FilledHeight(16, 16, (x, y) => 0.004f),
+                16, 16, PbrSetGenerator.TexelWorldMeters(material, 16), 42UL);
+            for (int i = 0; i < set.NormalX.Length; i++)
+            {
+                Assert.AreEqual(0f, set.NormalX[i], 1e-4);
+                Assert.AreEqual(0f, set.NormalY[i], 1e-4);
+                Assert.AreEqual(1f, set.NormalZ[i], 1e-4);
+                Assert.AreEqual(1f, set.AmbientOcclusion[i], 1e-4);
+                Assert.LessOrEqual(set.AlbedoR[i], material.BaseAlbedoLinear.R + 1e-4);
+            }
+        }
+
+        [Test]
+        public void PbrGenerator_CrackLinesUpInEveryMap()
+        {
+            var material = PbrCatalog.ById("asphalt_broken");
+            // A straight crack/groove down the middle (lower by the full relief).
+            var set = PbrSetGenerator.Generate(material,
+                FilledHeight(32, 32, (x, y) => (x == 16 || x == 17) ? 0f : 0.006f),
+                32, 32, PbrSetGenerator.TexelWorldMeters(material, 32), 7UL);
+            int plateau = set.Index(4, 16);
+            int groove = set.Index(16, 16);
+            Assert.Less(set.AmbientOcclusion[groove], set.AmbientOcclusion[plateau],
+                "AO must darken the crack the heightfield carved");
+            Assert.Greater(set.Roughness[groove], set.Roughness[plateau] - 0.05f);
+            // Normals tilt across the groove walls (gradient = 6 mm over 2×62.5 mm texels ≈ 0.048).
+            Assert.Greater(Math.Abs(set.NormalX[set.Index(15, 16)]), 0.02f, "left wall of the groove tilts");
+            Assert.Greater(Math.Abs(set.NormalX[set.Index(18, 16)]), 0.02f, "right wall of the groove tilts");
+        }
+
+        [Test]
+        public void PbrGenerator_Deterministic_SeedMovesStainsOnly()
+        {
+            var material = PbrCatalog.ById("brick_wall");
+            var height = FilledHeight(32, 32, (x, y) =>
+                StableRandom.Hash01(123UL, x, y) * material.ReliefMeters);
+            var a = PbrSetGenerator.Generate(material, height, 32, 32,
+                PbrSetGenerator.TexelWorldMeters(material, 32), 1UL);
+            var b = PbrSetGenerator.Generate(material, height, 32, 32,
+                PbrSetGenerator.TexelWorldMeters(material, 32), 1UL);
+            var c = PbrSetGenerator.Generate(material, height, 32, 32,
+                PbrSetGenerator.TexelWorldMeters(material, 32), 2UL);
+            for (int i = 0; i < a.AlbedoR.Length; i++)
+            {
+                Assert.AreEqual(a.AlbedoR[i], b.AlbedoR[i], "same seed must reproduce");
+                Assert.AreEqual(a.NormalX[i], c.NormalX[i], "normals come from height, not the seed");
+                Assert.AreEqual(a.AmbientOcclusion[i], c.AmbientOcclusion[i], "AO comes from height, not the seed");
+                float len = (float)Math.Sqrt(a.NormalX[i] * a.NormalX[i] + a.NormalY[i] * a.NormalY[i] + a.NormalZ[i] * a.NormalZ[i]);
+                Assert.AreEqual(1f, len, 1e-3);
+                Assert.LessOrEqual(a.AlbedoR[i], 0.8f);
+                Assert.GreaterOrEqual(a.Roughness[i], 0f);
+                Assert.LessOrEqual(a.Roughness[i], 1f);
+                Assert.GreaterOrEqual(a.AmbientOcclusion[i], 0f);
+                Assert.LessOrEqual(a.AmbientOcclusion[i], 1f);
+            }
+            bool stainsMoved = a.AlbedoR.Zip(c.AlbedoR, (x, y) => Math.Abs(x - y)).Any(d => d > 0.001f);
+            Assert.IsTrue(stainsMoved, "a different seed must move the large stains");
+        }
+
+        [Test]
+        public void PbrGenerator_HeroDirtGathersLowDown()
+        {
+            var material = PbrCatalog.ById("vehicle_paint_hero");
+            var set = PbrSetGenerator.Generate(material, FilledHeight(64, 64, (x, y) => 0.001f),
+                64, 64, PbrSetGenerator.TexelWorldMeters(material, 64), 5UL);
+            float bottomMean = 0f, topMean = 0f;
+            for (int x = 0; x < 64; x++)
+            {
+                bottomMean += set.AlbedoG[set.Index(x, 0)];
+                topMean += set.AlbedoG[set.Index(x, 63)];
+            }
+            Assert.Less(bottomMean, topMean, "dirt low down on the hero vehicle");
+        }
+
+        // ---------------------------------------------------------------- Prompts 6–7: lights & wet ground
+
+        [Test]
+        public void LightSelection_NearestThirtyWithNoPopFade()
+        {
+            var candidates = new List<LightCandidate>();
+            for (int i = 0; i < 50; i++)
+                candidates.Add(new LightCandidate(i * 2f, 0f, 0f, 10f, i % 3, 60f));
+            var selected = DynamicLightSelection.SelectNearest(candidates, 0f, 0f);
+            Assert.AreEqual(30, selected.Count);
+            for (int i = 1; i < selected.Count; i++)
+                Assert.LessOrEqual(selected[i - 1].DistanceMeters, selected[i].DistanceMeters);
+            Assert.AreEqual(1f, selected[0].Weight, 1e-4);
+            Assert.AreEqual(0f, DynamicLightSelection.FadeWeight(45f, 18f, 45f), 1e-4);
+            Assert.AreEqual(1f, DynamicLightSelection.FadeWeight(10f, 18f, 45f), 1e-4);
+            float mid = DynamicLightSelection.FadeWeight(31.5f, 18f, 45f);
+            Assert.Greater(mid, 0.4f);
+            Assert.Less(mid, 0.6f);
+            // A light appearing at fade-out range contributes exactly nothing.
+            var far = new SelectedLight(candidates[49], 45f, DynamicLightSelection.FadeWeight(45f, 18f, 45f));
+            Assert.AreEqual(0f, DynamicLightSelection.EffectiveIntensity(far));
+        }
+
+        [Test]
+        public void LightPalette_StaysWithinThreeColours()
+        {
+            var three = new List<LightCandidate>
+            {
+                new LightCandidate(0, 0, 0, 2f, DynamicLightRules.PaletteWarmAmber, 20f),
+                new LightCandidate(1, 0, 0, 6f, DynamicLightRules.PaletteSignalRed, 20f),
+                new LightCandidate(2, 0, 0, 3f, DynamicLightRules.PaletteCyanAccent, 20f),
+            };
+            Assert.IsTrue(DynamicLightSelection.PaletteWithinLimit(three));
+            three.Add(new LightCandidate(3, 0, 0, 3f, 7, 20f));
+            Assert.IsFalse(DynamicLightSelection.PaletteWithinLimit(three));
+        }
+
+        [Test]
+        public void WetGround_RoughnessLadderFresnelAndDarkening()
+        {
+            Assert.AreEqual(WetGroundClass.Puddle, WetGroundRules.Classify(0.10f, 5f));
+            Assert.AreEqual(WetGroundClass.Damp, WetGroundRules.Classify(0.010f, 5f));
+            Assert.AreEqual(WetGroundClass.Dry, WetGroundRules.Classify(0f, 5f));
+            Assert.AreEqual(0.05f, WetGroundRules.RoughnessFor(WetGroundClass.Puddle));
+            Assert.AreEqual(0.4f, WetGroundRules.RoughnessFor(WetGroundClass.Damp));
+            Assert.AreEqual(0.9f, WetGroundRules.RoughnessFor(WetGroundClass.Dry));
+
+            Assert.Greater(WetGroundRules.Fresnel(0.05f), WetGroundRules.Fresnel(0.95f));
+            float puddle = WetGroundRules.ReflectionStrength(WetGroundClass.Puddle, 0.05f);
+            float damp = WetGroundRules.ReflectionStrength(WetGroundClass.Damp, 0.05f);
+            float dry = WetGroundRules.ReflectionStrength(WetGroundClass.Dry, 0.05f);
+            Assert.Greater(puddle, damp);
+            Assert.Greater(damp, dry);
+            Assert.LessOrEqual(puddle, 1f);
+
+            var albedo = new LinearRgb(0.3f, 0.3f, 0.29f);
+            Assert.Less(WetGroundRules.Darken(albedo, WetGroundClass.Puddle).Mean, albedo.Mean);
+            Assert.AreEqual(albedo.Mean, WetGroundRules.Darken(albedo, WetGroundClass.Dry).Mean, 1e-6);
+        }
+
+        // ---------------------------------------------------------------- Prompts 1/10: capture contract
+
+        [Test]
+        public void CaptureCompare_IdenticalFramesAndVisibleChange()
+        {
+            var frame = new byte[16 * 16 * 4];
+            var same = (byte[])frame.Clone();
+            var identical = VisualCaptureCompare.Compare(frame, same, 16, 16);
+            Assert.AreEqual(0f, identical.MeanAbsoluteDifference, 1e-6);
+            Assert.IsFalse(identical.IsVisiblyDifferent);
+
+            var changed = (byte[])frame.Clone();
+            for (int i = 0; i < changed.Length; i += 4) { changed[i] = 255; changed[i + 1] = 200; }
+            var diff = VisualCaptureCompare.Compare(frame, changed, 16, 16);
+            Assert.IsTrue(diff.IsVisiblyDifferent);
+            Assert.AreEqual(1f, diff.FractionPixelsChanged, 1e-4);
+
+            Assert.Throws<ArgumentException>(() => VisualCaptureCompare.Compare(frame, new byte[8], 16, 16));
+        }
+
+        [Test]
+        public void CapturePair_RequiresSameMomentAndGameplay()
+        {
+            string fp = VisualCaptureCompare.GameplayFingerprint(481516UL, 10f, 1f, 20f, 90f, 3, 1500);
+            Assert.AreEqual(fp, VisualCaptureCompare.GameplayFingerprint(481516UL, 10f, 1f, 20f, 90f, 3, 1500));
+            Assert.AreNotEqual(fp, VisualCaptureCompare.GameplayFingerprint(481516UL, 10f, 1f, 20f, 90f, 3, 1501));
+
+            var a = new VisualCaptureManifest("slice-garage", 0, 481516UL, fp, "level0.png");
+            var b = new VisualCaptureManifest("slice-garage", 9, 481516UL, fp, "level9.png");
+            Assert.IsEmpty(VisualCaptureManifests.ValidatePair(a, b));
+
+            var moved = new VisualCaptureManifest("slice-garage", 9, 481516UL,
+                VisualCaptureCompare.GameplayFingerprint(481516UL, 11f, 1f, 20f, 90f, 3, 1500), "level9.png");
+            Assert.IsNotEmpty(VisualCaptureManifests.ValidatePair(a, moved));
+            Assert.IsTrue(VisualCaptureManifests.Verdict(a, moved,
+                VisualCaptureCompare.Compare(new byte[16], new byte[16], 2, 2))
+                .StartsWith("INVALID PAIR"));
+
+            var sameLevel = new VisualCaptureManifest("slice-garage", 0, 481516UL, fp, "level0b.png");
+            Assert.IsNotEmpty(VisualCaptureManifests.ValidatePair(a, sameLevel));
+        }
+
+        // ---------------------------------------------------------------- Evidence (opt-in, like map snapshots)
+
+        /// <summary>When WAYFINDER_VISUAL_SNAPSHOT_DIR is set, writes raw RGBA
+        /// evidence (brick PBR sheet + avenue top-down) for
+        /// Tools/Validation/rgba_to_png.py, exactly like the exploration-map
+        /// snapshots. Without the env var this test is a no-op pass.</summary>
+        [Test]
+        public void EvidenceSnapshots_WhenEnabled_WritesPbrSheetAndAvenue()
+        {
+            string dir = Environment.GetEnvironmentVariable("WAYFINDER_VISUAL_SNAPSHOT_DIR");
+            if (string.IsNullOrEmpty(dir)) return;
+            Directory.CreateDirectory(dir);
+
+            // --- Brick PBR sheet: albedo | normal | roughness | AO (128px tiles) ---
+            const int px = 128;
+            var brick = PbrCatalog.ById("brick_wall");
+            float texel = PbrSetGenerator.TexelWorldMeters(brick, px);
+            var height = FilledHeight(px, px, (x, y) =>
+            {
+                int course = y / 6; // ~7.5 cm courses at 1.31 cm texels
+                bool mortarRow = (y % 6) == 0;
+                int offset = (course % 2 == 0) ? 0 : 8;
+                bool mortarCol = ((x + offset) % 16) == 0; // 21 cm bricks = 16 texels
+                return (mortarRow || mortarCol) ? 0f : brick.ReliefMeters;
+            });
+            var set = PbrSetGenerator.Generate(brick, height, px, px, texel, 20261226UL);
+            var sheet = new byte[px * 4 * px * 4];
+            for (int y = 0; y < px; y++)
+            for (int x = 0; x < px; x++)
+            {
+                int i = y * px + x;
+                WriteTile(sheet, px * 4, px, 0, x, y, Gamma(set.AlbedoR[i]), Gamma(set.AlbedoG[i]), Gamma(set.AlbedoB[i]));
+                WriteTile(sheet, px * 4, px, 1, x, y,
+                    (byte)((set.NormalX[i] * 0.5f + 0.5f) * 255f),
+                    (byte)((set.NormalY[i] * 0.5f + 0.5f) * 255f),
+                    (byte)((set.NormalZ[i] * 0.5f + 0.5f) * 255f));
+                byte rough = (byte)(set.Roughness[i] * 255f);
+                WriteTile(sheet, px * 4, px, 2, x, y, rough, rough, rough);
+                byte ao = (byte)(set.AmbientOcclusion[i] * 255f);
+                WriteTile(sheet, px * 4, px, 3, x, y, ao, ao, ao);
+            }
+            WriteRaw(dir, "brick_pbr_sheet", sheet, px * 4, px);
+
+            // --- Avenue top-down (1024×256: 820 m × 120 m window, anchor centred) ---
+            var parms = new AvenuePlanParams(VisualFidelity.CanonicalVisualSeed, -400f, 0f, 400f, 0f,
+                anchorX: 0f, anchorZ: 0f);
+            var plan = ProceduralInstancePlanner.PlanAvenue(parms);
+            const int imgW = 1024;
+            const int imgH = 256;
+            var img = new byte[imgW * imgH * 4];
+            for (int y = 0; y < imgH; y++)
+            for (int x = 0; x < imgW; x++)
+            {
+                float wz = -60f + (y / (float)(imgH - 1)) * 120f;
+                byte r, g, b;
+                float lateral = Math.Abs(wz);
+                if (lateral < 6f) { r = 45; g = 45; b = 52; }        // road
+                else if (lateral < 9f) { r = 90; g = 88; b = 82; }   // pavement
+                else { r = 70; g = 78; b = 66; }                     // ground / behind buildings
+                WritePixel(img, imgW, x, y, r, g, b);
+            }
+            foreach (var p in plan.Placements)
+            {
+                int ix = (int)((p.X + 410f) / 820f * (imgW - 1));
+                int iy = (int)((p.Z + 60f) / 120f * (imgH - 1));
+                byte r, g, b;
+                switch (p.Part)
+                {
+                    case InstancePart.WallPanel: r = 170; g = 160; b = 140; break;
+                    case InstancePart.WindowFrame: r = p.EmissiveLit ? (byte)255 : (byte)70; g = p.EmissiveLit ? (byte)200 : (byte)110; b = p.EmissiveLit ? (byte)90 : (byte)140; break;
+                    case InstancePart.LampPole: r = 250; g = 230; b = 150; break;
+                    case InstancePart.LampHead: r = 255; g = 240; b = 170; break;
+                    case InstancePart.SignPanel: r = 220; g = 60; b = 40; break;
+                    case InstancePart.WireSegment: r = 30; g = 30; b = 30; break;
+                    default: r = 130; g = 120; b = 105; break;
+                }
+                if (p.Lod == InstanceLod.Far) { r = (byte)(r * 0.55f); g = (byte)(g * 0.55f); b = (byte)(b * 0.6f); }
+                Plot(img, imgW, imgH, ix, iy, r, g, b);
+                if (p.Part == InstancePart.WallPanel)
+                {
+                    // Draw facades as frontage segments so the street wall reads.
+                    int segPx = Math.Max(2, (int)(p.ScaleX / 820f * (imgW - 1)));
+                    for (int dx = -segPx / 2; dx <= segPx / 2; dx++)
+                        Plot(img, imgW, imgH, ix + dx, iy, r, g, b);
+                }
+            }
+            WriteRaw(dir, "avenue_topdown", img, imgW, imgH);
+
+            File.WriteAllText(Path.Combine(dir, "avenue_plan.json"),
+                "{\"instances\":" + plan.TotalInstances +
+                ",\"drawCallGroups\":" + plan.DrawCallGroups +
+                ",\"drawBatches1023\":" + plan.DrawBatches() + "}");
+            Assert.IsTrue(File.Exists(Path.Combine(dir, "brick_pbr_sheet.rgba")));
+            Assert.IsTrue(File.Exists(Path.Combine(dir, "avenue_topdown.rgba")));
+        }
+
+        static byte Gamma(float linear)
+        {
+            float v = MathUtil.Clamp01(linear);
+            return (byte)(Math.Pow(v, 1.0 / 2.2) * 255.0);
+        }
+
+        static void WritePixel(byte[] img, int width, int x, int y, byte r, byte g, byte b)
+        {
+            int i = (y * width + x) * 4;
+            img[i] = r; img[i + 1] = g; img[i + 2] = b; img[i + 3] = 255;
+        }
+
+        static void Plot(byte[] img, int width, int height, int x, int y, byte r, byte g, byte b)
+        {
+            if (x < 0 || y < 0 || x >= width || y >= height) return;
+            WritePixel(img, width, x, y, r, g, b);
+        }
+
+        static void WriteTile(byte[] img, int width, int tilePx, int tileIndex, int x, int y, byte r, byte g, byte b)
+        {
+            WritePixel(img, width, tileIndex * tilePx + x, y, r, g, b);
+        }
+
+        static void WriteRaw(string dir, string stem, byte[] rgba, int width, int height)
+        {
+            File.WriteAllBytes(Path.Combine(dir, stem + ".rgba"), rgba);
+            File.WriteAllText(Path.Combine(dir, stem + ".json"),
+                "{\"width\":" + width + ",\"height\":" + height + ",\"rowOrder\":\"bottom-up\"}");
+        }
+    }
+}

@@ -259,14 +259,28 @@ namespace Wayfinder.Editor
                 }
                 pipeline = UniversalRenderPipelineAsset.Create(renderer);
                 pipeline.name = "Wayfinder Mobile URP";
-                pipeline.supportsHDR = false;
+                // HDR pipeline switch (visual-fidelity ladder, prompt 1): the
+                // pipeline must allow HDR for LEVEL >= 3, while
+                // VisualFidelityDriver keeps LEVEL 0 pixel-identical by turning
+                // per-camera HDR + post-processing OFF (Docs/VISUAL_FIDELITY_LEVELS.md).
+                pipeline.supportsHDR = true;
                 pipeline.msaaSampleCount = 2;
                 pipeline.shadowDistance = 60f;
+                pipeline.shadowCascadeCount = 2;
                 pipeline.renderScale = 1f;
                 pipeline.useSRPBatcher = true;
                 AssetDatabase.CreateAsset(pipeline, PipelinePath);
+                EnsurePostProcessData(renderer);
             }
-            // Keep a deliberately supplied owner pipeline; fill only absent assignments.
+            // Our generated pipeline asset (not an owner signing/identity asset):
+            // keep the HDR master switch on so LEVEL >= 3 can render HDR. The
+            // driver turns per-camera HDR/post off at LEVEL 0.
+            if (!pipeline.supportsHDR)
+            {
+                pipeline.supportsHDR = true;
+                EditorUtility.SetDirty(pipeline);
+            }
+            // Keep a deliberately supplied owner pipeline assignment; fill only absent ones.
             if (GraphicsSettings.defaultRenderPipeline == null)
                 GraphicsSettings.defaultRenderPipeline = pipeline;
             int previous = QualitySettings.GetQualityLevel();
@@ -276,6 +290,64 @@ namespace Wayfinder.Editor
                 if (QualitySettings.renderPipeline == null) QualitySettings.renderPipeline = pipeline;
             }
             QualitySettings.SetQualityLevel(previous, true);
+        }
+
+        /// <summary>
+        /// Best-effort PostProcessData wiring for the code-created renderer
+        /// (URP skips volume post-processing entirely when it is missing).
+        /// Done by reflection and never thrown: Setup must stay green on every
+        /// editor/URP patch, and the LEVEL driver/capture logs say when post
+        /// looks absent (KI-050). The asset is created once and reused.
+        /// </summary>
+        static void EnsurePostProcessData(UniversalRendererData renderer)
+        {
+            const string postProcessPath = "Assets/Wayfinder/Settings/WayfinderPostProcessData.asset";
+            try
+            {
+                var dataType = Type.GetType(
+                    "UnityEngine.Rendering.Universal.PostProcessData, Unity.RenderPipelines.Universal.Runtime");
+                if (dataType == null)
+                {
+                    Debug.LogWarning("[Wayfinder] PostProcessData type not found in this URP version; volume post-processing may be unavailable.");
+                    return;
+                }
+
+                var existing = AssetDatabase.LoadAssetAtPath(postProcessPath, dataType);
+                UnityEngine.Object postProcessData = existing;
+                if (postProcessData == null)
+                {
+                    postProcessData = ScriptableObject.CreateInstance(dataType);
+                    AssetDatabase.CreateAsset(postProcessData, postProcessPath);
+                }
+
+                var property = typeof(UniversalRendererData).GetProperty("postProcessData",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                if (property != null && property.CanWrite)
+                {
+                    if (property.GetValue(renderer, null) == null)
+                        property.SetValue(renderer, postProcessData, null);
+                    EditorUtility.SetDirty(renderer);
+                    Debug.Log("[Wayfinder] PostProcessData wired to the URP renderer.");
+                    return;
+                }
+
+                var field = typeof(UniversalRendererData).GetField("postProcessData",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                if (field != null)
+                {
+                    if (field.GetValue(renderer) == null)
+                        field.SetValue(renderer, postProcessData);
+                    EditorUtility.SetDirty(renderer);
+                    Debug.Log("[Wayfinder] PostProcessData wired to the URP renderer (field).");
+                    return;
+                }
+
+                Debug.LogWarning("[Wayfinder] UniversalRendererData exposes no writable postProcessData here; volume post-processing may be unavailable.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Wayfinder] PostProcessData wiring skipped: " + ex.Message);
+            }
         }
     }
 }

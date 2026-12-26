@@ -24,6 +24,16 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
 
 ## Current state (honest summary)
 
+- **Visual-fidelity LEVEL ladder (26 Dec 2026, D-050):** the owner's
+  "10 Prompts for a Realistic Game" adapted to Unity/URP as a cumulative,
+  seeded LEVEL 0–9 system (instancing → PBR → sun/sky → AO → wet
+  reflections → emissive bloom → volumetrics → weather/motion → ACES grade),
+  tier-capped for phones. **LEVEL 0 (today's look) is the shipped default
+  everywhere**; the pure core is headless-verified and the Unity driver,
+  capture tooling and PBR builder are type-checked only until the first
+  editor capture session (KI-050). See
+  **[Visual-fidelity levels](Docs/VISUAL_FIDELITY_LEVELS.md)**.
+
 - The complete release-scope **content catalog** is authored and machine-validated:
   100 landmarks · 200 caches · 20 main missions (Q01–Q20) · 30 optional contracts + 5 job
   templates · 4 vehicles · 20 research tiers (Σ 32,200 Salvage) · 10 camps · 5 garages ·

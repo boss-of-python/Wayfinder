@@ -971,3 +971,19 @@ what remains open on MAP-03 is KI-047 (relics placed nowhere) and KI-048 (the 60
 3. **Settings persist outside career slots (`§17.3`)**: `SettingsFile` saves `AccessibilitySettings` independently so toggling hold-to-interact, UI scale, reduced motion, or left-handed layout never increments or mutates any career save slot.
 
 **Status.** Executed 2026-10-21 (`5ff167d`, `6214eee`, and Batch 5). Verified end-to-end across **`319+`** EditMode NUnit tests (`FullCampaignCompletionTests` plays `Q01` through `Q20`, credits, save/reload, fleet, contracts, relics, settings, and postgame exploration), **`12 / 12`** Unity assemblies (`0` errors, `0` warnings), **`6 / 6`** automated gates in `Tools/Build/run_all_checks.py`, and real Unity `6000.3.26f1` Android APK build (`39597749993`).
+
+---
+
+## 2026-12-26 — D-050 Visual-fidelity LEVEL ladder (0–9) adapted from the owner's ray-tracing-prompt sheet, LEVEL 0 shipped default unchanged
+
+**Context.** The owner supplied *10 Prompts for a Realistic Game* (three.js edition): a cumulative LEVEL 0–9 graphics ladder (instancing → PBR → single-source lighting → GTAO → planar reflections → emissive bloom → volumetrics → weather/motion → film grade), each step evidenced by a same-moment screenshot pair. The sheet instructs substituting engine and bracketed subjects for other engines/games. Wayfinder is Unity 6.3/URP mobile, daytime exploration, with hard device budgets — several sheet settings (global dusk/night, rainy-night reference, desktop-cost passes at full rate) conflict with the blueprint if copied literally.
+
+**Decision.** Adopt the ladder as an **opt-in, seeded, tier-capped** system, defaulting to LEVEL 0 in every shipped scene:
+
+1. **LEVEL 0 is a baseline contract, not a look.** `VisualFidelityDriver` captures the scene's original HDR/post/fog/ambient/light/aniso/camera settings in `Awake` and restores them at LEVEL 0, so a LEVEL 0 capture must match the pre-ladder game. The URP pipeline HDR master switch is turned on (required from LEVEL 3); the per-camera switch stays off at LEVEL 0.
+2. **Numbers come from the sheet; subjects come from Wayfinder** (Meridian Ruins avenue, terrain surface PBR set, hero vehicle paint, warm-amber/red/cyan palette). See the prompt-by-prompt table and deviation list in `Docs/VISUAL_FIDELITY_LEVELS.md`.
+3. **Mobile caps:** BatteryLow ≤ 3, Balanced ≤ 7, High ≤ 9 (`quality_tiers.json` tiers), heavy passes scaled down only. Profile cost units are weights, never frame-rate claims.
+4. **Unverifiable desktop passes get honest mobile equivalents + tracked follow-ups** rather than blind shader/renderer-feature code in the shipped path: realtime probe for planar reflections (KI-052), soft cones for volumetrics (KI-053), URP MotionBlur-by-reflection (KI-051), SSAO wiring next for GTAO (KI-055), split-tone approximation (KI-054).
+5. **Evidence protocol is code:** editor capture pair (gameplay fingerprint must match) + `Tools/Build/compare_screenshots.py` half-second metric + human look. Headless generator evidence lives in `Docs/evidence/visual-fidelity-2026-12-26/`.
+
+**Status.** Executed 2026-12-26 (headless-verified core + type-checked Unity glue; no editor/device run — KI-050). 26 new EditMode tests; full headless suite and 12-assembly type check green. M5 gate unchanged: this is polish infrastructure, not final art, and LEVEL 9 is not the shipping look by default.

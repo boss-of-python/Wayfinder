@@ -21,6 +21,9 @@ Checks (§16.6, CONTENT-01, UPG-01, QUEST-01, ITEM-01, PROD-01):
   * cache payouts inside authored bands; contract rewards follow §9.3 formula
   * surface table matches §4.4 exactly; vehicle table matches §4.2/§10.1
   * Packages/manifest.json contains no ad / IAP / analytics / tracking SDK (PROD-01)
+  * visual_materials.json (LEVEL 2 PBR catalog): prompt-3 sheet rules —
+    reflectance ceilings, real feature sizes, snapped-metalness authoring,
+    whole features per tile, exactly one hero vehicle material
   * vertical_slice.json (§21.3): 1024 m area, 6 landmarks, 12 caches, Q01–Q04, 1 garage,
     2 camp sockets, tiers 1–6; every id resolves, every site lies inside the area, every slice
     mission objective has a reachable site, and the slice economy affords tiers 1–6 plus a
@@ -659,6 +662,65 @@ def check_streaming_assets():
                 err(f"streaming_asset {aid}: axle_center requires symmetric Y bounds, got [{min_y}, {max_y}]")
 
 
+
+def check_visual_materials():
+    """LEVEL 2 PBR catalog (visual_materials.json, Docs/VISUAL_FIDELITY_LEVELS.md).
+
+    Mirrors PbrCatalog.Validate() in C# and the numeric rules of prompt 3:
+    real feature sizes (brick 21 cm, paving ~40 cm), linear reflectance at or
+    below 0.8 (asphalt 0.05-0.1, concrete ~0.3), metalness authored as 0 or 1
+    (the C# generator snaps anything else), whole features per tile, exactly
+    one hero-vehicle material. VisualFidelityTests pins this file to the C#
+    catalog field-for-field, so neither side can drift alone.
+    """
+    materials = load("visual_materials.json")
+    if not isinstance(materials, list) or len(materials) != 13:
+        err(f"visual_materials: expected 13 materials, found {len(materials) if isinstance(materials, list) else type(materials).__name__}")
+        return
+    by_id = {}
+    for m in materials:
+        mid = m.get("id")
+        if mid in by_id:
+            err(f"visual_material {mid}: duplicate id")
+        by_id[mid] = m
+        albedo = m.get("albedoLinear") or []
+        if len(albedo) != 3 or any((not isinstance(v, (int, float))) or v < 0 or v > 0.8 for v in albedo):
+            err(f"visual_material {mid}: albedoLinear must be 3 linear reflectances in [0, 0.8] (prompt 3)")
+        if m.get("metalnessInput") not in (0, 0.0, 1, 1.0):
+            err(f"visual_material {mid}: metalnessInput must be authored as 0 or 1 (it is snapped in C#, never blended)")
+        for key in ("roughnessDry", "roughnessWet"):
+            v = m.get(key)
+            if not isinstance(v, (int, float)) or v < 0 or v > 1:
+                err(f"visual_material {mid}: {key} must be in [0, 1]")
+        feature = m.get("featureSizeMeters") or 0
+        tile = m.get("tileWorldSizeMeters") or 0
+        if feature <= 0 or tile < feature:
+            err(f"visual_material {mid}: tileWorldSizeMeters must cover at least one positive feature")
+        elif abs(tile / feature - round(tile / feature)) > 0.02:
+            err(f"visual_material {mid}: features per tile must be whole ({tile / feature}) so tiling cannot crawl")
+
+    def mean_albedo(mid):
+        vals = by_id.get(mid, {}).get("albedoLinear") or [0, 0, 0]
+        return sum(vals) / 3.0
+
+    if not (0.05 <= mean_albedo("asphalt_broken") <= 0.1):
+        err("visual_material asphalt_broken: mean reflectance must be 0.05..0.1 (prompt 3)")
+    if not (0.25 <= mean_albedo("concrete_paving") <= 0.35):
+        err("visual_material concrete_paving: mean reflectance must be ~0.3 (prompt 3)")
+    brick = by_id.get("brick_wall", {}).get("featureSizeMeters", 0)
+    if abs(brick - 0.21) > 0.01:
+        err(f"visual_material brick_wall: brick length must be ~0.21 m (found {brick})")
+    paving = by_id.get("concrete_paving", {}).get("featureSizeMeters", 0)
+    if abs(paving - 0.40) > 0.02:
+        err(f"visual_material concrete_paving: paving size must be ~0.40 m (found {paving})")
+    heroes = [m.get("id") for m in materials if m.get("heroVehicleMaterial")]
+    if heroes != ["vehicle_paint_hero"]:
+        err(f"visual_materials: exactly one hero vehicle material required (found {heroes})")
+    for surface in ("dirt_trail", "gravel", "granite_rock", "mud_wetland", "sand_dune", "snow_packed", "ice_surface"):
+        if surface not in by_id:
+            err(f"visual_material {surface}: Wayfinder terrain surface missing from the PBR catalog")
+
+
 def main():
     check_counts()
     check_objective_reachability()
@@ -670,6 +732,7 @@ def main():
     check_vertical_slice()
     check_streaming_assets()
     check_dependency_scan()
+    check_visual_materials()
 
     print(f"validate_content: {len(errors)} error(s), {len(warnings)} warning(s)")
     for e in errors:

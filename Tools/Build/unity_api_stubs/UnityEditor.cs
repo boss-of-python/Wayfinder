@@ -58,6 +58,7 @@ namespace UnityEditor
         public static event Action playModeStateChanged;
         public static event Action delayCall;
         public static void Exit(int returnValue) => throw new NotImplementedException();
+        public static void QueuePlayerLoopUpdate() => throw new NotImplementedException();
         public static void Step() => throw new NotImplementedException();
         public static void LockReloadAssemblies() => throw new NotImplementedException();
         public static void UnlockReloadAssemblies() => throw new NotImplementedException();
@@ -326,6 +327,22 @@ namespace UnityEditor
     public enum iOSDeviceRequirement { iPhoneOnly = 0, iPadOnly = 1, iPhoneAndiPad = 2 }
     public enum ScriptingImplementation { Mono2x = 0, WinRTDotNET = 1, IL2CPP = 2, IL2CPPSupport = 3 }
     public enum PlayerSettingsArchitecture { None = 0, ARM64 = 1, X64 = 2 }
+
+    public enum TextureImporterType { Default = 0, NormalMap = 1 }
+
+    public class AssetImporter : UnityEngine.Object
+    {
+        public static AssetImporter GetAtPath(string assetPath) => throw new NotImplementedException();
+    }
+
+    public class TextureImporter : AssetImporter
+    {
+        public TextureImporterType textureType { get; set; }
+        public bool sRGBTexture { get; set; }
+        public void SaveAndReimport() => throw new NotImplementedException();
+    }
+
+
 }
 
 namespace UnityEngine.Rendering
@@ -335,8 +352,7 @@ namespace UnityEngine.Rendering
         OpenGL2 = 0, Direct3D9 = 1, Direct3D11 = 2, PlayStation3 = 3, Null = 4, Xbox360 = 6, OpenGLES2 = 8,
         OpenGLES3 = 11, PlayStationVita = 12, PlayStation4 = 13, XboxOne = 14, PlayStationMobile = 15,
         Metal = 16, OpenGLCore = 17, Direct3D12 = 18, NintendoSwitch = 19, Vulkan = 21, PlayStation5 = 23,
-    }
-}
+    }}
 
 namespace UnityEditor.Build
 {
