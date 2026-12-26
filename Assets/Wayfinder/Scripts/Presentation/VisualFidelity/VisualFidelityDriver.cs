@@ -463,7 +463,7 @@ namespace Wayfinder.Presentation
                     _probe = go.AddComponent<ReflectionProbe>();
                     _probeCreatedByDriver = true;
                     _probe.mode = ReflectionProbeMode.Realtime;
-                    _probe.refreshMode = ReflectionProbeRefreshMode.ViaScript;
+                    SetReflectionRefreshEveryFrame(_probe);
                     _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
                     _probe.boxProjection = true;
                     _probe.blendDistance = 2f;
@@ -472,13 +472,45 @@ namespace Wayfinder.Presentation
                 }
                 _probe.enabled = true;
                 _probe.intensity = profile.SkyEnvironmentIntensity;
-                if (_probe.refreshMode == ReflectionProbeRefreshMode.ViaScript) _probe.Render();
+                // No manual Render(): cloud run 51944205411 proved this Unity
+                // version has no ReflectionProbe.Render() (CS1061) and no
+                // ReflectionProbeRefreshMode.ViaScript (CS0117). The realtime
+                // probe refreshes per its refresh mode (set above).
             }
             else if (_probe != null)
             {
                 _probe.intensity = _captured ? _origProbeIntensity : _probe.intensity;
                 if (_probeCreatedByDriver) _probe.enabled = false;
                 else _probe.enabled = _captured ? _origProbeEnabled : _probe.enabled;
+            }
+        }
+
+        /// <summary>Sets the probe's refresh mode to its per-frame value by
+        /// reflection, picking whichever enum member name contains "Frame".
+        /// Compile-safe across Unity versions whose enum members differ
+        /// (cloud run 51944205411: no `ViaScript` member in 6000.3).</summary>
+        static void SetReflectionRefreshEveryFrame(ReflectionProbe probe)
+        {
+            try
+            {
+                var prop = typeof(ReflectionProbe).GetProperty("refreshMode",
+                    BindingFlags.Public | BindingFlags.Instance);
+                if (prop == null || !prop.CanWrite || !prop.PropertyType.IsEnum) return;
+                string chosen = null;
+                foreach (string name in Enum.GetNames(prop.PropertyType))
+                {
+                    if (name.IndexOf("Frame", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        chosen = name;
+                        break;
+                    }
+                }
+                if (chosen == null) return; // leave the editor default untouched
+                prop.SetValue(probe, Enum.Parse(prop.PropertyType, chosen), null);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Wayfinder] Could not set reflection probe refresh mode: " + ex.Message);
             }
         }
 
