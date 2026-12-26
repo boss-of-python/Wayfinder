@@ -11,7 +11,6 @@ namespace UnityEngine.Rendering.Universal
 {
     public abstract class ScriptableRendererData : UnityEngine.ScriptableObject
     {
-        public bool postProcessData => throw new NotImplementedException();
         protected abstract UnityEngine.Rendering.Universal.ScriptableRenderer Create();
         internal virtual UnityEngine.Rendering.Universal.ScriptableRenderer GetRenderer() => throw new NotImplementedException();
     }
@@ -21,8 +20,23 @@ namespace UnityEngine.Rendering.Universal
         public abstract void Render(UnityEngine.Rendering.ScriptableRenderContext context, UnityEngine.Camera[] cameras);
     }
 
+    public class PostProcessData : UnityEngine.ScriptableObject
+    {
+        public ShaderResources shaders;
+
+        public sealed class ShaderResources
+        {
+            public UnityEngine.Shader lutBuilderHdrPS;
+            public UnityEngine.Shader lutBuilderLdrPS;
+            public UnityEngine.Shader bloomPS;
+            public UnityEngine.Shader uberPostPS;
+            public UnityEngine.Shader finalPostPassPS;
+        }
+    }
+
     public class UniversalRendererData : ScriptableRendererData
     {
+        public PostProcessData postProcessData;
         public bool postProcessEnabled { get; set; }
         public RenderingMode renderingMode { get; set; }
         public bool depthPrimingMode => throw new NotImplementedException();

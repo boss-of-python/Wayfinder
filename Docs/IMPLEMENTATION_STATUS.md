@@ -816,3 +816,18 @@ the Volume types live in a Core.Runtime stub assembly, making
 `Docs/evidence/visual-fidelity-cs0246-2026-12-26/`. The Editor assembly had
 not compiled in the failed run, so KI-050's first-editor-session checklist
 still stands; the next dispatch confirms or names the next error.
+
+## 2026-12-26 — KI-059: device console fixes (post-processing data + Steer composite names)
+
+Owner device screenshots of the KI-058 APK showed the pause overlay at
+FX LEVEL 0 with two console error classes: `Missing shader.
+ColorGradingLutPass` (Setup wired a blank `CreateInstance` PostProcessData
+asset, so URP post passes have null shaders in players — LEVEL 3/6/9
+effects cannot execute) and `Steer` composite `InvalidOperationException`
+(KI-045 fixed binding order only; part names `A/D/leftArrow/rightArrow`
+are not `Vector2Composite` parameters). Fixes: Setup now assigns/repairs to
+URP's bundled default PostProcessData on every run; Steer keyboard input is
+two `1DAxis` (`negative`/`positive`) composites; `validate_content.py`
+checks composite parameter names/parenting/coverage. Cloud build verifies
+compilation+Setup; device re-test (console clean, LEVEL 9 vs 0) remains the
+KI-050 evidence step. See KI-059 in `Docs/KNOWN_ISSUES.md`.

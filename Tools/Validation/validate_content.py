@@ -21,6 +21,10 @@ Checks (§16.6, CONTENT-01, UPG-01, QUEST-01, ITEM-01, PROD-01):
   * cache payouts inside authored bands; contract rewards follow §9.3 formula
   * surface table matches §4.4 exactly; vehicle table matches §4.2/§10.1
   * Packages/manifest.json contains no ad / IAP / analytics / tracking SDK (PROD-01)
+  * WayfinderControls.inputactions: composite binding parts use the parameter
+    names their composite type defines (1DAxis: negative/positive; 2DVector:
+    up/down/left/right), follow their composite, and Steer covers A/D + arrows
+    (KI-059 — wrong part names throw InvalidOperationException on device)
   * visual_materials.json (LEVEL 2 PBR catalog): prompt-3 sheet rules —
     reflectance ceilings, real feature sizes, snapped-metalness authoring,
     whole features per tile, exactly one hero vehicle material
@@ -663,6 +667,84 @@ def check_streaming_assets():
 
 
 
+COMPOSITE_PART_NAMES = {
+    "1DAxis": {"negative", "positive"},
+    "2DVector": {"up", "down", "left", "right"},
+}
+
+
+def check_input_actions():
+    """WayfinderControls.inputactions composite bindings (KI-045/KI-059).
+
+    A composite part's `name` is the composite's parameter name, not a label:
+    1DAxis parts must be `negative`/`positive`, 2DVector parts must be
+    `up`/`down`/`left`/`right`. Any other name throws
+    InvalidOperationException ("Cannot find public field ... used as
+    parameter of binding composite") when the asset loads on device, and
+    the whole composite silently does nothing. Parts must also follow
+    their composite binding, belong to the same action, and not repeat a
+    parameter inside one composite. Steer is a float axis: A/LeftArrow are
+    negative, D/RightArrow are positive (two 1DAxis composites).
+    """
+    path = os.path.join(CONTENT, "Input", "WayfinderControls.inputactions")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as ex:
+        err(f"input_actions: cannot parse {path}: {ex}")
+        return
+
+    seen_ids = set()
+    steer_negative = set()
+    steer_positive = set()
+    for action_map in data.get("maps", []):
+        map_name = action_map.get("name", "?")
+        composite = None
+        composite_base = None
+        seen_params = set()
+        for binding in action_map.get("bindings", []):
+            bid = binding.get("id")
+            if bid in seen_ids:
+                err(f"input_actions map {map_name}: duplicate binding id {bid}")
+            seen_ids.add(bid)
+            if binding.get("isComposite"):
+                composite = binding
+                composite_base = (binding.get("path") or "").split("(")[0]
+                seen_params = set()
+                if composite_base not in COMPOSITE_PART_NAMES:
+                    err(f"input_actions map {map_name}: unknown composite type {binding.get('path')!r}")
+            elif binding.get("isPartOfComposite"):
+                if composite is None:
+                    err(f"input_actions map {map_name}: part binding {binding.get('name')!r} "
+                        f"has no preceding composite (KI-045)")
+                    continue
+                pname = binding.get("name")
+                allowed = COMPOSITE_PART_NAMES.get(composite_base or "", set())
+                if pname not in allowed:
+                    err(f"input_actions map {map_name}: {composite_base} part {pname!r} is not a "
+                        f"valid parameter (expected one of {sorted(allowed)}) (KI-059)")
+                if pname in seen_params:
+                    err(f"input_actions map {map_name}: duplicate {composite_base} parameter {pname!r} "
+                        f"in one composite")
+                seen_params.add(pname)
+                if binding.get("action") != composite.get("action"):
+                    err(f"input_actions map {map_name}: part {pname!r} action {binding.get('action')!r} "
+                        f"!= composite action {composite.get('action')!r}")
+                if map_name == "Driving" and binding.get("action") == "Steer":
+                    if pname == "negative":
+                        steer_negative.add(binding.get("path"))
+                    elif pname == "positive":
+                        steer_positive.add(binding.get("path"))
+            else:
+                composite = None
+                composite_base = None
+
+    if not {"<Keyboard>/a", "<Keyboard>/leftArrow"} <= steer_negative:
+        err(f"input_actions: Steer negative inputs must include A and LeftArrow (found {sorted(x for x in steer_negative if x)})")
+    if not {"<Keyboard>/d", "<Keyboard>/rightArrow"} <= steer_positive:
+        err(f"input_actions: Steer positive inputs must include D and RightArrow (found {sorted(x for x in steer_positive if x)})")
+
+
 def check_visual_materials():
     """LEVEL 2 PBR catalog (visual_materials.json, Docs/VISUAL_FIDELITY_LEVELS.md).
 
@@ -733,6 +815,7 @@ def main():
     check_streaming_assets()
     check_dependency_scan()
     check_visual_materials()
+    check_input_actions()
 
     print(f"validate_content: {len(errors)} error(s), {len(warnings)} warning(s)")
     for e in errors:
