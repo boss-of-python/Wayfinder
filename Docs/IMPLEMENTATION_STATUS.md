@@ -803,3 +803,16 @@ Full-suite evidence for this batch is recorded in the batch report (headless
 tool tests). The M2/M5 gates are unchanged: the ladder is opt-in polish
 infrastructure, and no LEVEL frame rate or screenshot claim exists until
 the KI-050 editor session produces the first capture pair.
+
+## 2026-12-26 — KI-056: first cloud build of the ladder found a missing asmdef reference
+
+Cloud run 51942543479 (main, after PR #34) aborted in Setup Project with
+three CS0246s (`VolumeProfile`/`Volume`/`VolumeParameter<>`): those types
+live in `Unity.RenderPipelines.Core.Runtime`, which Presentation did not
+reference directly (asmdef references are not transitive). Fixed the same
+day — direct reference added, and the Unity-API stubs were restructured so
+the Volume types live in a Core.Runtime stub assembly, making
+`unity_type_check.py` enforce the reference locally. Evidence:
+`Docs/evidence/visual-fidelity-cs0246-2026-12-26/`. The Editor assembly had
+not compiled in the failed run, so KI-050's first-editor-session checklist
+still stands; the next dispatch confirms or names the next error.

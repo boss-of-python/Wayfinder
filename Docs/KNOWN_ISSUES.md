@@ -304,3 +304,23 @@ The final grade uses URP `ColorAdjustments` (exposure −0.35 for the hero, satu
 ## KI-055 — LEVEL 4 GTAO pass not yet wired to a renderer feature (2026-12-26)
 
 Profile encodes the sheet's two radii (≈1 m corners, ≈15 cm gaps), sky-light-only invariant, and contact-shadow radius, and the driver enables the camera depth texture from LEVEL 4. The actual AO pass (URP SSAO renderer feature or a custom GTAO pass from depth+normals with edge-aware blur and black-and-white debug view) is not enabled by the driver: toggling renderer features blind was deliberately avoided because a wrong guess breaks editor builds (the PR #15 lesson). Wire it in the editor session (SSAO feature on `WayfinderRenderer.asset`, per-quality radius/intensity), then capture the AO-alone view the sheet asks for.
+
+---
+
+## KI-056 — Presentation missing direct `Unity.RenderPipelines.Core.Runtime` reference (found by cloud run 51942543479, fixed 2026-12-26)
+
+**Severity:** Build-breaking (Editor assembly abort before `-executeMethod`); fixed in the batch that follows this entry, pending the next cloud dispatch to confirm.
+
+The first real-Unity compilation of the D-050 ladder (cloud run **51942543479**, `main` after PR #34 merged; "Explain the Unity result" annotations on check-runs 160596143845/160599380011, log excerpt in `Docs/evidence/visual-fidelity-cs0246-2026-12-26/`) failed with exactly three errors, all in `Wayfinder.Presentation`:
+
+```
+error CS0246: The type or namespace name 'VolumeProfile' could not be found
+error CS0246: The type or namespace name 'Volume' could not be found
+error CS0246: The type or namespace name 'VolumeParameter<>' could not be found
+```
+
+`Volume`/`VolumeProfile`/`VolumeParameter<T>` live in **`Unity.RenderPipelines.Core.Runtime`** (namespace `UnityEngine.Rendering`), not in the URP Runtime assembly that D-050 added to the Presentation asmdef. Unity asmdef references are **not transitive** (the PR #15 lesson, KI-034), so the URP Runtime's own reference to Core did not help. The headless type check missed it because the new stub types had been placed in the always-referenced CoreModule stub.
+
+**Fix.** (1) Direct `Unity.RenderPipelines.Core.Runtime` reference added to `Wayfinder.Presentation.asmdef`. (2) The stub types moved to a new `Unity.RenderPipelines.Core.Runtime` stub assembly (`Tools/Build/unity_api_stubs/`, registered in `unity_type_check.py` before the URP stub), so the headless type check now enforces the direct reference — removing it from the asmdef reproduces CS0246 locally. All 12 assemblies pass the type check with the fix.
+
+**Still open:** Unity itself has not yet recompiled Presentation with the fix. The next cloud dispatch either produces the APK or names the next error (the Editor assembly, downstream of Presentation, had not compiled in the failed run, so its files are still unproven by a real editor — KI-050 stands).

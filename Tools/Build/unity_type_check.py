@@ -67,6 +67,7 @@ STUB_ASSEMBLIES = [
     ("UnityEngine.CoreModule", "UnityEngine.CoreModule.cs", []),
     ("UnityEngine.UI", "UnityEngine.UI.cs", []),
     ("Unity.InputSystem", "Unity.InputSystem.cs", []),
+    ("Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Core.Runtime.cs", []),
     ("Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Universal.Runtime.cs", []),
     ("UnityEditor", "UnityEditor.cs", []),
     ("UnityEngine.TestRunner", "UnityEngine.TestRunner.cs", ["@nunit.framework"]),
