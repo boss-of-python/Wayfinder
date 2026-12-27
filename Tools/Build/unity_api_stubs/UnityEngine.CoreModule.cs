@@ -28,6 +28,7 @@ namespace UnityEngine
     public class Object
     {
         public string name { get; set; }
+        public HideFlags hideFlags { get; set; }
         public int GetInstanceID() => throw new NotImplementedException();
         public override string ToString() => name;
         public static void Destroy(Object obj) => throw new NotImplementedException();
@@ -50,6 +51,7 @@ namespace UnityEngine
 
     public enum FindObjectsSortMode { None = 0, InstanceID = 1 }
     public enum FindObjectsInactive { Exclude = 0, Include = 1 }
+    public enum HideFlags { None = 0, DontSave = 52 }
 
     public class ScriptableObject : Object
     {

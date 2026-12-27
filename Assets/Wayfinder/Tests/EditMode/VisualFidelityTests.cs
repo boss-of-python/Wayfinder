@@ -146,6 +146,34 @@ namespace Wayfinder.Tests
         }
 
         [Test]
+        public void SplitToneLut_TintsShadowsAndHighlightsButPreservesMidtones()
+        {
+            var profile = VisualFidelityProfile.ForLevel(9);
+            var lut = SplitToneLut.Build(profile.GradeShadowTint, profile.GradeHighlightTint);
+            Assert.AreEqual(SplitToneLut.Width * SplitToneLut.Height, lut.Length);
+
+            var shadow = lut[SplitToneLut.PixelIndex(3, 3, 3)];
+            Assert.Less(shadow.R, shadow.G);
+            Assert.Less(shadow.G, shadow.B);
+
+            var midtone = lut[SplitToneLut.PixelIndex(16, 16, 16)];
+            Assert.AreEqual(132, midtone.R);
+            Assert.AreEqual(132, midtone.G);
+            Assert.AreEqual(132, midtone.B);
+
+            var highlight = lut[SplitToneLut.PixelIndex(28, 28, 28)];
+            Assert.Greater(highlight.R, highlight.G);
+            Assert.Greater(highlight.G, highlight.B);
+        }
+
+        [Test]
+        public void SplitToneLut_RejectsNonFiniteTints()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                SplitToneLut.Build(new LinearRgb(float.NaN, 1f, 1f), new LinearRgb(1f, 1f, 1f)));
+        }
+
+        [Test]
         public void TierCaps_KeepHeavyPassesOffSmallTiers()
         {
             Assert.AreEqual(3, VisualFidelityTierRules.EffectiveLevel(9, VisualFidelityTier.BatteryLow));

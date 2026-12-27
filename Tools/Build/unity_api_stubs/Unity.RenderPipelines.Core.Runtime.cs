@@ -31,6 +31,11 @@ namespace UnityEngine.Rendering
         public ColorParameter(Color value, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
     }
 
+    public sealed class TextureParameter : VolumeParameter<Texture>
+    {
+        public TextureParameter(Texture value, bool overrideState = false) : base(value) { this.overrideState = overrideState; }
+    }
+
     public abstract class VolumeComponent : ScriptableObject
     {
         public bool active { get; set; }

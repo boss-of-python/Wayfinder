@@ -297,9 +297,9 @@ The mirrored-camera half-resolution planar pass (with oblique near-plane clippin
 
 Profile carries 24–32 steps at half resolution per the sheet, and `VolumetricConeView` draws additive soft cones for registered lamp emitters (nearest 12 from the avenue plan). The depth-aware ray-march pass (blue-noise jitter, edge-aware blur, ground-hugging mist) is not implemented — it is the single most device-expensive item on the ladder and must be introduced only with Moto-class frame-time evidence from KI-050. Cone look is also unverified until the shader compiles in a real editor.
 
-## KI-054 — LEVEL 9 split-tone (teal shadows / amber highlights) is approximated (2026-12-26)
+## KI-054 — LEVEL 9 split-tone (teal shadows / amber highlights) is source-implemented; render verification pending
 
-The final grade uses URP `ColorAdjustments` (exposure −0.35 for the hero, saturation ×0.92, slight contrast, warm-neutral filter) plus Vignette/FilmGrain/ChromaticAberration at the profile strengths. True per-luma split-toning needs a small custom post pass or LUT generation; the profile stores both tints (`GradeShadowTint`/`GradeHighlightTint`) so the pass can be dropped in without touching callers. Grain is URP's lookup grain; the seeded per-frame `WeatherMotionRules.GrainValue` helper exists for the custom pass/capture determinism. Judge the LEVEL 9 look only from the KI-050 capture pair.
+`SplitToneLut` now generates a deterministic 32³ linear-space strip LUT from the profile's shadow/highlight tints, with neutral midtones. The LEVEL 9 Volume applies it through URP `ColorLookup`; headless tests cover shadow, midtone, highlight and invalid-input behavior. The Unity render path and final grade still need the KI-050 editor capture before this can be called visually verified.
 
 ## KI-055 — LEVEL 4 GTAO pass not yet wired to a renderer feature (2026-12-26)
 

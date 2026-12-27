@@ -99,6 +99,12 @@ namespace UnityEngine.Rendering.Universal
         public UnityEngine.Rendering.ClampedFloatParameter saturation;
     }
 
+    public sealed class ColorLookup : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.TextureParameter texture;
+        public UnityEngine.Rendering.ClampedFloatParameter contribution;
+    }
+
     public sealed class Vignette : UnityEngine.Rendering.VolumeComponent
     {
         public UnityEngine.Rendering.ClampedFloatParameter intensity;

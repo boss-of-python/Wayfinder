@@ -58,7 +58,7 @@ still unmeasured (KI-050).
 | 7 Emissive bloom | 6 | `[signs, windows, lamps, tail lights, engines]` → lit avenue windows/signs/lamps + vehicle lights; emissives 2 / 10 / 6; nearest-30 real lights with no-pop fade; ≤3 colours (warm amber, signal red, cyan) | Selection/palette **verified**; bloom volume wiring type-checked, look unverified |
 | 8 Volumetric light | 7 | Thin mist + lamp cones. 24–32-step half-res ray march is the reference profile; shipped mobile path is soft additive cones (`Wayfinder/SoftCone`) — ray march = KI-053 | Profile/cones type-checked, look unverified |
 | 9 Weather and speed | 8 | `[light rain, or dust, snow, leaves]` → rain streaks (3000 seeded instances wrapping a 44 m box around the camera, leaning with speed); motion-blur weight rule (car + far stay sharp); camera lag + tiny high-speed shake, honouring reduced-motion | Weight/shake rules **verified**; URP MotionBlur added by reflection when present, custom reprojection = KI-051 |
-| 10 Color grading | 9 | ACES, exposure −0.35 stops for the hero, teal shadows / amber highlights (approximated, KI-054), saturation ×0.92, vignette, per-frame grain seed, corner chromatic aberration — one final Volume pass | Profile **verified**; look unverified without editor captures |
+| 10 Color grading | 9 | ACES, exposure −0.35 stops for the hero, teal-shadow / amber-highlight linear LUT, saturation ×0.92, vignette, per-frame grain seed, corner chromatic aberration — one final Volume pass | LUT generation **verified headless**; rendered look unverified without editor captures (KI-050) |
 
 ## Deviations from the sheet (and why)
 
@@ -75,8 +75,7 @@ still unmeasured (KI-050).
 3. **Mobile equivalents where the desktop pass is unverifiable blind:**
    planar RT → realtime probe (KI-052), ray march → cones (KI-053),
    custom GTAO → depth-texture + profile pending SSAO wiring (KI-055),
-   per-pixel reprojection blur → URP MotionBlur if present (KI-051),
-   split-tone grade → warm-neutral filter approximation (KI-054).
+   per-pixel reprojection blur → URP MotionBlur if present (KI-051).
 4. **Per-instance tint / bevelled near geometry** are carried in the plan
    (tints, `RoundedEdges`) but the stock Lit material + unit-box fallback
    cannot consume per-instance colour or bevels; authored part meshes and
@@ -128,6 +127,7 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 |---|---|
 | `Scripts/Presentation/VisualFidelity/VisualFidelityLevel.cs` | LEVEL ladder, cumulative features, tier caps, seeded constants |
 | `…/VisualFidelityProfile.cs` | Per-LEVEL parameter table (the sheet's numbers) + validation + motion/grain rules |
+| `…/SplitToneLut.cs` | LEVEL 9: deterministic linear-space strip LUT from the profile's shadow/highlight tints |
 | `…/ProceduralInstancePlan.cs` | Prompt 2: seeded avenue plan (parts, LOD, clearance, counts/draw groups) |
 | `…/PbrMaterialSet.cs` | Prompt 3: catalog + heightfield → albedo/normal/roughness/AO generator |
 | `…/DynamicLightingAndWetGround.cs` | Prompts 6–7: emissive constants, nearest-30 selection, wet ladder, Fresnel |

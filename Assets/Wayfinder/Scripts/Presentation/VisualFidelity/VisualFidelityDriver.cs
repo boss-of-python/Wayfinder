@@ -61,9 +61,11 @@ namespace Wayfinder.Presentation
         Tonemapping _tonemapping;
         Bloom _bloom;
         ColorAdjustments _colorAdjustments;
+        ColorLookup _colorLookup;
         Vignette _vignette;
         FilmGrain _filmGrain;
         ChromaticAberration _chromaticAberration;
+        Texture2D _splitToneLut;
         object _motionBlurComponent;
         bool _motionBlurTried;
         ReflectionProbe _probe;
@@ -346,10 +348,20 @@ namespace Wayfinder.Presentation
                     if (_colorAdjustments.colorFilter != null)
                     {
                         _colorAdjustments.colorFilter.overrideState = true;
-                        // Teal shadows / amber highlights approximated by a warm-neutral filter;
-                        // per-luma split-toning needs a custom pass (KI-054).
-                        _colorAdjustments.colorFilter.value = new Color(1.0f, 0.99f, 0.96f, 1f);
+                        _colorAdjustments.colorFilter.value = Color.white;
                     }
+                }
+            }
+            if (_colorLookup != null)
+            {
+                bool on = profile.Has(VisualFeature.FilmGrade);
+                _colorLookup.active = on;
+                if (on)
+                {
+                    EnsureSplitToneLut(profile);
+                    _colorLookup.texture.overrideState = true;
+                    _colorLookup.texture.value = _splitToneLut;
+                    SetFloat(_colorLookup.contribution, 1f);
                 }
             }
             if (_vignette != null)
@@ -435,9 +447,30 @@ namespace Wayfinder.Presentation
             _tonemapping = _profile.Add<Tonemapping>(true);
             _bloom = _profile.Add<Bloom>(true);
             _colorAdjustments = _profile.Add<ColorAdjustments>(true);
+            _colorLookup = _profile.Add<ColorLookup>(true);
             _vignette = _profile.Add<Vignette>(true);
             _filmGrain = _profile.Add<FilmGrain>(true);
             _chromaticAberration = _profile.Add<ChromaticAberration>(true);
+        }
+
+        void EnsureSplitToneLut(VisualFidelityProfile profile)
+        {
+            if (_splitToneLut != null) return;
+            var lut = SplitToneLut.Build(profile.GradeShadowTint, profile.GradeHighlightTint);
+            var colors = new Color32[lut.Length];
+            for (int i = 0; i < lut.Length; i++)
+                colors[i] = new Color32(lut[i].R, lut[i].G, lut[i].B, 255);
+
+            _splitToneLut = new Texture2D(SplitToneLut.Width, SplitToneLut.Height,
+                TextureFormat.RGBA32, false, true)
+            {
+                name = "WayfinderSplitToneLut",
+                hideFlags = HideFlags.DontSave,
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            _splitToneLut.SetPixels32(colors);
+            _splitToneLut.Apply(false, true);
         }
 
         /// <summary>
@@ -721,6 +754,11 @@ namespace Wayfinder.Presentation
                 CurrentProfile = baseline;
                 EffectiveLevel = 0;
             }
+        }
+
+        void OnDestroy()
+        {
+            if (_splitToneLut != null) Destroy(_splitToneLut);
         }
     }
 }
