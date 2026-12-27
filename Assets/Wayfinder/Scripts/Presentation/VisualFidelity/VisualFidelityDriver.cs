@@ -87,6 +87,8 @@ namespace Wayfinder.Presentation
         float _origChaseSmoothing;
         float _origProbeIntensity;
         bool _origProbeEnabled;
+        int _origShadowCascades;
+        float _origShadowDistance;
 
         // Weather streaks (LEVEL 8).
         Mesh _weatherMesh;
@@ -98,6 +100,7 @@ namespace Wayfinder.Presentation
         Vector3 _lastVehiclePos;
         float _vehicleSpeedKph;
         float _shakeTime;
+        Vector3 _cameraShakeOffset;
 
         void Awake()
         {
@@ -132,6 +135,8 @@ namespace Wayfinder.Presentation
             _origAmbientIntensity = RenderSettings.ambientIntensity;
             _origReflectionIntensity = RenderSettings.reflectionIntensity;
             _origAniso = QualitySettings.anisotropicFiltering;
+            _origShadowCascades = QualitySettings.shadowCascades;
+            _origShadowDistance = QualitySettings.shadowDistance;
             if (chaseCamera != null) _origChaseSmoothing = chaseCamera.positionSmoothingSeconds;
 
             _sun = sunOverride;
@@ -203,6 +208,8 @@ namespace Wayfinder.Presentation
             if (_cam == null) _cam = Camera.main;
             if (_cam != null)
             {
+                _cam.transform.position -= _cameraShakeOffset;
+                _cameraShakeOffset = Vector3.zero;
                 _cam.allowHDR = profile.EnableHdrBuffer;
                 var additional = _cam.GetComponent<UniversalAdditionalCameraData>();
                 if (additional != null)
@@ -256,13 +263,22 @@ namespace Wayfinder.Presentation
                     _sun.color = ToColor(profile.MainLightColor);
                     _sun.intensity = profile.MainLightIntensity;
                     _sun.shadows = LightShadows.Soft;
+                    QualitySettings.shadowCascades = profile.ShadowCascadeCount;
+                    QualitySettings.shadowDistance = profile.ShadowDistanceMeters;
                 }
                 else
                 {
                     _sun.color = _origSunColor;
                     _sun.intensity = _origSunIntensity;
                     _sun.shadows = _origSunShadows;
+                    QualitySettings.shadowCascades = _origShadowCascades;
+                    QualitySettings.shadowDistance = _origShadowDistance;
                 }
+            }
+            else if (profile.Level < 3)
+            {
+                QualitySettings.shadowCascades = _origShadowCascades;
+                QualitySettings.shadowDistance = _origShadowDistance;
             }
 
             // Anisotropic filtering so the ground stays sharp in the distance (prompt 3).
@@ -580,6 +596,8 @@ namespace Wayfinder.Presentation
         {
             var profile = CurrentProfile;
             if (profile == null || _cam == null) return;
+            _cam.transform.position -= _cameraShakeOffset;
+            _cameraShakeOffset = Vector3.zero;
             float speed = _vehicleSpeedKph;
             float amp = WeatherMotionRules.CameraShakeAmplitude(speed, profile.CameraShakeAtHighSpeed, reducedCameraMotion);
             if (amp <= 0f) return;
@@ -587,7 +605,8 @@ namespace Wayfinder.Presentation
             long frame = (long)(_shakeTime * 30f);
             float nx = WeatherMotionRules.GrainValue((ulong)VisualFidelity.CanonicalVisualSeed, frame) - 0.5f;
             float ny = WeatherMotionRules.GrainValue((ulong)VisualFidelity.CanonicalVisualSeed ^ 0x9E37UL, frame) - 0.5f;
-            _cam.transform.position += new Vector3(nx, ny, 0f) * amp * 2f;
+            _cameraShakeOffset = new Vector3(nx, ny, 0f) * amp * 2f;
+            _cam.transform.position += _cameraShakeOffset;
         }
 
         public string GameplayFingerprint()

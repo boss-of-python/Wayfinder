@@ -578,6 +578,8 @@ namespace UnityEngine
         public static float timeScale { get; set; }
         public static float maximumDeltaTime { get; set; }
         public static int frameCount => throw new NotImplementedException();
+        public static float captureDeltaTime { get; set; }
+        public static int captureFramerate { get; set; }
         public static float realtimeSinceStartup => throw new NotImplementedException();
         public static float smoothDeltaTime => throw new NotImplementedException();
         public static bool inFixedTimeStep => throw new NotImplementedException();
@@ -756,11 +758,17 @@ namespace UnityEngine
     }
 
     public enum TextureFormat { Alpha8 = 1, RGB24 = 3, RGBA32 = 4, ARGB32 = 5, RGBAHalf = 17, R8 = 63, RHalf = 66, RFloat = 76 }
+    public enum RenderTextureFormat { Default = 0, ARGBHalf = 2, ARGBFloat = 9, DefaultHDR = 7 }
+    public enum RenderTextureReadWrite { Default = 0, Linear = 1, sRGB = 2 }
 
     public class RenderTexture : Texture
     {
         public RenderTexture(int width, int height, int depth) { }
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format) { }
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format, RenderTextureReadWrite readWrite) { }
         public bool useMipMap { get; set; }
+        public bool autoGenerateMips { get; set; }
+        public int antiAliasing { get; set; }
         public static RenderTexture GetTemporary(int width, int height) => throw new NotImplementedException();
         public void Release() => throw new NotImplementedException();
         public static void ReleaseTemporary(RenderTexture temp) => throw new NotImplementedException();

@@ -57,7 +57,7 @@ namespace Wayfinder.Editor
             var normal = MakeTexture(def.Id + "_normal", set, TexelKind.Normal, def.Metalness);
             var packed = MakeTexture(def.Id + "_metallicSmoothness", set, TexelKind.PackedMetallicSmoothness, def.Metalness);
             MakeTexture(def.Id + "_roughness", set, TexelKind.Roughness, def.Metalness);
-            MakeTexture(def.Id + "_ao", set, TexelKind.AmbientOcclusion, def.Metalness);
+            var ao = MakeTexture(def.Id + "_ao", set, TexelKind.AmbientOcclusion, def.Metalness);
 
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
@@ -69,8 +69,10 @@ namespace Wayfinder.Editor
             material.SetTexture("_BaseMap", albedo);
             material.SetTexture("_NormalMap", normal);
             material.SetTexture("_MetallicGlossMap", packed);
+            material.SetTexture("_OcclusionMap", ao);
             material.SetFloat("_Metallic", def.Metalness);
             material.SetFloat("_Smoothness", 1f - def.RoughnessDry);
+            material.SetFloat("_SmoothnessTextureChannel", 3f);
             material.SetFloat("_NormalScale", 1f);
             material.EnableKeyword("_NORMALMAP");
 
@@ -99,8 +101,9 @@ namespace Wayfinder.Editor
                             (byte)((set.NormalZ[i] * 0.5f + 0.5f) * 255f), 255);
                         break;
                     case TexelKind.PackedMetallicSmoothness:
-                        // URP Lit metallic gloss layout: G = smoothness (1 - roughness), B = metallic (snapped 0/1).
-                        c = new Color32(0, (byte)((1f - set.Roughness[i]) * 255f), (byte)(metalness * 255f), 255);
+                        // URP Lit layout: metallic in R and smoothness in A.
+                        c = new Color32((byte)(metalness * 255f), 0, 0,
+                            (byte)((1f - set.Roughness[i]) * 255f));
                         break;
                     case TexelKind.Roughness:
                         byte r = (byte)(set.Roughness[i] * 255f);
