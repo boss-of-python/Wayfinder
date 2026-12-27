@@ -65,6 +65,7 @@ STUB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unity_api_s
 # .asmdef `references` entry maps straight onto one of these.
 STUB_ASSEMBLIES = [
     ("UnityEngine.CoreModule", "UnityEngine.CoreModule.cs", []),
+    ("Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Core.Runtime.cs", []),
     ("UnityEngine.UI", "UnityEngine.UI.cs", []),
     ("Unity.InputSystem", "Unity.InputSystem.cs", []),
     ("Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Universal.Runtime.cs", []),
