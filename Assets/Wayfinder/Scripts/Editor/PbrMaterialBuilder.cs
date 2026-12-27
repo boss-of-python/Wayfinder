@@ -18,8 +18,9 @@ namespace Wayfinder.Editor
     /// slot, so the AO texture is saved for inspection and its darkening is
     /// already baked into the albedo shade by the generator.
     ///
-    /// Menu: Tools → Wayfinder → Build PBR Materials (LEVEL 2). Deliberately
-    /// NOT part of ProjectSetup: the cloud build must not depend on it.
+    /// Menu: Tools → Wayfinder → Build PBR Materials (LEVEL 2). SceneBuilder
+    /// runs this before generating gameplay scenes so the runtime materials
+    /// are included in the player build.
     /// Type-checked headlessly; never run in a real editor yet (KI-050).
     /// </summary>
     public static class PbrMaterialBuilder
@@ -117,7 +118,8 @@ namespace Wayfinder.Editor
                 pixels[i] = c;
             }
 
-            var texture = new Texture2D(set.Width, set.Height, TextureFormat.RGBA32, false, true)
+            bool linear = kind != TexelKind.Albedo;
+            var texture = new Texture2D(set.Width, set.Height, TextureFormat.RGBA32, false, linear)
             {
                 name = assetName,
                 wrapMode = TextureWrapMode.Repeat,

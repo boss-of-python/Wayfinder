@@ -20,10 +20,13 @@ namespace Wayfinder.Editor
     public static class SceneBuilder
     {
         public const string ScenesDir = "Assets/Wayfinder/Scenes";
+        public const int DefaultRequestedVisualLevel = VisualFidelity.MaxLevel;
+        const string SceneMaterialsDir = "Assets/Wayfinder/Generated/SceneMaterials";
 
         [MenuItem("Tools/Wayfinder/Build Scenes")]
         public static void BuildAll()
         {
+            PbrMaterialBuilder.BuildAll();
             Directory.CreateDirectory(ScenesDir);
             BuildBootstrap();
             BuildTitle();
@@ -58,11 +61,10 @@ namespace Wayfinder.Editor
             var cam = cameraGo.AddComponent<Camera>();
             cam.fieldOfView = 60f; // §3.4 baseline
             cameraGo.AddComponent<AudioListener>();
-            // Visual-fidelity LEVEL driver (Docs/VISUAL_FIDELITY_LEVELS.md):
-            // starts at LEVEL 0 (today's look, restores everything it touches).
-            // Digit-key switching stays off in shipped scenes; enable it in the
-            // inspector for editor play, or drive it from capture/host code.
+            // Request the full prompt ladder; VisualFidelityDriver caps it to
+            // the active BatteryLow/Balanced/High quality tier at runtime.
             var fidelity = cameraGo.AddComponent<VisualFidelityDriver>();
+            fidelity.requestedLevel = DefaultRequestedVisualLevel;
             fidelity.listenForDigitKeys = false;
             cameraGo.transform.position = new Vector3(0f, 6f, -10f);
         }
@@ -75,15 +77,18 @@ namespace Wayfinder.Editor
         /// <summary>Sample LEVEL 1 avenue along the flat braking lane (centreline
         /// x=0, z=0..300) plus the LEVEL 7 cone view its lamps register into.
         /// Draw-only: InstancedScatterView adds no colliders or rigidbodies.</summary>
-        static void AddVisualFidelityAvenue(Transform parent)
+        static void AddVisualFidelityAvenue(Transform parent, Vector3 roadStart, Vector3 roadEnd)
         {
             var go = new GameObject("VisualFidelityAvenue");
             go.transform.SetParent(parent, false);
             var cones = go.AddComponent<VolumetricConeView>();
             var view = go.AddComponent<InstancedScatterView>();
-            view.roadStart = new Vector3(0f, -0.1f, 0f);
-            view.roadEnd = new Vector3(0f, -0.1f, 300f);
+            view.roadStart = roadStart;
+            view.roadEnd = roadEnd;
             view.coneView = cones;
+            var driver = Camera.main != null ? Camera.main.GetComponent<VisualFidelityDriver>() : null;
+            view.driver = driver;
+            if (driver != null) driver.coneView = cones;
 
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit == null)
@@ -91,8 +96,50 @@ namespace Wayfinder.Editor
                 Debug.LogWarning("[Wayfinder] URP Lit shader not found; sample avenue has no material and draws nothing.");
                 return;
             }
-            view.partMaterial = GetOrCreateScatterMaterial(lit, false);
+            view.partMaterial = GetPbrMaterial("concrete_paving");
             view.emissiveMaterial = GetOrCreateScatterMaterial(lit, true);
+        }
+
+        static Material GetPbrMaterial(string id)
+        {
+            string path = PbrMaterialBuilder.OutputDir + "/" + id + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+                throw new System.InvalidOperationException("Generated PBR material is missing: " + path);
+            return material;
+        }
+
+        static Material GetScaledPbrMaterial(string id, float worldWidthMeters, float worldHeightMeters)
+        {
+            var definition = PbrCatalog.ById(id);
+            if (definition == null)
+                throw new System.InvalidOperationException("Unknown PBR material: " + id);
+
+            if (!AssetDatabase.IsValidFolder(SceneMaterialsDir))
+            {
+                Directory.CreateDirectory(SceneMaterialsDir);
+                AssetDatabase.Refresh();
+            }
+            int width = Mathf.RoundToInt(worldWidthMeters);
+            int height = Mathf.RoundToInt(worldHeightMeters);
+            string path = SceneMaterialsDir + "/" + id + "_" + width + "x" + height + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var source = GetPbrMaterial(id);
+            if (material == null)
+            {
+                material = new Material(source) { name = id + "_" + width + "x" + height };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else
+            {
+                material.CopyPropertiesFromMaterial(source);
+            }
+
+            material.mainTextureScale = new Vector2(
+                worldWidthMeters / definition.TileWorldSizeMeters,
+                worldHeightMeters / definition.TileWorldSizeMeters);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         static Material GetOrCreateScatterMaterial(Shader shader, bool emissive)
@@ -144,12 +191,15 @@ namespace Wayfinder.Editor
             var content = CampaignContent.FromDirectory(ProjectSetup.CanonicalContentDir);
             var catalog = content.StreamingAssets;
             var root = new GameObject("TestGround");
-            Box(root.transform, "TestAreaGround", new Vector3(240f, 1f, 340f), new Vector3(50f, -.6f, 150f),
+            var testGround = Box(root.transform, "TestAreaGround", new Vector3(240f, 1f, 340f), new Vector3(50f, -.6f, 150f),
                 new Color(.30f, .38f, .26f));
+            testGround.GetComponent<Renderer>().sharedMaterial = GetScaledPbrMaterial("dirt_trail", 240f, 340f);
 
             // Flat asphalt braking lane 300 m.
-            Box(root.transform, "BrakingLane", new Vector3(12f, 0.1f, 300f), new Vector3(0f, 0f, 150f),
-                new Color(0.25f, 0.25f, 0.27f)).AddComponent<SurfaceLabel>().surface = SurfaceType.IntactAsphalt;
+            var brakingLane = Box(root.transform, "BrakingLane", new Vector3(12f, 0.1f, 300f), new Vector3(0f, 0f, 150f),
+                new Color(0.25f, 0.25f, 0.27f));
+            brakingLane.GetComponent<Renderer>().sharedMaterial = GetScaledPbrMaterial("asphalt_broken", 12f, 300f);
+            brakingLane.AddComponent<SurfaceLabel>().surface = SurfaceType.IntactAsphalt;
 
             // Ramps 10/20/30/35°.
             float[] rampAngles = { 10f, 20f, 30f, 35f };
@@ -257,7 +307,7 @@ namespace Wayfinder.Editor
                 fidelityDriver.vehicleBody = vehicle.transform;
                 fidelityDriver.chaseCamera = camera;
             }
-            AddVisualFidelityAvenue(root.transform);
+            AddVisualFidelityAvenue(root.transform, new Vector3(0f, -0.1f, 0f), new Vector3(0f, -0.1f, 300f));
 
             Save("PhysicsTestGround");
         }
@@ -278,8 +328,10 @@ namespace Wayfinder.Editor
             float half = slice.AreaSizeMeters * .5f;
             float centerX = slice.AreaMinX + half;
             float centerZ = slice.AreaMinZ + half;
-            Box(root, "Ground", new Vector3(slice.AreaSizeMeters, 1f, slice.AreaSizeMeters),
+            var ground = Box(root, "Ground", new Vector3(slice.AreaSizeMeters, 1f, slice.AreaSizeMeters),
                 new Vector3(centerX, -.5f, centerZ), new Color(.30f, .38f, .26f));
+            ground.GetComponent<Renderer>().sharedMaterial =
+                GetScaledPbrMaterial("dirt_trail", slice.AreaSizeMeters, slice.AreaSizeMeters);
 
             var garage = content.Garages[slice.GarageId].Position;
             SpawnAsset(root, StreamingAssetBindings.HomeGarageAssetId, "Garage.Home",
@@ -430,6 +482,9 @@ namespace Wayfinder.Editor
             driver.vehicle = vehicle;
             driver.input = router;
             driver.chaseCamera = camera;
+            var fidelity = Camera.main.GetComponent<VisualFidelityDriver>();
+            fidelity.vehicleBody = vehicle.transform;
+            fidelity.chaseCamera = camera;
             Save("VerticalSlice");
         }
 
@@ -450,7 +505,12 @@ namespace Wayfinder.Editor
 
             var root = new GameObject("WorldShell").transform;
             var streamer = root.gameObject.AddComponent<WorldStreamer>();
-            streamer.TerrainMaterial = Material(new Color(.33f, .40f, .28f));
+            streamer.TerrainMaterial = GetScaledPbrMaterial("dirt_trail", WorldConstants.ChunkSizeMeters, WorldConstants.ChunkSizeMeters);
+            streamer.ForestTerrainMaterial = streamer.TerrainMaterial;
+            streamer.CanyonTerrainMaterial = GetScaledPbrMaterial("sand_dune", WorldConstants.ChunkSizeMeters, WorldConstants.ChunkSizeMeters);
+            streamer.CityTerrainMaterial = GetScaledPbrMaterial("asphalt_broken", WorldConstants.ChunkSizeMeters, WorldConstants.ChunkSizeMeters);
+            streamer.WetlandsTerrainMaterial = GetScaledPbrMaterial("mud_wetland", WorldConstants.ChunkSizeMeters, WorldConstants.ChunkSizeMeters);
+            streamer.HighlandsTerrainMaterial = GetScaledPbrMaterial("snow_packed", WorldConstants.ChunkSizeMeters, WorldConstants.ChunkSizeMeters);
             streamer.PropMaterial = Material(new Color(.24f, .33f, .21f));
             streamer.WinchAnchorMaterial = Material(new Color(.84f, .62f, .18f));
             streamer.Initialize(routes, catalog: catalog);
@@ -529,6 +589,14 @@ namespace Wayfinder.Editor
             driver.vehicle = vehicle;
             driver.input = router;
             driver.chaseCamera = camera;
+            var fidelity = Camera.main.GetComponent<VisualFidelityDriver>();
+            fidelity.vehicleBody = vehicle.transform;
+            fidelity.chaseCamera = camera;
+
+            float cityY = noise.BaseHeight(WorldConstants.CityRelayAnchor.x, WorldConstants.CityRelayAnchor.z);
+            AddVisualFidelityAvenue(root,
+                new Vector3(WorldConstants.CityRelayAnchor.x - 400f, cityY, WorldConstants.CityRelayAnchor.z),
+                new Vector3(WorldConstants.CityRelayAnchor.x + 400f, cityY, WorldConstants.CityRelayAnchor.z));
             Save("WorldShell");
         }
 
@@ -672,7 +740,7 @@ namespace Wayfinder.Editor
                 controller,
                 "vehicle.scout.s1",
                 showCargoStack: false,
-                chassisMaterial: Material(new Color(.66f, .43f, .22f)),
+                chassisMaterial: GetPbrMaterial("vehicle_paint_hero"),
                 wheelMaterial: Material(new Color(.10f, .11f, .12f)),
                 cargoMaterial: Material(new Color(.62f, .49f, .28f)),
                 catalog: catalog,

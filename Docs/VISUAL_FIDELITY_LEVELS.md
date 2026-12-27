@@ -7,10 +7,10 @@ The sheet itself says to change the engine name for another engine and swap
 the `[bracketed]` words for your game — that is exactly what this document
 records, prompt by prompt, so nothing is silently copied or silently dropped.
 
-**The shipped default is unchanged.** Every scene builds the driver at
-LEVEL 0, which restores/captures today's settings and enables nothing.
-The ladder is an opt-in visual upgrade path (editor/desktop reference at
-LEVEL 9), capped per quality tier on phones.
+**The gameplay scenes now request LEVEL 9 by default.** The runtime driver
+caps the request to the active quality tier: BatteryLow ≤ LEVEL 3,
+Balanced ≤ LEVEL 7, High ≤ LEVEL 9. LEVEL 0 remains the unchanged baseline
+for capture comparisons and explicit low-cost overrides.
 
 > **How it draws a frame today (prompt 1, in five lines).**
 > 1. `SceneBuilder.NewScene` makes one directional **Light** (intensity 1.1,
@@ -29,8 +29,8 @@ LEVEL 9), capped per quality tier on phones.
 ## The ladder
 
 One number, `LEVEL`, keys **0–9** switch it live
-(`VisualFidelityDriver`, digit row; shipped scenes build with key-listening
-off — enable it in the inspector for editor play, or set it from host code).
+(`VisualFidelityDriver`, digit row; shipped scenes request LEVEL 9 and keep
+keyboard listening off).
 Features are **cumulative**; every generator is seeded
 (`VisualFidelity.CanonicalVisualSeed = 20261226`, plus the canonical world
 seed where state persists), so the same moment gives the same picture.
@@ -43,10 +43,10 @@ still unmeasured (KI-050).
 | Prompt | LEVEL | Wayfinder substitution | Status |
 |---|---|---|---|
 | 1 Set it up so nothing breaks | 0 setup | LEVEL 0 = baseline contract (HDR/post/fog/lights restored to captured originals); URP pipeline HDR switch on, per-camera off at LEVEL 0; screenshot capture commands + pair comparer | Core **verified headless**; capture/render **Unity-unverified (KI-050)** |
-| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage; sample avenue built along the PhysicsTestGround braking lane. Parts: wall panels, window frames, ledges, balconies, pipes, lamp poles/heads, signs, wires, doors, cornices; Near/Mid/Far LOD; rounded-edge flag on near solids | Plan **verified headless** (counts, LOD, clearance, determinism); Unity instanced view type-checked only |
-| 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus Wayfinder terrain surfaces (dirt, gravel, granite, mud, sand, snow, ice) and `[my car]` → `vehicle_paint_hero`. All maps from one heightfield; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog **verified headless** (incl. JSON ⇄ C# field parity); editor material build type-checked only |
+| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage; avenue in WorldShell's City biome and PhysicsTestGround. Parts: wall panels, window frames, ledges, balconies, pipes, lamp poles/heads, signs, wires, doors, cornices; Near/Mid/Far LOD; rounded-edge flag on near solids | Plan **verified headless** (counts, LOD, clearance, determinism); gameplay scene wiring type-checked only |
+| 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus per-biome Wayfinder terrain surfaces (dirt, gravel, granite, mud, sand, snow, ice) and `[my car]` → `vehicle_paint_hero`. Maps are generated from one heightfield; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog **verified headless** (incl. JSON ⇄ C# field parity); scene setup now generates and assigns terrain/vehicle materials |
 | 4 One light that makes sense | 3 | `[dusk, just after sunset]` **not** adopted as a time-of-day change (see deviations). Warm key sun (existing direction kept) + cool sky ambient, 4-cascade-capable shadows, Linear height fog in the horizon colour | Profile/driver **verified headless / type-checked**; look unverified without editor |
-| 5 Ambient occlusion | 4 | GTAO radii 1 m + 15 cm, sky-light-only invariant, contact-shadow radius | Radii/invariants **verified** in profile; GTAO pass itself **KI-055** (depth texture is enabled; renderer-feature wiring pending) |
+| 5 Ambient occlusion | 4 | Height-derived AO maps on generated PBR surfaces; GTAO radii 1 m + 15 cm, sky-light-only invariant, contact-shadow radius | Texture AO is assigned to URP Lit materials; screen-space GTAO pass remains **KI-055** (depth texture is enabled; renderer-feature wiring pending) |
 | 6 Planar reflections | 5 | `[it has just rained]` → wet-ground ladder puddle 0.05 / damp 0.4 / dry 0.9, Fresnel, wet darkening. Mobile path: realtime ReflectionProbe + wet roughness (mirrored-camera pass = KI-052) | Rules **verified**; probe path type-checked, look unverified |
 | 7 Emissive bloom | 6 | `[signs, windows, lamps, tail lights, engines]` → lit avenue windows/signs/lamps + vehicle lights; emissives 2 / 10 / 6; nearest-30 real lights with no-pop fade; ≤3 colours (warm amber, signal red, cyan) | Selection/palette **verified**; bloom volume wiring type-checked, look unverified |
 | 8 Volumetric light | 7 | Thin mist + lamp cones. 24–32-step half-res ray march is the reference profile; shipped mobile path is soft additive cones (`Wayfinder/SoftCone`) — ray march = KI-053 | Profile/cones type-checked, look unverified |
@@ -87,8 +87,7 @@ second, fix anything else that changed, show both. Here that is:
 
 ```bash
 # 1. In Unity: Tools > Wayfinder > Setup Project, then open PhysicsTestGround.
-#    (Build PBR maps/materials first if you want LEVEL 2 surfaces:)
-#    Tools > Wayfinder > Build PBR Materials (LEVEL 2)
+#    Setup generates PBR maps/materials and includes them in the built scenes.
 # 2. Tools > Wayfinder > Capture > LEVEL 0 vs LEVEL 9   (also 0v1 / 0v3 / 0v6)
 #    -> Docs/evidence/visual-captures/physics-ground-level{0,9}.png + .json
 #    (nothing is moved; the gameplay fingerprint must match before/after)
@@ -130,7 +129,8 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 | `…/InstancedScatterView.cs` | Unity: plan → `DrawMeshInstanced` batches (no colliders) |
 | `…/VolumetricConeView.cs` + `Assets/Wayfinder/Shaders/SoftCone.shader` | LEVEL 7 soft cones |
 | `Scripts/Editor/VisualCaptureCommands.cs` | Editor capture pairs + manifests |
-| `Scripts/Editor/PbrMaterialBuilder.cs` | Editor: builds LEVEL 2 textures/materials into `Generated/PbrMaterials/` |
+| `Scripts/Editor/PbrMaterialBuilder.cs` | Editor: builds LEVEL 2 textures/materials into `Generated/PbrMaterials/` before scene generation |
+| `Scripts/Platform/WorldStreamer.cs` | Assigns the matching generated PBR terrain material to each biome's streamed chunks |
 | `Content/visual_materials.json` | LEVEL 2 catalog (single source with the C# catalog; parity-tested) |
 | `Tools/Build/compare_screenshots.py` (+ `test_visual_screenshots.py`) | Pair validation, visibility metrics, side-by-side |
 | `Tools/Validation/validate_content.py` (`check_visual_materials`) | CI gate for the JSON catalog's sheet rules |
@@ -146,8 +146,9 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
   tool has 8 unit tests; the full headless suite (compile + tests +
   profile + syntax) and the 12-assembly Unity-API type check pass.
 - **Implemented, syntax/type-checked only:** everything that needs the
-  Unity editor — `VisualFidelityDriver`, instanced view, cones/shader,
-  capture rendering, PBR material build, `ProjectSetup`/`SceneBuilder`
-  wiring. No editor run happened in this batch, so **no LEVEL screenshot,
-  frame rate, or on-device claim exists yet** (KI-050). The first editor
-  session should run the evidence protocol above and attach the pair.
+  Unity editor — default tier-capped LEVEL 9 request, `VisualFidelityDriver`,
+  gameplay city instancing, cones/shader, capture rendering, generated PBR
+  terrain/vehicle materials, and `ProjectSetup`/`SceneBuilder` wiring. No
+  editor run happened in this batch, so **no LEVEL screenshot, frame rate,
+  or on-device visual claim exists yet** (KI-050). The first editor session
+  should run the evidence protocol above and attach the pair.
