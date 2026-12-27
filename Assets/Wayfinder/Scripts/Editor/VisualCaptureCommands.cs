@@ -97,11 +97,17 @@ namespace Wayfinder.Editor
             bool previousOverride = driver.useTierOverride;
             var previousTier = driver.visualTier;
             bool previousFreeze = driver.freezeWeatherForCapture;
+            float previousTimeScale = Time.timeScale;
+            float previousCaptureDelta = Time.captureDeltaTime;
+            int previousCaptureFramerate = Time.captureFramerate;
 
             // Captures are the desktop reference: force High so LEVEL 8/9 are reachable.
             driver.useTierOverride = true;
             driver.visualTier = VisualFidelityTier.High;
             driver.freezeWeatherForCapture = true;
+            Time.timeScale = 0f;
+            Time.captureDeltaTime = 1f / 60f;
+            Time.captureFramerate = 60;
 
             try
             {
@@ -126,6 +132,9 @@ namespace Wayfinder.Editor
                 driver.useTierOverride = previousOverride;
                 driver.visualTier = previousTier;
                 driver.freezeWeatherForCapture = previousFreeze;
+                Time.timeScale = previousTimeScale;
+                Time.captureDeltaTime = previousCaptureDelta;
+                Time.captureFramerate = previousCaptureFramerate;
                 driver.SetLevel(previousRequested);
             }
         }
@@ -141,7 +150,13 @@ namespace Wayfinder.Editor
             var previousTarget = cam.targetTexture;
             var previousActive = RenderTexture.active;
             var texture = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGBA32, false);
-            var renderTexture = new RenderTexture(CaptureWidth, CaptureHeight, 24);
+            var renderTexture = new RenderTexture(CaptureWidth, CaptureHeight, 24,
+                RenderTextureFormat.DefaultHDR, RenderTextureReadWrite.Linear)
+            {
+                antiAliasing = 2,
+                useMipMap = false,
+                autoGenerateMips = false,
+            };
             try
             {
                 EditorApplication.QueuePlayerLoopUpdate();
