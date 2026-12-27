@@ -269,6 +269,78 @@ namespace Wayfinder.Tests
         }
 
         [Test]
+        public void ForestSceneryPlan_IsSeededDenseAndClearsGameplaySpace()
+        {
+            var routes = new[]
+            {
+                new ForestSceneryRoute(1024f, 2288f, 985f, 2333f, 18f),
+                new ForestSceneryRoute(985f, 2333f, 985f, 2367f, 18f)
+            };
+            var keepouts = new[]
+            {
+                new ForestSceneryKeepout(1024f, 2288f, 42f),
+                new ForestSceneryKeepout(1000f, 2350f, 112f),
+                new ForestSceneryKeepout(900f, 2200f, 37f),
+                new ForestSceneryKeepout(985f, 2333f, 16f)
+            };
+
+            var plan = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed, 420, 160, routes, keepouts);
+            var repeated = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed, 420, 160, routes, keepouts);
+            Assert.AreEqual(580, plan.Count, "all requested decorative instances should fit");
+            Assert.AreEqual(plan.Count, repeated.Count);
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var p = plan[i];
+                var again = repeated[i];
+                Assert.AreEqual(p.Kind, again.Kind);
+                Assert.AreEqual(p.X, again.X);
+                Assert.AreEqual(p.Z, again.Z);
+                Assert.That(p.X, Is.InRange(512f + ForestSceneryPlanner.BoundaryMarginMeters, 1536f - ForestSceneryPlanner.BoundaryMarginMeters));
+                Assert.That(p.Z, Is.InRange(1792f + ForestSceneryPlanner.BoundaryMarginMeters, 2816f - ForestSceneryPlanner.BoundaryMarginMeters));
+
+                foreach (var route in routes)
+                    Assert.GreaterOrEqual(DistanceToSegment(p.X, p.Z, route.StartX, route.StartZ, route.EndX, route.EndZ),
+                        route.ClearanceMeters - 0.001f);
+                foreach (var keepout in keepouts)
+                    Assert.GreaterOrEqual(Math.Sqrt(SquaredDistance(p.X, p.Z, keepout.X, keepout.Z)),
+                        keepout.RadiusMeters - 0.001f);
+
+                for (int j = 0; j < i; j++)
+                {
+                    var previous = plan[j];
+                    float minimum = p.Kind == ForestSceneryKind.Pine && previous.Kind == ForestSceneryKind.Pine
+                        ? ForestSceneryPlanner.MinimumPineSpacingMeters
+                        : (p.Kind == previous.Kind ? ForestSceneryPlanner.MinimumBoulderSpacingMeters
+                            : ForestSceneryPlanner.MinimumPineBoulderSpacingMeters);
+                    Assert.GreaterOrEqual(Math.Sqrt(SquaredDistance(p.X, p.Z, previous.X, previous.Z)),
+                        minimum - 0.001f);
+                }
+            }
+
+            var reshuffled = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed + 1UL, 420, 160, routes, keepouts);
+            Assert.AreNotEqual(plan[0].X, reshuffled[0].X, "changing the seed must change placements");
+        }
+
+        static double SquaredDistance(float ax, float az, float bx, float bz)
+        {
+            double dx = ax - bx, dz = az - bz;
+            return dx * dx + dz * dz;
+        }
+
+        static double DistanceToSegment(float x, float z, float ax, float az, float bx, float bz)
+        {
+            double dx = bx - ax, dz = bz - az;
+            double lengthSquared = dx * dx + dz * dz;
+            double t = lengthSquared <= 0.0001
+                ? 0d
+                : Math.Max(0d, Math.Min(1d, ((x - ax) * dx + (z - az) * dz) / lengthSquared));
+            return Math.Sqrt(SquaredDistance(x, z, (float)(ax + t * dx), (float)(az + t * dz)));
+        }
+
+        [Test]
         public void AvenuePlan_LampsInALinePipesDownWallsSignsAboveDoors()
         {
             var plan = ProceduralInstancePlanner.PlanAvenue(TestAvenue());

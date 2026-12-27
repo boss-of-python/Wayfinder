@@ -12,6 +12,13 @@ caps the request to the active quality tier: BatteryLow ≤ LEVEL 3,
 Balanced ≤ LEVEL 7, High ≤ LEVEL 9. LEVEL 0 remains the unchanged baseline
 for capture comparisons and explicit low-cost overrides.
 
+**New/Continue opens `VerticalSlice`, not `WorldShell`.** The playable forest
+slice now receives LEVEL 1 dressing directly: 420 seeded pine instances and
+160 granite outcrops, rendered in instanced batches without colliders.
+Placement clears the garage, mission/cache/landmark sites, checkpoint route,
+and greybox obstacles. LEVEL 0 leaves the existing scene unchanged. The
+separate Meridian avenue remains in `WorldShell` and `PhysicsTestGround`.
+
 > **How it draws a frame today (prompt 1, in five lines).**
 > 1. `SceneBuilder.NewScene` makes one directional **Light** (intensity 1.1,
 >    rotation 50°/−30°, Trilight ambient) and one **Main Camera** (FOV 60°).
@@ -43,7 +50,7 @@ still unmeasured (KI-050).
 | Prompt | LEVEL | Wayfinder substitution | Status |
 |---|---|---|---|
 | 1 Set it up so nothing breaks | 0 setup | LEVEL 0 = baseline contract (HDR/post/fog/lights restored to captured originals); URP pipeline HDR switch on, per-camera off at LEVEL 0; screenshot capture commands + pair comparer | Core **verified headless**; capture/render **Unity-unverified (KI-050)** |
-| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage; avenue in WorldShell's City biome and PhysicsTestGround. Parts: wall panels, window frames, ledges, balconies, pipes, lamp poles/heads, signs, wires, doors, cornices; Near/Mid/Far LOD; rounded-edge flag on near solids | Plan **verified headless** (counts, LOD, clearance, determinism); gameplay scene wiring type-checked only |
+| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage in WorldShell and PhysicsTestGround; actual New/Continue forest slice also gets 420 seeded pines + 160 granite outcrops in two instanced groups, clear of routes and POIs | Placement/count/clearance/determinism **verified headless**; Unity scene rendering still needs on-device visual confirmation |
 | 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus per-biome Wayfinder terrain surfaces (dirt, gravel, granite, mud, sand, snow, ice) and `[my car]` → `vehicle_paint_hero`. Maps are generated from one heightfield; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog **verified headless** (incl. JSON ⇄ C# field parity); scene setup now generates and assigns terrain/vehicle materials |
 | 4 One light that makes sense | 3 | `[dusk, just after sunset]` **not** adopted as a time-of-day change (see deviations). Warm key sun (existing direction kept) + cool sky ambient, 4-cascade-capable shadows, Linear height fog in the horizon colour | Profile/driver **verified headless / type-checked**; look unverified without editor |
 | 5 Ambient occlusion | 4 | Height-derived AO maps on generated PBR surfaces; GTAO radii 1 m + 15 cm, sky-light-only invariant, contact-shadow radius | Texture AO is assigned to URP Lit materials; screen-space GTAO pass remains **KI-055** (depth texture is enabled; renderer-feature wiring pending) |
@@ -127,6 +134,7 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 | `…/VisualCaptureCompare.cs` | Prompts 1/10: frame-diff metrics, gameplay fingerprint, pair contract |
 | `…/VisualFidelityDriver.cs` | Unity: keys 0–9, URP Volume/HDR/fog/lights/probe/weather/camera-weight application |
 | `…/InstancedScatterView.cs` | Unity: plan → `DrawMeshInstanced` batches (no colliders) |
+| `…/ForestSceneryPlan.cs` + `…/ForestSceneryView.cs` | LEVEL 1: deterministic dressing for the actual New/Continue slice, clear of routes and gameplay sites |
 | `…/VolumetricConeView.cs` + `Assets/Wayfinder/Shaders/SoftCone.shader` | LEVEL 7 soft cones |
 | `Scripts/Editor/VisualCaptureCommands.cs` | Editor capture pairs + manifests |
 | `Scripts/Editor/PbrMaterialBuilder.cs` | Editor: builds LEVEL 2 textures/materials into `Generated/PbrMaterials/` before scene generation |

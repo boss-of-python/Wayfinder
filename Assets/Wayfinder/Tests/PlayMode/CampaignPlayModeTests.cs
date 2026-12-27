@@ -64,5 +64,31 @@ namespace Wayfinder.Tests
             Assert.Less(Vector2.Distance(new Vector2(p.x, p.z), new Vector2(spawn.X, spawn.Z)), 3f, "Scout starts at the garage spawn");
             Assert.IsTrue(host.Session.InGarage);
         }
+
+        [UnityTest]
+        public IEnumerator PauseOverlayHidesTheDrivingHudAndRestoresItOnResume()
+        {
+            var host = CampaignHost.CreateWithSaveRoot(_saveRoot);
+            yield return null;
+            Assume.That(host.Ready, "Setup Project has not generated Resources/Content");
+            Assert.IsTrue(host.StartNew(2).Playable);
+            SceneManager.LoadScene(TitleFlowHost.SliceScene);
+            yield return null;
+            yield return null;
+
+            var driver = Object.FindFirstObjectByType<VerticalSliceDriver>();
+            Assert.IsNotNull(driver);
+            var driveHud = GameObject.Find("Drive");
+            Assert.IsNotNull(driveHud);
+
+            driver.SetPaused(true);
+            Assert.IsFalse(driveHud.activeSelf, "pause UI must not leave duplicate Resume/Rescue controls visible");
+            Assert.IsNotNull(GameObject.Find("Paused"));
+
+            driver.SetPaused(false);
+            Assert.IsTrue(driveHud.activeSelf);
+            Assert.IsNull(GameObject.Find("Paused"));
+            Assert.AreEqual(1f, Time.timeScale);
+        }
     }
 }

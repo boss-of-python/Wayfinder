@@ -803,6 +803,7 @@ namespace UnityEngine
         public Vector2 mainTextureOffset { get; set; }
         public Vector2 mainTextureScale { get; set; }
         public int renderQueue { get; set; }
+        public bool enableInstancing { get; set; }
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetColor(int nameID, Color value) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
