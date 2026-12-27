@@ -14,9 +14,8 @@ namespace Wayfinder.Editor
     /// seams at 1 m…), derives colour/normal/roughness/AO from that single
     /// height source, and writes Texture2D assets + a URP Lit material under
     /// <c>Assets/Wayfinder/Generated/PbrMaterials/</c>. Albedo is sRGB-encoded
-    /// on disk; normal/roughness/gloss maps stay linear. AO has no URP Lit
-    /// slot, so the AO texture is saved for inspection and its darkening is
-    /// already baked into the albedo shade by the generator.
+    /// on disk; normal/roughness/gloss maps stay linear. All maps use imported
+    /// PNG assets so Unity can generate mipmaps and platform compression.
     ///
     /// Menu: Tools → Wayfinder → Build PBR Materials (LEVEL 2). SceneBuilder
     /// runs this before generating gameplay scenes so the runtime materials
@@ -68,14 +67,22 @@ namespace Wayfinder.Editor
             }
             var material = new Material(shader) { name = def.Id };
             material.SetTexture("_BaseMap", albedo);
-            material.SetTexture("_NormalMap", normal);
+            material.SetTexture("_BumpMap", normal);
             material.SetTexture("_MetallicGlossMap", packed);
             material.SetTexture("_OcclusionMap", ao);
             material.SetFloat("_Metallic", def.Metalness);
             material.SetFloat("_Smoothness", 1f - def.RoughnessDry);
-            material.SetFloat("_SmoothnessTextureChannel", 3f);
-            material.SetFloat("_NormalScale", 1f);
+            material.SetFloat("_SmoothnessTextureChannel", 0f);
+            material.SetFloat("_BumpScale", 1f);
+            material.SetFloat("_OcclusionStrength", 1f);
             material.EnableKeyword("_NORMALMAP");
+            material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            material.EnableKeyword("_OCCLUSIONMAP");
+            material.enableInstancing = true;
+            material.SetTextureScale("_BaseMap", UnityEngine.Vector2.one);
+            material.SetTextureScale("_BumpMap", UnityEngine.Vector2.one);
+            material.SetTextureScale("_MetallicGlossMap", UnityEngine.Vector2.one);
+            material.SetTextureScale("_OcclusionMap", UnityEngine.Vector2.one);
 
             string materialPath = OutputDir + "/" + def.Id + ".mat";
             if (File.Exists(materialPath)) AssetDatabase.DeleteAsset(materialPath);
@@ -127,19 +134,45 @@ namespace Wayfinder.Editor
             };
             texture.SetPixels32(pixels);
             texture.Apply(false, false);
+            byte[] png = texture.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(texture);
 
-            string path = OutputDir + "/" + assetName + ".asset";
-            if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
-            AssetDatabase.CreateAsset(texture, path);
+            string path = OutputDir + "/" + assetName + ".png";
+            File.WriteAllBytes(path, png);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
 
             var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-            if (importer != null)
-            {
-                importer.textureType = kind == TexelKind.Normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
-                importer.sRGBTexture = kind == TexelKind.Albedo;
-                importer.SaveAndReimport();
-            }
-            return texture;
+            if (importer == null)
+                throw new InvalidOperationException("Unity did not create a TextureImporter for " + path);
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 8;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.sRGBTexture = kind == TexelKind.Albedo;
+            importer.textureType = kind == TexelKind.Normal
+                ? TextureImporterType.NormalMap
+                : TextureImporterType.Default;
+            importer.textureCompression = TextureImporterCompression.Compressed;
+            SetMobileTextureSettings(importer, "Android", kind);
+            SetMobileTextureSettings(importer, "iPhone", kind);
+            importer.SaveAndReimport();
+
+            var imported = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (imported == null)
+                throw new InvalidOperationException("Unity failed to import generated texture " + path);
+            return imported;
+        }
+
+        static void SetMobileTextureSettings(TextureImporter importer, string platform, TexelKind kind)
+        {
+            var settings = importer.GetPlatformTextureSettings(platform);
+            settings.name = platform;
+            settings.overridden = true;
+            settings.maxTextureSize = TexturePixels;
+            settings.format = kind == TexelKind.Normal
+                ? TextureImporterFormat.ASTC_4x4
+                : TextureImporterFormat.ASTC_6x6;
+            settings.textureCompression = TextureImporterCompression.Compressed;
+            importer.SetPlatformTextureSettings(settings);
         }
 
         static byte LinearToSrgb(float linear)
@@ -150,107 +183,6 @@ namespace Wayfinder.Editor
 
         /// <summary>Real-sized synthetic heightfields per material family.</summary>
         public static float[] BuildHeightfield(PbrMaterialDefinition def, int pixels, ulong seed)
-        {
-            var height = new float[pixels * pixels];
-            float texel = PbrSetGenerator.TexelWorldMeters(def, pixels);
-            float relief = Math.Max(0.0005f, def.ReliefMeters);
-
-            switch (def.Id)
-            {
-                case "brick_wall":
-                {
-                    int coursePx = Math.Max(2, (int)Math.Round(0.075f / texel)); // 65 mm brick + 10 mm mortar
-                    int brickPx = Math.Max(3, (int)Math.Round(0.21f / texel));   // 21 cm bricks
-                    for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        int course = y / coursePx;
-                        int offset = (course % 2 == 0) ? 0 : brickPx / 2;
-                        bool mortar = (y % coursePx) == 0 || ((x + offset) % brickPx) == 0;
-                        height[y * pixels + x] = mortar ? 0f : relief;
-                    }
-                    break;
-                }
-                case "concrete_paving":
-                case "asphalt_broken":
-                case "sand_dune":
-                case "snow_packed":
-                case "ice_surface":
-                {
-                    int jointPx = Math.Max(4, (int)Math.Round(def.FeatureSizeMeters / texel)); // ~40 cm slabs
-                    for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        bool joint = (x % jointPx) == 0 || (y % jointPx) == 0;
-                        float noise = StableRandom.Hash01(seed, x, y);
-                        float ripple = def.Id == "sand_dune"
-                            ? 0.5f + 0.5f * (float)Math.Sin(x * 0.9f)
-                            : noise;
-                        height[y * pixels + x] = (joint ? relief * 0.25f : relief * (0.45f + 0.55f * ripple));
-                    }
-                    Blur(height, pixels, pixels, def.Id == "ice_surface" ? 2 : 1);
-                    break;
-                }
-                case "painted_metal":
-                case "vehicle_paint_hero":
-                case "glass_dark":
-                {
-                    int panelPx = Math.Max(8, (int)Math.Round(def.FeatureSizeMeters / texel)); // 1 m panels
-                    for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        bool seam = (x % panelPx) == 0 || (y % panelPx) == 0;
-                        height[y * pixels + x] = seam ? 0f : relief * 0.6f;
-                    }
-                    break;
-                }
-                case "gravel":
-                {
-                    for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                        height[y * pixels + x] = StableRandom.Hash01(seed, x, y) * relief;
-                    break;
-                }
-                case "granite_rock":
-                case "dirt_trail":
-                case "mud_wetland":
-                default:
-                {
-                    for (int y = 0; y < pixels; y++)
-                    for (int x = 0; x < pixels; x++)
-                    {
-                        float coarse = PbrSetGenerator.Stain01(seed, x, y, 12);
-                        float fine = PbrSetGenerator.Stain01(seed ^ 0x1234UL, x, y, 3);
-                        height[y * pixels + x] = relief * (0.3f + 0.5f * coarse + 0.4f * fine);
-                    }
-                    break;
-                }
-            }
-            return height;
-        }
-
-        static void Blur(float[] height, int w, int h, int passes)
-        {
-            var copy = new float[height.Length];
-            for (int pass = 0; pass < passes; pass++)
-            {
-                Array.Copy(height, copy, height.Length);
-                for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    float sum = 0f;
-                    int n = 0;
-                    for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int nx = Math.Max(0, Math.Min(w - 1, x + dx));
-                        int ny = Math.Max(0, Math.Min(h - 1, y + dy));
-                        sum += copy[ny * w + nx];
-                        n++;
-                    }
-                    height[y * w + x] = sum / n;
-                }
-            }
-        }
+            => PbrSetGenerator.BuildHeightfield(def, pixels, seed);
     }
 }

@@ -10,6 +10,7 @@
         "Wayfinder.Platform",
         "Wayfinder.Presentation",
         "Wayfinder.Simulation",
+        "Unity.RenderPipelines.Universal.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

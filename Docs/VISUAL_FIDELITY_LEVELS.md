@@ -146,13 +146,20 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 ## Verification status
 
 - **Verified headlessly (this batch):** pure assemblies compile at warning
-  level 4 / C# 9 with a .NET Standard 2.1 profile check; 26 new
+  level 4 / C# 9 with a .NET Standard 2.1 profile check; 28 new
   `VisualFidelityTests` pass (LEVEL 0 baseline contract, profile numbers
   and tier caps, avenue determinism/counts/clearance/LOD, PBR alignment +
   ranges + seed behaviour, JSON⇄C# parity, light selection, wet ladder,
   capture contract); `validate_content.py` gates the JSON; the screenshot
   tool has 8 unit tests; the full headless suite (compile + tests +
   profile + syntax) and the 12-assembly Unity-API type check pass.
+- **Phase A runtime hardening:** generated URP renderers now use the
+  package's populated post-process data, gameplay cameras receive URP camera
+  data, PBR maps bind to URP Lit's actual texture properties with mobile
+  import overrides, and periodic brick joints wrap across both tile edges.
+  Capture rendering also forces the instanced scenery/weather draw hooks
+  before rendering. These changes are headless/type-checked only; they have
+  not yet been exercised by a Unity Editor or device build.
 - **Implemented, syntax/type-checked only:** everything that needs the
   Unity editor — default tier-capped LEVEL 9 request, `VisualFidelityDriver`,
   gameplay city instancing, cones/shader, capture rendering, generated PBR

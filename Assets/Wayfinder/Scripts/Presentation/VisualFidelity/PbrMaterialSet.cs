@@ -196,6 +196,87 @@ namespace Wayfinder.Presentation
         /// <summary>Metalness is 0 or 1, not in between (prompt 3).</summary>
         public static float SnapMetalness(float value) => value >= 0.5f ? 1f : 0f;
 
+        /// <summary>Builds a deterministic periodic heightfield for a catalog surface.</summary>
+        public static float[] BuildHeightfield(PbrMaterialDefinition def, int pixels, ulong seed)
+        {
+            if (def == null) throw new ArgumentNullException(nameof(def));
+            if (pixels < 4) throw new ArgumentOutOfRangeException(nameof(pixels));
+
+            var height = new float[pixels * pixels];
+            float relief = Math.Max(0.0005f, def.ReliefMeters);
+            int featureCount = Math.Max(1, (int)Math.Round(def.TileWorldSizeMeters / def.FeatureSizeMeters));
+            int noiseCells = Math.Max(4, pixels / 4);
+            int courses = Math.Max(2, (int)Math.Round(def.TileWorldSizeMeters / 0.075f));
+            if ((courses & 1) != 0) courses++;
+
+            for (int y = 0; y < pixels; y++)
+            for (int x = 0; x < pixels; x++)
+            {
+                float u = x / (float)pixels;
+                float v = y / (float)pixels;
+                float noise = PeriodicNoise01(seed, u, v, noiseCells, noiseCells);
+                float value;
+                switch (def.Id)
+                {
+                    case "brick_wall":
+                    {
+                        float coursePhase = v * courses;
+                        int course = (int)Math.Floor(coursePhase);
+                        float coursePosition = Fraction(coursePhase);
+                        float brickPhase = u * featureCount + ((course & 1) == 0 ? 0f : 0.5f);
+                        float brickPosition = Fraction(brickPhase);
+                        bool mortar = coursePosition < 0.06f || coursePosition > 0.94f ||
+                            brickPosition < 0.055f || brickPosition > 0.945f;
+                        value = mortar ? 0f : relief;
+                        break;
+                    }
+                    case "concrete_paving":
+                    case "asphalt_broken":
+                    case "sand_dune":
+                    case "snow_packed":
+                    case "ice_surface":
+                    {
+                        float fx = u * featureCount;
+                        float fy = v * featureCount;
+                        float dx = Math.Min(Fraction(fx), 1f - Fraction(fx));
+                        float dy = Math.Min(Fraction(fy), 1f - Fraction(fy));
+                        bool joint = dx < 0.035f || dy < 0.035f;
+                        float ripple = def.Id == "sand_dune"
+                            ? 0.5f + 0.5f * (float)Math.Sin(u * Math.PI * 2.0 * 36.0)
+                            : noise;
+                        value = joint ? relief * 0.25f : relief * (0.45f + 0.55f * ripple);
+                        break;
+                    }
+                    case "painted_metal":
+                    case "vehicle_paint_hero":
+                    case "glass_dark":
+                    {
+                        float fx = u * featureCount;
+                        float fy = v * featureCount;
+                        float dx = Math.Min(Fraction(fx), 1f - Fraction(fx));
+                        float dy = Math.Min(Fraction(fy), 1f - Fraction(fy));
+                        value = dx < 0.025f || dy < 0.025f ? 0f : relief * 0.6f;
+                        break;
+                    }
+                    case "gravel":
+                        value = noise * relief;
+                        break;
+                    default:
+                        float coarse = PeriodicNoise01(seed, u, v, 8, 8);
+                        float fine = PeriodicNoise01(seed ^ 0x1234UL, u, v, 24, 24);
+                        value = relief * (0.3f + 0.5f * coarse + 0.4f * fine);
+                        break;
+                }
+                height[y * pixels + x] = value;
+            }
+
+            if (def.Id == "ice_surface") Blur(height, pixels, pixels, 2);
+            else if (def.Id == "brick_wall" || def.Id == "concrete_paving" || def.Id == "asphalt_broken" ||
+                     def.Id == "sand_dune" || def.Id == "snow_packed")
+                Blur(height, pixels, pixels, 1);
+            return height;
+        }
+
         /// <summary>
         /// Derives colour / normal / roughness / AO maps from one heightfield.
         /// Row order: y = 0 is the bottom of the texture (v = 0), matching
@@ -223,7 +304,6 @@ namespace Wayfinder.Presentation
             float edgeColorG = material.Metalness >= 0.5f ? rust.G : scratch.G;
             float edgeColorB = material.Metalness >= 0.5f ? rust.B : scratch.B;
 
-            int stainBlock = Math.Max(1, Math.Max(width, height) / 8);
             for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
@@ -231,10 +311,10 @@ namespace Wayfinder.Presentation
                 float h = heightMeters[i];
 
                 // --- Normal from the height gradient (metres over metres) ---
-                float hx1 = heightMeters[y * width + Math.Min(width - 1, x + 1)];
-                float hx0 = heightMeters[y * width + Math.Max(0, x - 1)];
-                float hy1 = heightMeters[Math.Min(height - 1, y + 1) * width + x];
-                float hy0 = heightMeters[Math.Max(0, y - 1) * width + x];
+                float hx1 = heightMeters[y * width + Wrap(x + 1, width)];
+                float hx0 = heightMeters[y * width + Wrap(x - 1, width)];
+                float hy1 = heightMeters[Wrap(y + 1, height) * width + x];
+                float hy0 = heightMeters[Wrap(y - 1, height) * width + x];
                 float gx = (hx1 - hx0) / (2f * texelWorldMeters);
                 float gy = (hy1 - hy0) / (2f * texelWorldMeters);
                 float invLen = 1f / (float)Math.Sqrt(gx * gx + gy * gy + 1.0);
@@ -251,9 +331,11 @@ namespace Wayfinder.Presentation
                 set.AmbientOcclusion[i] = MathUtil.Clamp01(ao);
 
                 // --- Large soft stains (hide repetition), dirt at the bottom ---
-                float stain = Stain01(seed, x, y, stainBlock);
-                float v = height <= 1 ? 1f : (float)y / (height - 1);
-                float dirt = material.DirtAtBottomStrength * (1f - v) * (1f - v);
+                float stain = PeriodicNoise01(seed, x / (float)width, y / (float)height, 8, 8);
+                float v = height <= 1 ? 0f : (float)y / height;
+                float edgeDistance = Math.Min(v, 1f - v);
+                float dirtFalloff = (float)Math.Exp(-(edgeDistance * edgeDistance) / (0.12f * 0.12f));
+                float dirt = material.DirtAtBottomStrength * dirtFalloff;
                 float shade = (1f - stain * 0.30f) * (1f - dirt * 0.55f) * (1f - depth * 0.18f);
 
                 // --- Edge wear: rust under metal edges / scratches on paint ---
@@ -283,13 +365,56 @@ namespace Wayfinder.Presentation
             for (int dy = -radius; dy <= radius; dy++)
             for (int dx = -radius; dx <= radius; dx++)
             {
-                int nx = Math.Max(0, Math.Min(w - 1, x + dx));
-                int ny = Math.Max(0, Math.Min(height - 1, y + dy));
+                int nx = Wrap(x + dx, w);
+                int ny = Wrap(y + dy, height);
                 sum += h[ny * w + nx];
                 count++;
             }
             return sum / Math.Max(1, count);
         }
+
+        public static float PeriodicNoise01(ulong seed, float u, float v, int cellsX, int cellsY)
+        {
+            if (cellsX < 1 || cellsY < 1) throw new ArgumentOutOfRangeException(nameof(cellsX));
+            u -= (float)Math.Floor(u);
+            v -= (float)Math.Floor(v);
+            float fx = u * cellsX;
+            float fy = v * cellsY;
+            int ix = (int)Math.Floor(fx);
+            int iy = (int)Math.Floor(fy);
+            float tx = SmoothStep(fx - ix);
+            float ty = SmoothStep(fy - iy);
+            int x0 = Wrap(ix, cellsX);
+            int x1 = Wrap(ix + 1, cellsX);
+            int y0 = Wrap(iy, cellsY);
+            int y1 = Wrap(iy + 1, cellsY);
+            float top = Lerp(StableRandom.Hash01(seed, x0, y0), StableRandom.Hash01(seed, x1, y0), tx);
+            float bottom = Lerp(StableRandom.Hash01(seed, x0, y1), StableRandom.Hash01(seed, x1, y1), tx);
+            return Lerp(top, bottom, ty);
+        }
+
+        static void Blur(float[] height, int width, int rows, int passes)
+        {
+            var copy = new float[height.Length];
+            for (int pass = 0; pass < passes; pass++)
+            {
+                Array.Copy(height, copy, height.Length);
+                for (int y = 0; y < rows; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    float sum = 0f;
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        sum += copy[Wrap(y + dy, rows) * width + Wrap(x + dx, width)];
+                    height[y * width + x] = sum / 9f;
+                }
+            }
+        }
+
+        static int Wrap(int value, int size) => (value % size + size) % size;
+        static float Fraction(float value) => value - (float)Math.Floor(value);
+        static float SmoothStep(float value) => value * value * (3f - 2f * value);
+        static float Lerp(float a, float b, float t) => a + (b - a) * t;
 
         /// <summary>Low-frequency value noise in [0,1] (bilinear over hashed cells).</summary>
         public static float Stain01(ulong seed, int x, int y, int blockTexels)

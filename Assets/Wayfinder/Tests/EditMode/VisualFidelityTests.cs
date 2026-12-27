@@ -519,18 +519,71 @@ namespace Wayfinder.Tests
         }
 
         [Test]
+        public void PbrGenerator_HeightAlbedoAndRoughnessHaveContinuousTileEdgesForEveryMaterial()
+        {
+            const int pixels = 256;
+            const float seamGradientTolerance = 0.03f;
+            const float staggeredBrickTolerance = 0.04f;
+            foreach (var material in PbrCatalog.All)
+            {
+                // Staggered joints create sharper legitimate gradients at brick tile edges.
+                float materialTolerance = material.Id == "brick_wall"
+                    ? staggeredBrickTolerance
+                    : seamGradientTolerance;
+                var height = PbrSetGenerator.BuildHeightfield(material, pixels, 20261226UL);
+                var set = PbrSetGenerator.Generate(material, height, pixels, pixels,
+                    PbrSetGenerator.TexelWorldMeters(material, pixels), 20261226UL);
+
+                for (int y = 0; y < pixels; y++)
+                {
+                    AssertSeamGradient(height, y * pixels, (y * pixels) + pixels - 1,
+                        (y * pixels) + 1, material.Id + " height x/y=" + y, materialTolerance);
+                    AssertSeamGradient(set.AlbedoR, y * pixels, (y * pixels) + pixels - 1,
+                        (y * pixels) + 1, material.Id + " albedo x/y=" + y, materialTolerance);
+                    AssertSeamGradient(set.Roughness, y * pixels, (y * pixels) + pixels - 1,
+                        (y * pixels) + 1, material.Id + " roughness x/y=" + y, materialTolerance);
+                }
+
+                // AO is a nonlinear 5x5 height neighborhood; its bounded range is tested separately.
+                for (int x = 0; x < pixels; x++)
+                {
+                    AssertSeamGradient(height, x, ((pixels - 1) * pixels) + x,
+                        pixels + x, material.Id + " height y/x=" + x, materialTolerance, pixels);
+                    AssertSeamGradient(set.AlbedoR, x, ((pixels - 1) * pixels) + x,
+                        pixels + x, material.Id + " albedo y/x=" + x, materialTolerance, pixels);
+                    AssertSeamGradient(set.Roughness, x, ((pixels - 1) * pixels) + x,
+                        pixels + x, material.Id + " roughness y/x=" + x, materialTolerance, pixels);
+                }
+            }
+        }
+
+        static void AssertSeamGradient(float[] values, int first, int last,
+            int firstInterior, string message, float tolerance, int stride = 1)
+        {
+            float seam = values[first] - values[last];
+            float interior = values[firstInterior] - values[first];
+            Assert.LessOrEqual(Math.Abs(Math.Abs(seam) - Math.Abs(interior)), tolerance, message);
+            if (stride > 1)
+            {
+                float otherInterior = values[last] - values[last - stride];
+                Assert.LessOrEqual(Math.Abs(Math.Abs(seam) - Math.Abs(otherInterior)), tolerance,
+                    message + " opposite edge");
+            }
+        }
+
+        [Test]
         public void PbrGenerator_HeroDirtGathersLowDown()
         {
             var material = PbrCatalog.ById("vehicle_paint_hero");
             var set = PbrSetGenerator.Generate(material, FilledHeight(64, 64, (x, y) => 0.001f),
                 64, 64, PbrSetGenerator.TexelWorldMeters(material, 64), 5UL);
-            float bottomMean = 0f, topMean = 0f;
+            float bottomMean = 0f, centerMean = 0f;
             for (int x = 0; x < 64; x++)
             {
                 bottomMean += set.AlbedoG[set.Index(x, 0)];
-                topMean += set.AlbedoG[set.Index(x, 63)];
+                centerMean += set.AlbedoG[set.Index(x, 32)];
             }
-            Assert.Less(bottomMean, topMean, "dirt low down on the hero vehicle");
+            Assert.Less(bottomMean, centerMean, "lower UV edge dirt accumulation remains visible and tile-safe");
         }
 
         // ---------------------------------------------------------------- Prompts 6–7: lights & wet ground

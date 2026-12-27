@@ -26,6 +26,7 @@ namespace Wayfinder.Presentation
     /// without it degrades to a warning instead of a compile break.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(200)]
     public sealed class VisualFidelityDriver : MonoBehaviour
     {
         [Header("LEVEL (0 = today's look, 9 = film grade)")]
@@ -52,6 +53,8 @@ namespace Wayfinder.Presentation
         public Camera Camera => _cam;
 
         Camera _cam;
+        UniversalAdditionalCameraData _cameraData;
+        UniversalRenderPipelineAsset _urpAsset;
         Light _sun;
         Volume _volume;
         VolumeProfile _profile;
@@ -87,8 +90,13 @@ namespace Wayfinder.Presentation
         float _origChaseSmoothing;
         float _origProbeIntensity;
         bool _origProbeEnabled;
-        int _origShadowCascades;
-        float _origShadowDistance;
+        int _origUrpShadowCascadeCount;
+        float _origUrpShadowDistance;
+        float _origCascade2Split;
+        Vector2 _origCascade3Split;
+        Vector3 _origCascade4Split;
+        bool _hasOrigUrpShadows;
+        bool _warnedMissingUrpAsset;
 
         // Weather streaks (LEVEL 8).
         Mesh _weatherMesh;
@@ -97,10 +105,12 @@ namespace Wayfinder.Presentation
         float[] _weatherSpeeds;
         Matrix4x4[] _weatherChunk = new Matrix4x4[1023];
         float _weatherTime;
+        Vector3 _weatherDrift;
         Vector3 _lastVehiclePos;
         float _vehicleSpeedKph;
         float _shakeTime;
         Vector3 _cameraShakeOffset;
+        bool _warnedWeatherInstancing;
 
         void Awake()
         {
@@ -124,6 +134,7 @@ namespace Wayfinder.Presentation
             if (_captured) return;
             _captured = true;
             if (_cam == null) _cam = Camera.main;
+            _cameraData = EnsureCameraData();
             _origAllowHdr = _cam != null && _cam.allowHDR;
             _origFog = RenderSettings.fog;
             _origFogColor = RenderSettings.fogColor;
@@ -135,8 +146,6 @@ namespace Wayfinder.Presentation
             _origAmbientIntensity = RenderSettings.ambientIntensity;
             _origReflectionIntensity = RenderSettings.reflectionIntensity;
             _origAniso = QualitySettings.anisotropicFiltering;
-            _origShadowCascades = QualitySettings.shadowCascades;
-            _origShadowDistance = QualitySettings.shadowDistance;
             if (chaseCamera != null) _origChaseSmoothing = chaseCamera.positionSmoothingSeconds;
 
             _sun = sunOverride;
@@ -154,9 +163,19 @@ namespace Wayfinder.Presentation
                 _origSunShadows = _sun.shadows;
             }
 
-            var additional = _cam != null ? _cam.GetComponent<UniversalAdditionalCameraData>() : null;
-            _origPostProcessing = additional != null && additional.renderPostProcessing;
-            _origRequiresDepth = additional != null && additional.requiresDepthTexture;
+            _origPostProcessing = _cameraData != null && _cameraData.renderPostProcessing;
+            _origRequiresDepth = _cameraData != null && _cameraData.requiresDepthTexture;
+
+            _urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (_urpAsset != null)
+            {
+                _origUrpShadowCascadeCount = _urpAsset.shadowCascadeCount;
+                _origUrpShadowDistance = _urpAsset.shadowDistance;
+                _origCascade2Split = _urpAsset.cascade2Split;
+                _origCascade3Split = _urpAsset.cascade3Split;
+                _origCascade4Split = _urpAsset.cascade4Split;
+                _hasOrigUrpShadows = true;
+            }
 
             _probe = FindFirstObjectByType<ReflectionProbe>();
             if (_probe != null)
@@ -211,11 +230,11 @@ namespace Wayfinder.Presentation
                 _cam.transform.position -= _cameraShakeOffset;
                 _cameraShakeOffset = Vector3.zero;
                 _cam.allowHDR = profile.EnableHdrBuffer;
-                var additional = _cam.GetComponent<UniversalAdditionalCameraData>();
-                if (additional != null)
+                _cameraData = EnsureCameraData();
+                if (_cameraData != null)
                 {
-                    additional.renderPostProcessing = profile.Level >= 3 ? true : _origPostProcessing;
-                    additional.requiresDepthTexture = profile.Level >= 4 ? true : _origRequiresDepth;
+                    _cameraData.renderPostProcessing = profile.Level >= 3 ? true : _origPostProcessing;
+                    _cameraData.requiresDepthTexture = profile.Level >= 4 ? true : _origRequiresDepth;
                 }
             }
 
@@ -263,23 +282,15 @@ namespace Wayfinder.Presentation
                     _sun.color = ToColor(profile.MainLightColor);
                     _sun.intensity = profile.MainLightIntensity;
                     _sun.shadows = LightShadows.Soft;
-                    QualitySettings.shadowCascades = profile.ShadowCascadeCount;
-                    QualitySettings.shadowDistance = profile.ShadowDistanceMeters;
                 }
                 else
                 {
                     _sun.color = _origSunColor;
                     _sun.intensity = _origSunIntensity;
                     _sun.shadows = _origSunShadows;
-                    QualitySettings.shadowCascades = _origShadowCascades;
-                    QualitySettings.shadowDistance = _origShadowDistance;
                 }
             }
-            else if (profile.Level < 3)
-            {
-                QualitySettings.shadowCascades = _origShadowCascades;
-                QualitySettings.shadowDistance = _origShadowDistance;
-            }
+            ApplyUrpShadows(profile);
 
             // Anisotropic filtering so the ground stays sharp in the distance (prompt 3).
             QualitySettings.anisotropicFiltering =
@@ -370,6 +381,45 @@ namespace Wayfinder.Presentation
         }
 
         static Color ToColor(LinearRgb rgb) => new Color(rgb.R, rgb.G, rgb.B, 1f);
+
+        UniversalAdditionalCameraData EnsureCameraData()
+        {
+            if (_cam == null) return null;
+            var data = _cam.GetComponent<UniversalAdditionalCameraData>();
+            return data != null ? data : _cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+        }
+
+        void ApplyUrpShadows(VisualFidelityProfile profile)
+        {
+            if (_urpAsset == null)
+                _urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (_urpAsset == null)
+            {
+                if (!_warnedMissingUrpAsset)
+                {
+                    _warnedMissingUrpAsset = true;
+                    Debug.LogWarning("[Wayfinder] URP asset unavailable; visual-fidelity shadow settings were not applied.");
+                }
+                return;
+            }
+
+            if (profile.Level >= 3)
+            {
+                _urpAsset.shadowCascadeCount = profile.ShadowCascadeCount;
+                _urpAsset.shadowDistance = profile.ShadowDistanceMeters;
+                _urpAsset.cascade2Split = 0.15f;
+                _urpAsset.cascade3Split = new Vector2(0.10f, 0.30f);
+                _urpAsset.cascade4Split = new Vector3(0.07f, 0.20f, 0.45f);
+            }
+            else if (_hasOrigUrpShadows)
+            {
+                _urpAsset.shadowCascadeCount = _origUrpShadowCascadeCount;
+                _urpAsset.shadowDistance = _origUrpShadowDistance;
+                _urpAsset.cascade2Split = _origCascade2Split;
+                _urpAsset.cascade3Split = _origCascade3Split;
+                _urpAsset.cascade4Split = _origCascade4Split;
+            }
+        }
 
         void EnsureVolume()
         {
@@ -501,12 +551,23 @@ namespace Wayfinder.Presentation
         void EnsureWeatherAssets()
         {
             _weatherMesh = VisualMeshFactory.UnitBox();
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            if (shader != null)
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
             {
-                _weatherMaterial = new Material(shader) { name = "WayfinderWeather" };
-                _weatherMaterial.color = new Color(0.75f, 0.82f, 0.95f, 0.55f);
+                Debug.LogWarning("[Wayfinder] URP Unlit shader missing; weather particles cannot be rendered transparently.");
+                return;
             }
+            _weatherMaterial = new Material(shader) { name = "WayfinderWeather" };
+            _weatherMaterial.enableInstancing = true;
+            _weatherMaterial.SetColor("_BaseColor", new Color(0.75f, 0.82f, 0.95f, 0.12f));
+            _weatherMaterial.SetFloat("_Surface", 1f);
+            _weatherMaterial.SetFloat("_Blend", 0f);
+            _weatherMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            _weatherMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            _weatherMaterial.SetFloat("_ZWrite", 0f);
+            _weatherMaterial.SetOverrideTag("RenderType", "Transparent");
+            _weatherMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            _weatherMaterial.renderQueue = (int)RenderQueue.Transparent;
 
             var rng = new StableRandom((ulong)VisualFidelity.CanonicalVisualSeed ^ 0x51AB33UL);
             _weatherOffsets = new Vector3[3000];
@@ -521,8 +582,13 @@ namespace Wayfinder.Presentation
 
         void Update()
         {
-            _weatherTime += Time.unscaledDeltaTime;
             UpdateVehicleSpeed();
+            if (!freezeWeatherForCapture)
+            {
+                float deltaTime = Time.deltaTime;
+                _weatherTime += deltaTime;
+                _weatherDrift += WeatherLean() * deltaTime;
+            }
 
             if (!listenForDigitKeys) return;
             var keyboard = Keyboard.current;
@@ -552,22 +618,42 @@ namespace Wayfinder.Presentation
 
         void LateUpdate()
         {
-            DrawWeather();
+            DrawWeather(_cam);
             ApplyCameraShake();
         }
 
         float WeatherNow() => freezeWeatherForCapture ? frozenWeatherTime : _weatherTime;
 
-        void DrawWeather()
+        Vector3 WeatherLean()
+        {
+            Vector3 lean = vehicleBody != null
+                ? -vehicleBody.forward * (_vehicleSpeedKph * 0.04f)
+                : Vector3.zero;
+            return lean + Vector3.down * 0.35f;
+        }
+
+        public void RenderImmediate(Camera camera)
+        {
+            DrawWeather(camera);
+        }
+
+        void DrawWeather(Camera camera)
         {
             var profile = CurrentProfile;
-            if (profile == null || profile.WeatherParticleCount <= 0 || _weatherMaterial == null || _cam == null) return;
+            if (profile == null || profile.WeatherParticleCount <= 0 || _weatherMaterial == null || camera == null) return;
+            if (!_weatherMaterial.enableInstancing)
+            {
+                if (!_warnedWeatherInstancing)
+                {
+                    _warnedWeatherInstancing = true;
+                    Debug.LogError("[Wayfinder] Weather material does not support GPU instancing; rain draw was skipped.");
+                }
+                return;
+            }
 
             float t = WeatherNow();
-            Vector3 centre = _cam.transform.position;
-            Vector3 lean = Vector3.zero;
-            if (vehicleBody != null) lean = -vehicleBody.forward * (_vehicleSpeedKph * 0.04f);
-            lean += Vector3.down * 0.35f;
+            Vector3 centre = camera.transform.position;
+            Vector3 lean = WeatherLean();
 
             int total = Math.Min(profile.WeatherParticleCount, _weatherOffsets.Length);
             var rotation = Quaternion.Euler(lean.z * 8f, 0f, -lean.x * 8f);
@@ -579,16 +665,16 @@ namespace Wayfinder.Presentation
                 {
                     int idx = start + i;
                     var o = _weatherOffsets[idx];
-                    // Offsets wrap in a 44×44×22 box around the camera; they also
-                    // drift with the lean so rain streaks slant with speed.
+                    // Offsets wrap in a 44×44×22 box around the camera; horizontal
+                    // drift is integrated so steering changes cannot teleport streaks.
                     var pos = new Vector3(
-                        centre.x + (Mathf.Repeat(o.x + lean.x * t + 22f, 44f) - 22f),
+                        centre.x + (Mathf.Repeat(o.x + _weatherDrift.x + 22f, 44f) - 22f),
                         centre.y - 2f + Mathf.Repeat(o.y - _weatherSpeeds[idx] * t, 22f),
-                        centre.z + (Mathf.Repeat(o.z + lean.z * t + 22f, 44f) - 22f));
+                        centre.z + (Mathf.Repeat(o.z + _weatherDrift.z + 22f, 44f) - 22f));
                     _weatherChunk[i] = Matrix4x4.TRS(pos, rotation, scale);
                 }
                 Graphics.DrawMeshInstanced(_weatherMesh, 0, _weatherMaterial, _weatherChunk, n,
-                    null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, _cam);
+                    null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
             }
         }
 

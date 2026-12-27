@@ -151,7 +151,7 @@ namespace Wayfinder.Editor
             var previousActive = RenderTexture.active;
             var texture = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGBA32, false);
             var renderTexture = new RenderTexture(CaptureWidth, CaptureHeight, 24,
-                RenderTextureFormat.DefaultHDR, RenderTextureReadWrite.Linear)
+                RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
             {
                 antiAliasing = 2,
                 useMipMap = false,
@@ -161,6 +161,13 @@ namespace Wayfinder.Editor
             {
                 EditorApplication.QueuePlayerLoopUpdate();
                 cam.targetTexture = renderTexture;
+                foreach (var scatter in UnityEngine.Object.FindObjectsByType<InstancedScatterView>(FindObjectsSortMode.None))
+                    scatter.RenderImmediate(cam);
+                foreach (var forest in UnityEngine.Object.FindObjectsByType<ForestSceneryView>(FindObjectsSortMode.None))
+                    forest.RenderImmediate(cam);
+                foreach (var cones in UnityEngine.Object.FindObjectsByType<VolumetricConeView>(FindObjectsSortMode.None))
+                    cones.RenderImmediate(cam);
+                driver.RenderImmediate(cam);
                 cam.Render();
                 RenderTexture.active = renderTexture;
                 texture.ReadPixels(new Rect(0, 0, CaptureWidth, CaptureHeight), 0, 0);

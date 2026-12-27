@@ -249,14 +249,14 @@ namespace Wayfinder.Editor
             Directory.CreateDirectory("Assets/Wayfinder/Settings");
             AssetDatabase.Refresh();
             var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
+            if (renderer == null)
+            {
+                renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(renderer, RendererPath);
+            }
             if (pipeline == null)
             {
-                var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
-                if (renderer == null)
-                {
-                    renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
-                    AssetDatabase.CreateAsset(renderer, RendererPath);
-                }
                 pipeline = UniversalRenderPipelineAsset.Create(renderer);
                 pipeline.name = "Wayfinder Mobile URP";
                 // HDR pipeline switch (visual-fidelity ladder, prompt 1): the
@@ -270,8 +270,8 @@ namespace Wayfinder.Editor
                 pipeline.renderScale = 1f;
                 pipeline.useSRPBatcher = true;
                 AssetDatabase.CreateAsset(pipeline, PipelinePath);
-                EnsurePostProcessData(renderer);
             }
+            EnsurePostProcessData(renderer);
             // Our generated pipeline asset (not an owner signing/identity asset):
             // keep the HDR master switch on so LEVEL >= 3 can render HDR. The
             // driver turns per-camera HDR/post off at LEVEL 0.
@@ -292,62 +292,87 @@ namespace Wayfinder.Editor
             QualitySettings.SetQualityLevel(previous, true);
         }
 
-        /// <summary>
-        /// Best-effort PostProcessData wiring for the code-created renderer
-        /// (URP skips volume post-processing entirely when it is missing).
-        /// Done by reflection and never thrown: Setup must stay green on every
-        /// editor/URP patch, and the LEVEL driver/capture logs say when post
-        /// looks absent (KI-050). The asset is created once and reused.
-        /// </summary>
+        /// <summary>Connects URP's populated package resources to the generated renderer.</summary>
         static void EnsurePostProcessData(UniversalRendererData renderer)
         {
-            const string postProcessPath = "Assets/Wayfinder/Settings/WayfinderPostProcessData.asset";
-            try
+            const string packageAssetPath =
+                "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance;
+            var dataType = Type.GetType(
+                "UnityEngine.Rendering.Universal.PostProcessData, Unity.RenderPipelines.Universal.Runtime");
+            if (dataType == null)
+                throw new BuildFailedException("URP PostProcessData type is unavailable.");
+
+            var packageData = AssetDatabase.LoadAssetAtPath(packageAssetPath, dataType);
+            if (packageData == null)
+                throw new BuildFailedException("URP PostProcessData asset is missing: " + packageAssetPath);
+            var shaders = ReadMember(packageData, "shaders", flags);
+            if (ReadMember(shaders, "uberPostPS", flags) == null ||
+                ReadMember(shaders, "bloomPS", flags) == null)
+                throw new BuildFailedException("URP PostProcessData is missing uber-post or bloom shaders.");
+
+            var dataMember = FindMember(typeof(UniversalRendererData), dataType, flags);
+            if (dataMember == null)
+                throw new BuildFailedException("UniversalRendererData has no PostProcessData field or writable property.");
+
+            var current = ReadMember(renderer, dataMember, flags);
+            var currentShaders = ReadMember(current, "shaders", flags);
+            if (ReadMember(currentShaders, "uberPostPS", flags) == null ||
+                ReadMember(currentShaders, "bloomPS", flags) == null)
             {
-                var dataType = Type.GetType(
-                    "UnityEngine.Rendering.Universal.PostProcessData, Unity.RenderPipelines.Universal.Runtime");
-                if (dataType == null)
-                {
-                    Debug.LogWarning("[Wayfinder] PostProcessData type not found in this URP version; volume post-processing may be unavailable.");
-                    return;
-                }
-
-                var existing = AssetDatabase.LoadAssetAtPath(postProcessPath, dataType);
-                UnityEngine.Object postProcessData = existing;
-                if (postProcessData == null)
-                {
-                    postProcessData = ScriptableObject.CreateInstance(dataType);
-                    AssetDatabase.CreateAsset(postProcessData, postProcessPath);
-                }
-
-                var property = typeof(UniversalRendererData).GetProperty("postProcessData",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                if (property != null && property.CanWrite)
-                {
-                    if (property.GetValue(renderer, null) == null)
-                        property.SetValue(renderer, postProcessData, null);
-                    EditorUtility.SetDirty(renderer);
-                    Debug.Log("[Wayfinder] PostProcessData wired to the URP renderer.");
-                    return;
-                }
-
-                var field = typeof(UniversalRendererData).GetField("postProcessData",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                if (field != null)
-                {
-                    if (field.GetValue(renderer) == null)
-                        field.SetValue(renderer, postProcessData);
-                    EditorUtility.SetDirty(renderer);
-                    Debug.Log("[Wayfinder] PostProcessData wired to the URP renderer (field).");
-                    return;
-                }
-
-                Debug.LogWarning("[Wayfinder] UniversalRendererData exposes no writable postProcessData here; volume post-processing may be unavailable.");
+                WriteMember(renderer, dataMember, packageData);
+                EditorUtility.SetDirty(renderer);
             }
-            catch (Exception ex)
+            Debug.Log("[Wayfinder] Populated URP PostProcessData wired to the renderer.");
+        }
+
+        static System.Reflection.MemberInfo FindMember(Type type, Type memberType,
+            System.Reflection.BindingFlags flags)
+        {
+            for (var current = type; current != null; current = current.BaseType)
             {
-                Debug.LogWarning("[Wayfinder] PostProcessData wiring skipped: " + ex.Message);
+                foreach (var field in current.GetFields(flags | System.Reflection.BindingFlags.DeclaredOnly))
+                    if (memberType.IsAssignableFrom(field.FieldType)) return field;
+                foreach (var property in current.GetProperties(flags | System.Reflection.BindingFlags.DeclaredOnly))
+                    if (memberType.IsAssignableFrom(property.PropertyType) && property.CanWrite) return property;
             }
+            return null;
+        }
+
+        static object ReadMember(object instance, string name, System.Reflection.BindingFlags flags)
+        {
+            if (instance == null) return null;
+            var type = instance.GetType();
+            var field = type.GetField(name, flags);
+            if (field != null) return field.GetValue(instance);
+            var property = type.GetProperty(name, flags);
+            return property != null && property.CanRead ? property.GetValue(instance, null) : null;
+        }
+
+        static object ReadMember(object instance, System.Reflection.MemberInfo member,
+            System.Reflection.BindingFlags flags)
+        {
+            if (instance == null) return null;
+            var field = member as System.Reflection.FieldInfo;
+            if (field != null) return field.GetValue(instance);
+            var property = member as System.Reflection.PropertyInfo;
+            return property != null && property.CanRead ? property.GetValue(instance, null) : null;
+        }
+
+        static void WriteMember(object instance, System.Reflection.MemberInfo member, object value)
+        {
+            var field = member as System.Reflection.FieldInfo;
+            if (field != null)
+            {
+                field.SetValue(instance, value);
+                return;
+            }
+            var property = member as System.Reflection.PropertyInfo;
+            if (property == null || !property.CanWrite)
+                throw new BuildFailedException("URP PostProcessData member is not writable.");
+            property.SetValue(instance, value, null);
         }
     }
 }

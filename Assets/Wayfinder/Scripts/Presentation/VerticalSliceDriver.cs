@@ -32,6 +32,7 @@ namespace Wayfinder.Presentation
         CampaignSession _session;
         SliceFieldController _field;
         LifecycleHandler _lifecycle;
+        VisualFidelityDriver _visualFidelity;
         readonly HudModel _hud = new HudModel();
         readonly Queue<string> _toasts = new Queue<string>();
 
@@ -56,6 +57,7 @@ namespace Wayfinder.Presentation
             _root = PrototypeUi.CreateRoot("Slice UI");
             _host = CampaignHost.Instance;
             _session = _host.Session;
+            _visualFidelity = FindFirstObjectByType<VisualFidelityDriver>();
             if (vehicle == null || input == null || _session == null)
             {
                 PrototypeUi.Label(_root, _session == null
@@ -243,6 +245,7 @@ namespace Wayfinder.Presentation
         void ApplySettingsToUi()
         {
             if (_root == null || _session?.Settings == null) return;
+            ApplyVisualSettings();
             var scaler = _root.GetComponentInParent<CanvasScaler>();
             if (scaler != null) scaler.scaleFactor = _session.Settings.uiScale;
             if (_interactButton != null)
@@ -250,6 +253,23 @@ namespace Wayfinder.Presentation
                 var label = _interactButton.GetComponentInChildren<Text>();
                 if (label != null) label.text = _session.Settings.holdToInteract ? "HOLD\nINTERACT" : "TAP\nINTERACT";
             }
+        }
+
+        void ApplyVisualSettings()
+        {
+            if (_session?.Settings == null) return;
+            var tier = VisualFidelityTierRules.ParseTier(_session.Settings.qualityTier);
+            QualityTierService.Apply(tier == VisualFidelityTier.BatteryLow
+                ? QualityTier.BatteryLow
+                : tier == VisualFidelityTier.High ? QualityTier.High : QualityTier.Balanced);
+            if (_visualFidelity == null) return;
+            _visualFidelity.useTierOverride = true;
+            _visualFidelity.visualTier = tier;
+            _visualFidelity.reducedCameraMotion = _session.Settings.reducedCameraMotion;
+            int requested = _visualFidelity.CurrentProfile == null
+                ? _visualFidelity.requestedLevel
+                : _visualFidelity.RequestedLevel;
+            _visualFidelity.SetLevel(requested);
         }
 
         // ------------------------------------------------------------------ UI: driving
@@ -776,14 +796,23 @@ namespace Wayfinder.Presentation
                 new Vector2(.52f, .64f), new Vector2(.96f, .72f)).onClick.AddListener(() =>
             {
                 _session.UpdateSettings(cfg => cfg.qualityTier = cfg.qualityTier == "Low" ? "Balanced" : cfg.qualityTier == "Balanced" ? "High" : "Low");
+                ApplySettingsToUi();
+                ShowSettingsOverlay();
+            });
+
+            PrototypeUi.Button(overlay, $"Reduced Camera Motion: {(s.reducedCameraMotion ? "On" : "Off")}",
+                new Vector2(.04f, .52f), new Vector2(.46f, .60f)).onClick.AddListener(() =>
+            {
+                _session.UpdateSettings(cfg => cfg.reducedCameraMotion = !cfg.reducedCameraMotion);
+                ApplySettingsToUi();
                 ShowSettingsOverlay();
             });
 
             PrototypeUi.Label(overlay, $"Current Wetlands Tide: {_session.CurrentTideState}",
-                new Vector2(.04f, .50f), new Vector2(.96f, .58f), 18).alignment = TextAnchor.MiddleLeft;
-            PrototypeUi.Button(overlay, "Rest → Low Tide", new Vector2(.04f, .40f), new Vector2(.46f, .48f))
+                new Vector2(.04f, .42f), new Vector2(.96f, .50f), 18).alignment = TextAnchor.MiddleLeft;
+            PrototypeUi.Button(overlay, "Rest → Low Tide", new Vector2(.04f, .32f), new Vector2(.46f, .40f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
-            PrototypeUi.Button(overlay, "Rest → High Tide", new Vector2(.52f, .40f), new Vector2(.96f, .48f))
+            PrototypeUi.Button(overlay, "Rest → High Tide", new Vector2(.52f, .32f), new Vector2(.96f, .40f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.HighWater); ShowSettingsOverlay(); });
 
             PrototypeUi.Button(overlay, "Back to Garage", new Vector2(.76f, .04f), new Vector2(.96f, .12f))

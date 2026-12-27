@@ -150,7 +150,8 @@ namespace Wayfinder.Presentation
 
         public static VisualFidelityTier ParseTier(string name)
         {
-            if (string.Equals(name, "BatteryLow", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, "BatteryLow", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Low", StringComparison.OrdinalIgnoreCase))
                 return VisualFidelityTier.BatteryLow;
             if (string.Equals(name, "High", StringComparison.OrdinalIgnoreCase))
                 return VisualFidelityTier.High;

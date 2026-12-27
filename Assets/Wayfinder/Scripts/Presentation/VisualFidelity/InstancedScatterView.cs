@@ -45,9 +45,12 @@ namespace Wayfinder.Presentation
         readonly Dictionary<int, Matrix4x4[]> _emissiveBatches = new Dictionary<int, Matrix4x4[]>();
         readonly Dictionary<int, int> _mainCounts = new Dictionary<int, int>();
         readonly Dictionary<int, int> _emissiveCounts = new Dictionary<int, int>();
+        bool _warnedMainMaterial;
+        bool _warnedEmissiveMaterial;
 
         public ProceduralInstancePlan Plan => _plan;
         public int InstanceCount => _plan != null ? _plan.TotalInstances : 0;
+        public int DrawCallCount => _mainBatches.Count + _emissiveBatches.Count;
 
         void Awake()
         {
@@ -150,18 +153,34 @@ namespace Wayfinder.Presentation
 
         void LateUpdate()
         {
+            RenderImmediate(driver != null ? driver.Camera : Camera.main);
+        }
+
+        public void RenderImmediate(Camera camera)
+        {
             if (!_hasPlan || partMaterial == null) return;
             if (driver != null && driver.EffectiveLevel < 1) return;
             if (_plan == null) return;
 
-            var cam = driver != null ? driver.Camera : Camera.main;
-            DrawBatches(_mainBatches, _mainCounts, partMaterial, cam);
+            DrawBatches(_mainBatches, _mainCounts, partMaterial, camera);
             if (emissiveMaterial != null)
-                DrawBatches(_emissiveBatches, _emissiveCounts, emissiveMaterial, cam);
+                DrawBatches(_emissiveBatches, _emissiveCounts, emissiveMaterial, camera);
         }
 
         void DrawBatches(Dictionary<int, Matrix4x4[]> batches, Dictionary<int, int> counts, Material material, Camera cam)
         {
+            bool emissive = material == emissiveMaterial;
+            if (!material.enableInstancing)
+            {
+                if (emissive ? !_warnedEmissiveMaterial : !_warnedMainMaterial)
+                {
+                    Debug.LogError("[Wayfinder] Scatter material '" + material.name +
+                                   "' does not support GPU instancing; its draw batches were skipped.");
+                    if (emissive) _warnedEmissiveMaterial = true;
+                    else _warnedMainMaterial = true;
+                }
+                return;
+            }
             foreach (var kv in batches)
             {
                 int key = kv.Key / 1000;

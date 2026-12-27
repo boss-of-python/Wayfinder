@@ -23,6 +23,8 @@ namespace Wayfinder.Presentation
         Mesh _boulderMesh;
         Matrix4x4[][] _pines;
         Matrix4x4[][] _boulders;
+        bool _warnedPineInstancing;
+        bool _warnedBoulderInstancing;
 
         void Awake()
         {
@@ -80,8 +82,12 @@ namespace Wayfinder.Presentation
 
         void LateUpdate()
         {
+            RenderImmediate(driver != null ? driver.Camera : Camera.main);
+        }
+
+        public void RenderImmediate(Camera camera)
+        {
             if (driver == null || driver.EffectiveLevel < 1) return;
-            var camera = driver.Camera;
             if (camera == null) return;
             Draw(_pineMesh, pineMaterial, _pines, camera);
             Draw(_boulderMesh, boulderMaterial, _boulders, camera);
@@ -90,6 +96,18 @@ namespace Wayfinder.Presentation
         void Draw(Mesh mesh, Material material, Matrix4x4[][] batches, Camera camera)
         {
             if (mesh == null || material == null || batches == null) return;
+            if (!material.enableInstancing)
+            {
+                bool pine = material == pineMaterial;
+                if (pine ? !_warnedPineInstancing : !_warnedBoulderInstancing)
+                {
+                    Debug.LogError("[Wayfinder] Forest material '" + material.name +
+                                   "' does not support GPU instancing; its draw batches were skipped.");
+                    if (pine) _warnedPineInstancing = true;
+                    else _warnedBoulderInstancing = true;
+                }
+                return;
+            }
             foreach (var batch in batches)
                 Graphics.DrawMeshInstanced(mesh, 0, material, batch, batch.Length, null,
                     UnityEngine.Rendering.ShadowCastingMode.On, true, gameObject.layer, camera);
