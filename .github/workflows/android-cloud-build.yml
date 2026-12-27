@@ -66,6 +66,8 @@ jobs:
         run: python3 Tools/Art/generate_streaming_assets.py --verify --mirror-resources
 
       - name: Run preflight verification suite (content, formulas, economy, 319+ NUnit tests, 12-assembly type check)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 Tools/Build/run_all_checks.py
 
       - name: Free disk space (the Unity Android image is about 9 GB)
