@@ -977,7 +977,7 @@ namespace UnityEngine
     public enum FogMode { Linear = 1, Exponential = 2, ExponentialSquared = 3 }
 
     public enum ReflectionProbeMode { Baked = 0, Custom = 1, Realtime = 2 }
-    public enum ReflectionProbeRefreshMode { ViaScript = 0, EveryFrame = 1 }
+    public enum ReflectionProbeRefreshMode { OnAwake = 0, EveryFrame = 1, ViaScripting = 2 }
     public enum ReflectionProbeTimeSlicingMode { NoTimeSlicing = 0, AllFacesAtOnce = 1, IndividualFaces = 2 }
 
     public class ReflectionProbe : Behaviour
@@ -988,7 +988,7 @@ namespace UnityEngine
         public ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; }
         public bool boxProjection { get; set; }
         public float blendDistance { get; set; }
-        public void Render() => throw new NotImplementedException();
+        public int RenderProbe() => throw new NotImplementedException();
     }
 
     public static class Graphics

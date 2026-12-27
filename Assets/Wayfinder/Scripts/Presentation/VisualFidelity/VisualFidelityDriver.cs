@@ -479,7 +479,7 @@ namespace Wayfinder.Presentation
                     _probe = go.AddComponent<ReflectionProbe>();
                     _probeCreatedByDriver = true;
                     _probe.mode = ReflectionProbeMode.Realtime;
-                    _probe.refreshMode = ReflectionProbeRefreshMode.ViaScript;
+                    _probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
                     _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
                     _probe.boxProjection = true;
                     _probe.blendDistance = 2f;
@@ -488,7 +488,7 @@ namespace Wayfinder.Presentation
                 }
                 _probe.enabled = true;
                 _probe.intensity = profile.SkyEnvironmentIntensity;
-                if (_probe.refreshMode == ReflectionProbeRefreshMode.ViaScript) _probe.Render();
+                if (_probe.refreshMode == ReflectionProbeRefreshMode.ViaScripting) _probe.RenderProbe();
             }
             else if (_probe != null)
             {
