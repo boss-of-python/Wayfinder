@@ -151,8 +151,12 @@ namespace Wayfinder.Tests
                 {
                     Assert.IsNotNull(material);
                     Assert.IsNotNull(material.mainTexture);
-                    Assert.Greater(material.mainTextureScale.x, 1f);
-                    Assert.Greater(material.mainTextureScale.y, 1f);
+                    foreach (var map in new[] { "_BaseMap", "_NormalMap", "_MetallicGlossMap", "_OcclusionMap" })
+                    {
+                        var scale = material.GetTextureScale(map);
+                        Assert.Greater(scale.x, 1f, map);
+                        Assert.Greater(scale.y, 1f, map);
+                    }
                 }
 
                 var fidelity = Object.FindFirstObjectByType<VisualFidelityDriver>();

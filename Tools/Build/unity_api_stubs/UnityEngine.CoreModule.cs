@@ -808,6 +808,8 @@ namespace UnityEngine
         public void SetFloat(string name, float value) => throw new NotImplementedException();
         public void SetInt(string name, int value) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
+        public Vector2 GetTextureScale(string name) => throw new NotImplementedException();
+        public void SetTextureScale(string name, Vector2 scale) => throw new NotImplementedException();
         public void SetVector(string name, Vector4 value) => throw new NotImplementedException();
         public void EnableKeyword(string keyword) => throw new NotImplementedException();
         public void DisableKeyword(string keyword) => throw new NotImplementedException();

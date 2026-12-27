@@ -135,9 +135,13 @@ namespace Wayfinder.Editor
                 material.CopyPropertiesFromMaterial(source);
             }
 
-            material.mainTextureScale = new Vector2(
+            var scale = new Vector2(
                 worldWidthMeters / definition.TileWorldSizeMeters,
                 worldHeightMeters / definition.TileWorldSizeMeters);
+            material.mainTextureScale = scale;
+            material.SetTextureScale("_NormalMap", scale);
+            material.SetTextureScale("_MetallicGlossMap", scale);
+            material.SetTextureScale("_OcclusionMap", scale);
             EditorUtility.SetDirty(material);
             return material;
         }
