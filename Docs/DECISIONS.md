@@ -987,3 +987,18 @@ what remains open on MAP-03 is KI-047 (relics placed nowhere) and KI-048 (the 60
 5. **Evidence protocol is code:** editor capture pair (gameplay fingerprint must match) + `Tools/Build/compare_screenshots.py` half-second metric + human look. Headless generator evidence lives in `Docs/evidence/visual-fidelity-2026-12-26/`.
 
 **Status.** Executed 2026-12-26 (headless-verified core + type-checked Unity glue; no editor/device run — KI-050). 26 new EditMode tests; full headless suite and 12-assembly type check green. M5 gate unchanged: this is polish infrastructure, not final art, and LEVEL 9 is not the shipping look by default.
+
+### Follow-up — Activate the visual ladder in gameplay scenes
+
+The gameplay scenes now request LEVEL 9 by default; the active quality tier
+caps the applied profile to LEVEL 3/7/9 for BatteryLow/Balanced/High. Scene
+generation builds and assigns per-biome PBR terrain materials, applies PBR
+paint to the hero vehicle, and places the instanced Meridian avenue with its
+lamp cones in WorldShell. LEVEL 0 remains available as the exact baseline
+capture. The listed Godot/Unreal and native-engine repositories are not
+drop-in runtime dependencies for this Unity project; no third-party engine
+or physics package is added.
+
+This activates the existing prompt implementation rather than claiming final
+art: screen-space GTAO and on-device visual/performance evidence remain open
+follow-ups (KI-050/KI-055).

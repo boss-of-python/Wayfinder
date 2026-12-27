@@ -18,6 +18,11 @@ namespace Wayfinder.Platform
     {
         public Transform FollowTarget;
         public Material TerrainMaterial;
+        public Material ForestTerrainMaterial;
+        public Material CanyonTerrainMaterial;
+        public Material CityTerrainMaterial;
+        public Material WetlandsTerrainMaterial;
+        public Material HighlandsTerrainMaterial;
         public Material PropMaterial;
         public Material WinchAnchorMaterial;
         public int ActiveSubdivisions = 16;
@@ -104,12 +109,13 @@ namespace Wayfinder.Platform
             var mf = root.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             var mr = root.AddComponent<MeshRenderer>();
-            if (TerrainMaterial != null) mr.sharedMaterial = TerrainMaterial;
+            var biome = WorldHydrology.NearestBiome(originX + 128f, originZ + 128f);
+            var terrainMaterial = TerrainMaterialFor(biome);
+            if (terrainMaterial != null) mr.sharedMaterial = terrainMaterial;
             var mc = root.AddComponent<MeshCollider>();
             mc.sharedMesh = mesh;
 
             var surfaceLabel = root.AddComponent<SurfaceLabel>();
-            var biome = WorldHydrology.NearestBiome(originX + 128f, originZ + 128f);
             surfaceLabel.surface = biome switch
             {
                 WorldBiome.Wetlands => SurfaceType.ShallowMud,
@@ -150,6 +156,18 @@ namespace Wayfinder.Platform
             }
 
             _activeObjects[(cx, cz)] = root;
+        }
+
+        Material TerrainMaterialFor(WorldBiome biome)
+        {
+            switch (biome)
+            {
+                case WorldBiome.Canyon: return CanyonTerrainMaterial != null ? CanyonTerrainMaterial : TerrainMaterial;
+                case WorldBiome.City: return CityTerrainMaterial != null ? CityTerrainMaterial : TerrainMaterial;
+                case WorldBiome.Wetlands: return WetlandsTerrainMaterial != null ? WetlandsTerrainMaterial : TerrainMaterial;
+                case WorldBiome.Highlands: return HighlandsTerrainMaterial != null ? HighlandsTerrainMaterial : TerrainMaterial;
+                default: return ForestTerrainMaterial != null ? ForestTerrainMaterial : TerrainMaterial;
+            }
         }
 
         public static Mesh BuildChunkMesh(NoiseField noise, int chunkX, int chunkZ, int quadsPerSide)

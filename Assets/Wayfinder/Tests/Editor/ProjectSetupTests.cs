@@ -50,6 +50,11 @@ namespace Wayfinder.Tests
                 Assert.IsNotNull(driver.input);
                 Assert.IsNotNull(driver.chaseCamera);
                 Assert.AreEqual(driver.vehicle.transform, driver.chaseCamera.target);
+                var fidelity = Object.FindFirstObjectByType<VisualFidelityDriver>();
+                Assert.IsNotNull(fidelity);
+                Assert.AreEqual(SceneBuilder.DefaultRequestedVisualLevel, fidelity.requestedLevel);
+                Assert.IsTrue(fidelity.useTierOverride);
+                Assert.AreEqual(VisualFidelityTier.High, fidelity.visualTier);
                 var vehicle = driver.vehicle;
                 Assert.AreEqual(Vector3.one, vehicle.transform.localScale, "WheelCollider root must not be non-uniformly scaled");
                 Assert.IsNotNull(vehicle.wheelFrontLeft);
@@ -108,12 +113,65 @@ namespace Wayfinder.Tests
                 Assert.IsNotNull(driver.input);
                 Assert.IsNotNull(driver.chaseCamera);
                 Assert.AreEqual(driver.vehicle.transform, driver.chaseCamera.target);
+                var fidelity = Object.FindFirstObjectByType<VisualFidelityDriver>();
+                Assert.IsNotNull(fidelity);
+                Assert.AreEqual(SceneBuilder.DefaultRequestedVisualLevel, fidelity.requestedLevel);
+                Assert.AreEqual(driver.vehicle.transform, fidelity.vehicleBody);
+                Assert.AreEqual(driver.chaseCamera, fidelity.chaseCamera);
+                var ground = GameObject.Find("Ground").GetComponent<Renderer>().sharedMaterial;
+                Assert.IsNotNull(ground);
+                Assert.IsNotNull(ground.mainTexture);
                 var slice = Wayfinder.Campaign.CampaignContent.FromDirectory(ProjectSetup.CanonicalContentDir).Slice;
                 var p = driver.vehicle.transform.position;
                 Assert.Less(Vector2.Distance(new Vector2(p.x, p.z), new Vector2(slice.GarageSpawn.Position.X, slice.GarageSpawn.Position.Z)), 1f,
                     "scene is built in world coordinates from vertical_slice.json");
                 Assert.AreEqual(slice.CacheIds.Count, CountNamed("Cache "), "one marker per slice cache");
                 Assert.AreEqual(slice.Landmarks.Count, CountNamed("Landmark "), "one marker per slice landmark");
+            }
+            finally { EditorSceneManager.RestoreSceneManagerSetup(previous); }
+        }
+
+        [Test]
+        public void GeneratedWorldShellUsesPromptMaterialsAndCityInstancing()
+        {
+            var previous = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                EditorSceneManager.OpenScene(SceneBuilder.ScenesDir + "/WorldShell.unity");
+                var streamer = Object.FindFirstObjectByType<WorldStreamer>();
+                Assert.IsNotNull(streamer);
+                foreach (var material in new[]
+                {
+                    streamer.ForestTerrainMaterial,
+                    streamer.CanyonTerrainMaterial,
+                    streamer.CityTerrainMaterial,
+                    streamer.WetlandsTerrainMaterial,
+                    streamer.HighlandsTerrainMaterial
+                })
+                {
+                    Assert.IsNotNull(material);
+                    Assert.IsNotNull(material.mainTexture);
+                    foreach (var map in new[] { "_BaseMap", "_NormalMap", "_MetallicGlossMap", "_OcclusionMap" })
+                    {
+                        var scale = material.GetTextureScale(map);
+                        Assert.Greater(scale.x, 1f, map);
+                        Assert.Greater(scale.y, 1f, map);
+                    }
+                }
+
+                var fidelity = Object.FindFirstObjectByType<VisualFidelityDriver>();
+                Assert.IsNotNull(fidelity);
+                Assert.AreEqual(SceneBuilder.DefaultRequestedVisualLevel, fidelity.requestedLevel);
+                Assert.IsNotNull(fidelity.vehicleBody);
+                Assert.IsNotNull(fidelity.chaseCamera);
+
+                var avenue = Object.FindFirstObjectByType<InstancedScatterView>();
+                Assert.IsNotNull(avenue);
+                Assert.IsNotNull(avenue.driver);
+                Assert.IsNotNull(avenue.coneView);
+                Assert.IsNotNull(avenue.partMaterial);
+                Assert.IsNotNull(avenue.emissiveMaterial);
+                Assert.Greater(avenue.roadEnd.x, avenue.roadStart.x);
             }
             finally { EditorSceneManager.RestoreSceneManagerSetup(previous); }
         }
