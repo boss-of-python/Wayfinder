@@ -457,12 +457,17 @@ namespace Wayfinder.Presentation
             _pauseButton.GetComponentInChildren<Text>().text = paused ? "Resume" : "Pause";
             if (paused)
             {
+                _drivePanel.gameObject.SetActive(false);
                 var overlay = OpenOverlay("Paused");
                 PrototypeUi.Label(overlay, "Paused — the simulation is frozen; autosave continues.", new Vector2(.1f, .6f), new Vector2(.9f, .8f));
                 PrototypeUi.Button(overlay, "Resume", new Vector2(.35f, .42f), new Vector2(.65f, .54f)).onClick.AddListener(() => SetPaused(false));
                 PrototypeUi.Button(overlay, "Save & quit to title", new Vector2(.35f, .26f), new Vector2(.65f, .38f)).onClick.AddListener(GoToTitle);
             }
-            else CloseOverlay();
+            else
+            {
+                CloseOverlay();
+                _drivePanel.gameObject.SetActive(true);
+            }
         }
 
         // ------------------------------------------------------------------ UI: overlays

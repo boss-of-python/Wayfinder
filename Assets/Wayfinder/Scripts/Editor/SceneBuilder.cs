@@ -489,7 +489,103 @@ namespace Wayfinder.Editor
             var fidelity = Camera.main.GetComponent<VisualFidelityDriver>();
             fidelity.vehicleBody = vehicle.transform;
             fidelity.chaseCamera = camera;
+            AddVerticalSliceScenery(root, slice, content, fidelity);
             Save("VerticalSlice");
+        }
+
+        static void AddVerticalSliceScenery(
+            Transform parent,
+            VerticalSliceManifest slice,
+            CampaignContent content,
+            VisualFidelityDriver driver)
+        {
+            var go = new GameObject("VisualFidelityForestScenery");
+            go.transform.SetParent(parent, false);
+            var view = go.AddComponent<ForestSceneryView>();
+            view.driver = driver;
+            view.areaMin = new Vector2(slice.AreaMinX, slice.AreaMinZ);
+            view.areaMax = new Vector2(slice.AreaMinX + slice.AreaSizeMeters, slice.AreaMinZ + slice.AreaSizeMeters);
+            view.seed = (ulong)VisualFidelity.CanonicalVisualSeed;
+            view.pineCount = 420;
+            view.boulderCount = 160;
+            view.pineMaterial = GetOrCreateForestMaterial(
+                "ForestPine", new Color(.16f, .24f, .15f), smoothness: .22f);
+            view.boulderMaterial = GetOrCreateForestMaterial(
+                "ForestGranite", new Color(.34f, .33f, .31f), smoothness: .18f);
+
+            var routePoints = new List<Vector3>
+            {
+                new Vector3(slice.GarageSpawn.Position.X, 18f, slice.GarageSpawn.Position.Z)
+            };
+            foreach (var route in slice.CheckpointRoutes)
+                foreach (var checkpoint in route.Checkpoints)
+                    routePoints.Add(new Vector3(checkpoint.X, 18f, checkpoint.Z));
+            view.routePoints = routePoints.ToArray();
+
+            var keepouts = new List<Vector3>
+            {
+                new Vector3(slice.GarageSpawn.Position.X, 42f, slice.GarageSpawn.Position.Z),
+                new Vector3(slice.ArrivalCenter.X, slice.ArrivalRadiusMeters + 12f, slice.ArrivalCenter.Z)
+            };
+            foreach (var landmark in slice.Landmarks)
+            {
+                var p = content.Landmarks[landmark.Id].Position;
+                keepouts.Add(new Vector3(p.X, landmark.ObservationRadiusMeters + 12f, p.Z));
+            }
+            foreach (var id in slice.CacheIds)
+            {
+                var p = content.Caches[id].Position;
+                keepouts.Add(new Vector3(p.X, 20f, p.Z));
+            }
+            foreach (var site in slice.CampSockets)
+                keepouts.Add(new Vector3(site.Position.X, site.RadiusMeters + 10f, site.Position.Z));
+            foreach (var site in slice.InspectTargets)
+                keepouts.Add(new Vector3(site.Position.X, site.RadiusMeters + 10f, site.Position.Z));
+            foreach (var site in slice.QuestItemSites)
+                keepouts.Add(new Vector3(site.Position.X, site.RadiusMeters + 10f, site.Position.Z));
+            foreach (var relay in slice.Relays)
+                keepouts.Add(new Vector3(relay.Position.X, relay.RadiusMeters + 12f, relay.Position.Z));
+            foreach (var route in slice.CheckpointRoutes)
+                foreach (var checkpoint in route.Checkpoints)
+                    keepouts.Add(new Vector3(checkpoint.X, route.RadiusMeters + 8f, checkpoint.Z));
+            foreach (var feature in slice.GreyboxFeatures)
+            {
+                float radius = Mathf.Sqrt(feature.Size.X * feature.Size.X + feature.Size.Z * feature.Size.Z) * .5f + 12f;
+                keepouts.Add(new Vector3(feature.Center.X, radius, feature.Center.Z));
+            }
+            view.keepoutPoints = keepouts.ToArray();
+        }
+
+        static Material GetOrCreateForestMaterial(string name, Color color, float smoothness)
+        {
+            if (!AssetDatabase.IsValidFolder(SceneMaterialsDir))
+            {
+                Directory.CreateDirectory(SceneMaterialsDir);
+                AssetDatabase.Refresh();
+            }
+
+            string path = SceneMaterialsDir + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                throw new System.InvalidOperationException("URP Lit shader missing; resolve URP packages first.");
+
+            if (material == null)
+            {
+                material = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+            }
+
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Metallic", 0f);
+            material.SetFloat("_Smoothness", smoothness);
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         /// <summary>

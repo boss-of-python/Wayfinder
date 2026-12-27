@@ -118,10 +118,22 @@ namespace Wayfinder.Tests
                 Assert.AreEqual(SceneBuilder.DefaultRequestedVisualLevel, fidelity.requestedLevel);
                 Assert.AreEqual(driver.vehicle.transform, fidelity.vehicleBody);
                 Assert.AreEqual(driver.chaseCamera, fidelity.chaseCamera);
+                var slice = Wayfinder.Campaign.CampaignContent.FromDirectory(ProjectSetup.CanonicalContentDir).Slice;
+                var scenery = Object.FindFirstObjectByType<ForestSceneryView>();
+                Assert.IsNotNull(scenery);
+                Assert.AreEqual(fidelity, scenery.driver);
+                Assert.AreEqual(420, scenery.pineCount);
+                Assert.AreEqual(160, scenery.boulderCount);
+                Assert.IsNotNull(scenery.pineMaterial);
+                Assert.IsNotNull(scenery.boulderMaterial);
+                Assert.AreEqual(slice.AreaMinX, scenery.areaMin.x);
+                Assert.AreEqual(slice.AreaMinZ, scenery.areaMin.y);
+                Assert.GreaterOrEqual(scenery.routePoints.Length, 2);
+                Assert.GreaterOrEqual(scenery.keepoutPoints.Length, slice.CacheIds.Count);
+                Assert.IsNull(scenery.GetComponent<Collider>(), "visual dressing must not affect gameplay physics");
                 var ground = GameObject.Find("Ground").GetComponent<Renderer>().sharedMaterial;
                 Assert.IsNotNull(ground);
                 Assert.IsNotNull(ground.mainTexture);
-                var slice = Wayfinder.Campaign.CampaignContent.FromDirectory(ProjectSetup.CanonicalContentDir).Slice;
                 var p = driver.vehicle.transform.position;
                 Assert.Less(Vector2.Distance(new Vector2(p.x, p.z), new Vector2(slice.GarageSpawn.Position.X, slice.GarageSpawn.Position.Z)), 1f,
                     "scene is built in world coordinates from vertical_slice.json");
