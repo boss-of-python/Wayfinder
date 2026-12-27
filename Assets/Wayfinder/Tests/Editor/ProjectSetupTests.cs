@@ -1,13 +1,16 @@
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Wayfinder.Editor;
 using Wayfinder.Platform;
 using Wayfinder.Presentation;
 using Wayfinder.Simulation;
+using Type = System.Type;
 
 namespace Wayfinder.Tests
 {
@@ -28,6 +31,75 @@ namespace Wayfinder.Tests
             CollectionAssert.AreEqual(new[] { "BatteryLow", "Balanced", "High" }, QualitySettings.names);
             Assert.IsNotNull(GraphicsSettings.defaultRenderPipeline);
             Assert.IsNotNull(AssetDatabase.LoadMainAssetAtPath(ProjectSetup.PipelinePath));
+        }
+
+        [Test]
+        public void GeneratedRendererUsesPopulatedPostProcessResources()
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(ProjectSetup.RendererPath);
+            Assert.IsNotNull(renderer);
+            var dataType = Type.GetType(
+                "UnityEngine.Rendering.Universal.PostProcessData, Unity.RenderPipelines.Universal.Runtime");
+            Assert.IsNotNull(dataType);
+            var data = ReadPostProcessData(renderer, dataType);
+            Assert.IsNotNull(data, "renderer must reference URP PostProcessData");
+            var shaders = ReadNamedMember(data, "shaders");
+            Assert.IsNotNull(ReadNamedMember(shaders, "uberPostPS"), "URP uber post shader must be populated");
+            Assert.IsNotNull(ReadNamedMember(shaders, "bloomPS"), "URP bloom shader must be populated");
+        }
+
+        [Test]
+        public void EveryGeneratedSceneHasUrpCameraData()
+        {
+            var previous = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                foreach (var sceneName in new[] { "Bootstrap", "Title", "PhysicsTestGround", "VerticalSlice", "WorldShell" })
+                {
+                    EditorSceneManager.OpenScene(SceneBuilder.ScenesDir + "/" + sceneName + ".unity");
+                    var camera = Object.FindFirstObjectByType<Camera>();
+                    Assert.IsNotNull(camera, sceneName + " camera");
+                    Assert.IsNotNull(camera.GetComponent<UniversalAdditionalCameraData>(), sceneName + " camera URP data");
+                }
+            }
+            finally { EditorSceneManager.RestoreSceneManagerSetup(previous); }
+        }
+
+        [Test]
+        public void GeneratedPbrMaterialsUseInstancedUrpMapsAndMobileMipImports()
+        {
+            foreach (var definition in Wayfinder.Presentation.PbrCatalog.All)
+            {
+                var path = PbrMaterialBuilder.OutputDir + "/" + definition.Id + ".mat";
+                var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.IsNotNull(material, path);
+                Assert.IsTrue(material.enableInstancing, definition.Id);
+                Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP"), definition.Id);
+                Assert.IsTrue(material.IsKeywordEnabled("_METALLICSPECGLOSSMAP"), definition.Id);
+                Assert.IsTrue(material.IsKeywordEnabled("_OCCLUSIONMAP"), definition.Id);
+                Assert.AreEqual(0f, material.GetFloat("_SmoothnessTextureChannel"), definition.Id);
+                Assert.AreEqual(1f, material.GetFloat("_OcclusionStrength"), definition.Id);
+                foreach (var property in new[] { "_BaseMap", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap" })
+                {
+                    var texture = material.GetTexture(property) as Texture2D;
+                    Assert.IsNotNull(texture, definition.Id + " " + property);
+                    var texturePath = AssetDatabase.GetAssetPath(texture);
+                    Assert.IsTrue(texturePath.EndsWith(".png", System.StringComparison.OrdinalIgnoreCase), texturePath);
+                    var importer = AssetImporter.GetAtPath(texturePath) as TextureImporter;
+                    Assert.IsNotNull(importer, texturePath);
+                    Assert.IsTrue(importer.mipmapEnabled, texturePath);
+                    Assert.AreEqual(8, importer.anisoLevel, texturePath);
+                    Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapMode, texturePath);
+                    var android = importer.GetPlatformTextureSettings("Android");
+                    Assert.IsTrue(android.overridden, texturePath);
+                    Assert.AreEqual(property == "_BumpMap"
+                        ? TextureImporterFormat.ASTC_4x4
+                        : TextureImporterFormat.ASTC_6x6, android.format, texturePath);
+                }
+                var normalImporter = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(
+                    material.GetTexture("_BumpMap"))) as TextureImporter;
+                Assert.AreEqual(TextureImporterType.NormalMap, normalImporter.textureType, definition.Id);
+            }
         }
 
         [Test]
@@ -126,6 +198,8 @@ namespace Wayfinder.Tests
                 Assert.AreEqual(160, scenery.boulderCount);
                 Assert.IsNotNull(scenery.pineMaterial);
                 Assert.IsNotNull(scenery.boulderMaterial);
+                Assert.IsTrue(scenery.pineMaterial.enableInstancing);
+                Assert.IsTrue(scenery.boulderMaterial.enableInstancing);
                 Assert.AreEqual(slice.AreaMinX, scenery.areaMin.x);
                 Assert.AreEqual(slice.AreaMinZ, scenery.areaMin.y);
                 Assert.GreaterOrEqual(scenery.routePoints.Length, 2);
@@ -163,7 +237,7 @@ namespace Wayfinder.Tests
                 {
                     Assert.IsNotNull(material);
                     Assert.IsNotNull(material.mainTexture);
-                    foreach (var map in new[] { "_BaseMap", "_NormalMap", "_MetallicGlossMap", "_OcclusionMap" })
+                    foreach (var map in new[] { "_BaseMap", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap" })
                     {
                         var scale = material.GetTextureScale(map);
                         Assert.Greater(scale.x, 1f, map);
@@ -183,6 +257,8 @@ namespace Wayfinder.Tests
                 Assert.IsNotNull(avenue.coneView);
                 Assert.IsNotNull(avenue.partMaterial);
                 Assert.IsNotNull(avenue.emissiveMaterial);
+                Assert.IsTrue(avenue.partMaterial.enableInstancing);
+                Assert.IsTrue(avenue.emissiveMaterial.enableInstancing);
                 Assert.Greater(avenue.roadEnd.x, avenue.roadStart.x);
             }
             finally { EditorSceneManager.RestoreSceneManagerSetup(previous); }
@@ -194,6 +270,34 @@ namespace Wayfinder.Tests
             foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
                 if (t.name.StartsWith(prefix)) n++;
             return n;
+        }
+
+        static object ReadPostProcessData(UniversalRendererData renderer, Type dataType)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            for (var type = typeof(UniversalRendererData); type != null; type = type.BaseType)
+            {
+                foreach (var field in type.GetFields(flags | BindingFlags.DeclaredOnly))
+                    if (dataType.IsAssignableFrom(field.FieldType)) return field.GetValue(renderer);
+                foreach (var property in type.GetProperties(flags | BindingFlags.DeclaredOnly))
+                    if (dataType.IsAssignableFrom(property.PropertyType) && property.CanRead)
+                        return property.GetValue(renderer, null);
+            }
+            return null;
+        }
+
+        static object ReadNamedMember(object instance, string name)
+        {
+            if (instance == null) return null;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            for (var type = instance.GetType(); type != null; type = type.BaseType)
+            {
+                var field = type.GetField(name, flags | BindingFlags.DeclaredOnly);
+                if (field != null) return field.GetValue(instance);
+                var property = type.GetProperty(name, flags | BindingFlags.DeclaredOnly);
+                if (property != null && property.CanRead) return property.GetValue(instance, null);
+            }
+            return null;
         }
     }
 }

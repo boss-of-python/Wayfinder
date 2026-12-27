@@ -758,7 +758,7 @@ namespace UnityEngine
     }
 
     public enum TextureFormat { Alpha8 = 1, RGB24 = 3, RGBA32 = 4, ARGB32 = 5, RGBAHalf = 17, R8 = 63, RHalf = 66, RFloat = 76 }
-    public enum RenderTextureFormat { Default = 0, ARGBHalf = 2, ARGBFloat = 9, DefaultHDR = 7 }
+    public enum RenderTextureFormat { Default = 0, ARGB32 = 0, ARGBHalf = 2, ARGBFloat = 9, DefaultHDR = 7 }
     public enum RenderTextureReadWrite { Default = 0, Linear = 1, sRGB = 2 }
 
     public class RenderTexture : Texture
@@ -804,16 +804,20 @@ namespace UnityEngine
         public Vector2 mainTextureScale { get; set; }
         public int renderQueue { get; set; }
         public bool enableInstancing { get; set; }
+        public void SetOverrideTag(string tag, string val) => throw new NotImplementedException();
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetColor(int nameID, Color value) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
+        public float GetFloat(string name) => throw new NotImplementedException();
         public void SetInt(string name, int value) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
+        public Texture GetTexture(string name) => throw new NotImplementedException();
         public Vector2 GetTextureScale(string name) => throw new NotImplementedException();
         public void SetTextureScale(string name, Vector2 scale) => throw new NotImplementedException();
         public void SetVector(string name, Vector4 value) => throw new NotImplementedException();
         public void EnableKeyword(string keyword) => throw new NotImplementedException();
         public void DisableKeyword(string keyword) => throw new NotImplementedException();
+        public bool IsKeywordEnabled(string keyword) => throw new NotImplementedException();
         public void CopyPropertiesFromMaterial(Material mat) => throw new NotImplementedException();
     }
 
@@ -873,7 +877,9 @@ namespace UnityEngine
     {
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
+        public void SetFloatArray(string name, float[] values) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
+        public void SetVectorArray(string name, Vector4[] values) => throw new NotImplementedException();
     }
 
     public class MeshRenderer : Renderer { }
@@ -1358,6 +1364,9 @@ namespace UnityEngine
 
 namespace UnityEngine.Rendering
 {
+    public enum BlendMode { Zero = 0, One = 1, SrcAlpha = 5, OneMinusSrcAlpha = 10 }
+    public enum RenderQueue { Background = 1000, Geometry = 2000, AlphaTest = 2450, Transparent = 3000, Overlay = 4000 }
+
     public enum AmbientMode { Skybox = 0, Trilight = 1, Flat = 3, Custom = 4 }
     public enum IndexFormat { UInt16 = 0, UInt32 = 1 }
     public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }

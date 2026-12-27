@@ -11,7 +11,6 @@ namespace UnityEngine.Rendering.Universal
 {
     public abstract class ScriptableRendererData : UnityEngine.ScriptableObject
     {
-        public bool postProcessData => throw new NotImplementedException();
         protected abstract UnityEngine.Rendering.Universal.ScriptableRenderer Create();
         internal virtual UnityEngine.Rendering.Universal.ScriptableRenderer GetRenderer() => throw new NotImplementedException();
     }
@@ -23,11 +22,17 @@ namespace UnityEngine.Rendering.Universal
 
     public class UniversalRendererData : ScriptableRendererData
     {
+        public PostProcessData postProcessData;
         public bool postProcessEnabled { get; set; }
         public RenderingMode renderingMode { get; set; }
         public bool depthPrimingMode => throw new NotImplementedException();
         protected override ScriptableRenderer Create() => throw new NotImplementedException();
         public enum RenderingMode { Forward = 0, Deferred = 1, ForwardPlus = 2 }
+    }
+
+    public class PostProcessData : UnityEngine.ScriptableObject
+    {
+        public object shaders;
     }
 
     public class UniversalRenderPipelineAsset : UnityEngine.Rendering.RenderPipelineAsset
@@ -41,6 +46,9 @@ namespace UnityEngine.Rendering.Universal
         public UpscalingFilterSelection upscalingFilter { get; set; }
         public float shadowDistance { get; set; }
         public int shadowCascadeCount { get; set; }
+        public float cascade2Split { get; set; }
+        public UnityEngine.Vector2 cascade3Split { get; set; }
+        public UnityEngine.Vector3 cascade4Split { get; set; }
         public bool useSRPBatcher { get; set; }
         public bool supportsDynamicBatching { get; set; }
         public bool supportsMainLightShadows { get; set; }

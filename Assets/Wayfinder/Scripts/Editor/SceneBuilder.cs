@@ -60,12 +60,17 @@ namespace Wayfinder.Editor
             cameraGo.tag = "MainCamera";
             var cam = cameraGo.AddComponent<Camera>();
             cam.fieldOfView = 60f; // §3.4 baseline
+            cameraGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             cameraGo.AddComponent<AudioListener>();
             // Request the full prompt ladder; VisualFidelityDriver caps it to
             // the active BatteryLow/Balanced/High quality tier at runtime.
             var fidelity = cameraGo.AddComponent<VisualFidelityDriver>();
             fidelity.requestedLevel = DefaultRequestedVisualLevel;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            fidelity.listenForDigitKeys = true;
+#else
             fidelity.listenForDigitKeys = false;
+#endif
             cameraGo.transform.position = new Vector3(0f, 6f, -10f);
         }
 
@@ -139,7 +144,8 @@ namespace Wayfinder.Editor
                 worldWidthMeters / definition.TileWorldSizeMeters,
                 worldHeightMeters / definition.TileWorldSizeMeters);
             material.mainTextureScale = scale;
-            material.SetTextureScale("_NormalMap", scale);
+            material.SetTextureScale("_BaseMap", scale);
+            material.SetTextureScale("_BumpMap", scale);
             material.SetTextureScale("_MetallicGlossMap", scale);
             material.SetTextureScale("_OcclusionMap", scale);
             EditorUtility.SetDirty(material);
@@ -155,6 +161,7 @@ namespace Wayfinder.Editor
             if (existing != null) return existing;
 
             var material = new Material(shader) { name = emissive ? "WayfinderScatterEmissive" : "WayfinderScatter" };
+            material.enableInstancing = true;
             material.SetColor("_BaseColor", emissive ? new Color(0.35f, 0.28f, 0.20f, 1f) : new Color(0.62f, 0.58f, 0.52f, 1f));
             if (emissive)
             {

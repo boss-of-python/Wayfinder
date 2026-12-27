@@ -329,6 +329,17 @@ namespace UnityEditor
     public enum PlayerSettingsArchitecture { None = 0, ARM64 = 1, X64 = 2 }
 
     public enum TextureImporterType { Default = 0, NormalMap = 1 }
+    public enum TextureImporterCompression { Uncompressed = 0, Compressed = 1, CompressedHQ = 2, CompressedLQ = 3 }
+    public enum TextureImporterFormat { Automatic = 0, ASTC_4x4 = 48, ASTC_6x6 = 50 }
+
+    public struct TextureImporterPlatformSettings
+    {
+        public string name;
+        public bool overridden;
+        public int maxTextureSize;
+        public TextureImporterFormat format;
+        public TextureImporterCompression textureCompression;
+    }
 
     public class AssetImporter : UnityEngine.Object
     {
@@ -339,6 +350,12 @@ namespace UnityEditor
     {
         public TextureImporterType textureType { get; set; }
         public bool sRGBTexture { get; set; }
+        public bool mipmapEnabled { get; set; }
+        public int anisoLevel { get; set; }
+        public UnityEngine.TextureWrapMode wrapMode { get; set; }
+        public TextureImporterCompression textureCompression { get; set; }
+        public TextureImporterPlatformSettings GetPlatformTextureSettings(string platform) => throw new NotImplementedException();
+        public void SetPlatformTextureSettings(TextureImporterPlatformSettings settings) => throw new NotImplementedException();
         public void SaveAndReimport() => throw new NotImplementedException();
     }
 

@@ -31,8 +31,13 @@ namespace Wayfinder.Presentation
         }
 
         readonly List<Emitter> _emitters = new List<Emitter>();
+        readonly Matrix4x4[] _matrices = new Matrix4x4[64];
+        readonly Vector4[] _instanceColors = new Vector4[64];
+        readonly float[] _instanceIntensities = new float[64];
+        readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
         Material _material;
         bool _warnedMissingShader;
+        bool _warnedMissingInstancing;
 
         /// <summary>Set by VisualFidelityDriver. When no driver exists in the
         /// scene this view stays dormant unless forced (avoids stray cones).</summary>
@@ -104,26 +109,44 @@ namespace Wayfinder.Presentation
             _material = new Material(shader) { name = "WayfinderSoftConeMat" };
             _material.SetColor("_Color", new Color(1f, 0.78f, 0.48f, 1f));
             _material.SetFloat("_Intensity", 0.55f);
+            _material.enableInstancing = true;
             return _material;
         }
 
         void LateUpdate()
         {
+            RenderImmediate(Camera.main);
+        }
+
+        public void RenderImmediate(Camera camera)
+        {
             if (!levelActive && !forceActiveForStandaloneUse) return;
             if (_emitters.Count == 0) return;
             var material = ConeMaterial();
             if (material == null) return;
+            if (!material.enableInstancing)
+            {
+                if (!_warnedMissingInstancing)
+                {
+                    _warnedMissingInstancing = true;
+                    Debug.LogError("[Wayfinder] Volumetric cone material does not support GPU instancing; cone draw was skipped.");
+                }
+                return;
+            }
 
             int count = Math.Min(_emitters.Count, 64);
-            var matrices = new Matrix4x4[count];
             for (int i = 0; i < count; i++)
             {
                 var e = _emitters[i];
                 var rotation = Quaternion.LookRotation(e.Direction, Vector3.up);
-                matrices[i] = Matrix4x4.TRS(e.Origin, rotation, new Vector3(e.Radius, e.Radius, e.Length));
+                _matrices[i] = Matrix4x4.TRS(e.Origin, rotation, new Vector3(e.Radius, e.Radius, e.Length));
+                _instanceColors[i] = new Vector4(1f, 0.78f, 0.48f, 1f);
+                _instanceIntensities[i] = e.Intensity;
             }
-            Graphics.DrawMeshInstanced(VisualMeshFactory.UnitCone(), 0, material, matrices, count,
-                null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, null);
+            _properties.SetVectorArray("_Color", _instanceColors);
+            _properties.SetFloatArray("_Intensity", _instanceIntensities);
+            Graphics.DrawMeshInstanced(VisualMeshFactory.UnitCone(), 0, material, _matrices, count,
+                _properties, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
         }
 
         void OnDestroy()
