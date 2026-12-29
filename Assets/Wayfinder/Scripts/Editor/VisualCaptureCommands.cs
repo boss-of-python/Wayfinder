@@ -74,6 +74,24 @@ namespace Wayfinder.Editor
             "Wayfinder.Editor.VisualCaptureCommands.CaptureWorldShell0vs1",
             () => CaptureScenePair(WorldShellScenePath, WorldShellMomentId, 0, 1));
 
+        [MenuItem("Tools/Wayfinder/Capture/LEVEL 4 ambient-occlusion only (B&W)")]
+        public static void CaptureAmbientOcclusionOnly() => EditorFailureLog.Run(
+            "Wayfinder.Editor.VisualCaptureCommands.CaptureAmbientOcclusionOnly",
+            () =>
+            {
+                var driver = EnsureDriver();
+                int restore = driver.RequestedLevel;
+                try
+                {
+                    CaptureOne(driver, 4, MomentId + "-ao", DefaultOutputDir, aoDebug: true);
+                }
+                finally
+                {
+                    // Put the sun/grade back exactly as the previous level had them.
+                    driver.SetLevel(restore);
+                }
+            });
+
         [MenuItem("Tools/Wayfinder/Capture/Current LEVEL")]
         public static void CaptureCurrent() => EditorFailureLog.Run(
             "Wayfinder.Editor.VisualCaptureCommands.CaptureCurrent",
@@ -250,9 +268,17 @@ namespace Wayfinder.Editor
             }
         }
 
-        static VisualCaptureManifest CaptureOne(VisualFidelityDriver driver, int level, string momentId, string outputDir)
+        static VisualCaptureManifest CaptureOne(VisualFidelityDriver driver, int level, string momentId,
+            string outputDir, bool aoDebug = false)
         {
             driver.SetLevel(level);
+            if (aoDebug)
+            {
+                // Prompt 5 verification: grey, sun-suppressed frame so only the AO
+                // pass darkens anything (KI-055).
+                AmbientOcclusionSettings.ApplyDebugGradeGlobals(out float sunScale, out float saturation, out float bloom);
+                driver.ApplyDebugGrade(sunScale, saturation, bloom);
+            }
             string fingerprintBefore = driver.GameplayFingerprint();
 
             var cam = driver.Camera != null ? driver.Camera : Camera.main;

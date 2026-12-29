@@ -804,3 +804,26 @@ Full-suite evidence for this batch is recorded in the batch report (headless
 tool tests). Visual upgrades are now present in gameplay scenes, but the
 M2/M5 gates remain subject to real-editor/device validation: no LEVEL frame
 rate or screenshot claim exists until KI-050 produces the first capture pair.
+
+## 2026-12-27 — Phase B2: prompts 5–10 wired (KI-051…KI-058)
+
+Prompts 5–10 of the visual-upgrade sheet are implemented on top of the merged
+Phase A (PR #42) and Phase B1 (PR #44) work, with every rule that can be
+expressed as numbers living in engine-free, unit-tested types and the Unity half
+kept to thin adapters.
+
+| Piece | Status |
+|---|---|
+| Prompt 5 / LEVEL 4: tiered AO (12 samples + 1 m/15 cm radii on High, 8 + one radius on Balanced, none on BatteryLow), sky-light-only (`DirectLightingStrength = 0`), URP SSAO feature attached from `ProjectSetup`, contact shadow under the hero rig and the three parked fleet chassis, AO-only B&W capture command | **Implemented + rules verified headless**; feature attach and look **Unity-unverified** (KI-055/KI-057) |
+| Prompt 6 / LEVEL 5: `_WayfinderWetness`/`_WayfinderPuddleRoughness`/`_WayfinderDampRoughness`/`_WayfinderWetDarken` globals, stock URP Lit ground re-tune with full restore below LEVEL 5, probe follows the vehicle and only re-renders past 12 m/20 m | **Implemented + rules verified headless**; wet look unverified, mirrored planar pass still KI-052 |
+| Prompt 7 / LEVEL 6: pooled 30/8/0 nearest lights over the avenue lamp heads (`DynamicLightPool` + `DynamicLightRig`), HDR head/tail lamps and two forward spots on every rig (`VehicleLightRig`), ≤3-colour palette | **Implemented + pool/palette verified headless**; bloom look unverified |
+| Prompt 8 / LEVEL 7: soft cones unchanged (pre-allocated buffer, KI-052 pattern from PR #45) — the 24–32-step ray march remains KI-053 | **Unchanged this batch** |
+| Prompt 9 / LEVEL 8: biome-matched rain/dust/snow through `WeatherRules`, `WeatherStreaks.shader` wrapping each streak in the vertex shader (instance matrices written once per mode/count), lamp brightening, pooled wheel spray (`WheelSprayView`, 48/24 motes per wheel) | **Implemented + rules verified headless**; shader compiles/look unverified; motion-blur reprojection still KI-051 |
+| Prompt 10 / LEVEL 9: split-toning through URP's native `ShadowsMidtonesHighlights` (`SplitToneGrade`), plus `FidelityBenchmark`/`VisualFidelityBenchmark` + menu items producing a JSON/CSV per-LEVEL frame table (120 frames, 20 warm-up discarded, average/1%/0.1% low, p95, max) | **Implemented + statistics verified headless**; no FPS number exists until an editor/device run |
+| KI-058: benchmark 1% low was read from the fast end of the sorted samples (a 100 ms stall reported as 100 fps) | **Found by the new test and fixed** — tail now counted back from the slowest frame |
+
+Gates for this batch: `headless_cs.py all` (0 errors, 366 tests),
+`unity_type_check.py` (12 assemblies, 0 errors/0 warnings), `run_all_checks.py`
+(7 gates). No frame rate or screenshot claim is made: KI-050 still gates those
+on the first real editor session, and KI-057 lists exactly what that session
+must confirm.

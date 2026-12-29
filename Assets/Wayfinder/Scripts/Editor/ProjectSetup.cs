@@ -272,6 +272,11 @@ namespace Wayfinder.Editor
                 AssetDatabase.CreateAsset(pipeline, PipelinePath);
             }
             EnsurePostProcessData(renderer);
+            // Prompt 5 / LEVEL 4: attach URP's SSAO renderer feature (sky-light-only
+            // darkening). Best-effort: a URP revision that hides the feature logs a
+            // warning and LEVEL 4 keeps its contact shadow, but setup never fails.
+            UrpAmbientOcclusionSetup.Ensure(renderer, out string ssaoSummary);
+            Debug.Log("[Wayfinder] " + ssaoSummary + ".");
             // Our generated pipeline asset (not an owner signing/identity asset):
             // keep the HDR master switch on so LEVEL >= 3 can render HDR. The
             // driver turns per-camera HDR/post off at LEVEL 0.

@@ -15,6 +15,7 @@ namespace Wayfinder.Presentation
         static Mesh _unitCylinder;
         static Mesh _unitStrip;
         static Mesh _unitCone;
+        static Mesh _unitQuad;
 
         public static Mesh UnitBox()
         {
@@ -68,6 +69,33 @@ namespace Wayfinder.Presentation
             return _unitBox;
         }
 
+
+        /// <summary>
+        /// Unit quad in the XY plane facing +Z, 1×1 centred at the origin. Used by
+        /// the LEVEL 4 vehicle contact shadow and the LEVEL 8 wheel-spray motes
+        /// (KI-055/KI-051), which are billboards rather than boxes.
+        /// </summary>
+        public static Mesh UnitQuad()
+        {
+            if (_unitQuad != null) return _unitQuad;
+            _unitQuad = new Mesh { name = "WayfinderUnitQuad" };
+            _unitQuad.SetVertices(new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f), new Vector3(0.5f, -0.5f, 0f)
+            });
+            _unitQuad.SetNormals(new[]
+            {
+                Vector3.back, Vector3.back, Vector3.back, Vector3.back
+            });
+            _unitQuad.SetUVs(0, new[]
+            {
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f)
+            });
+            _unitQuad.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+            _unitQuad.RecalculateBounds();
+            return _unitQuad;
+        }
 
         /// <summary>
         /// Chamfered unit cube (prompt 2: near parts get rounded/bevelled
