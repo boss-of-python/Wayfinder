@@ -7,7 +7,11 @@ namespace Wayfinder.Presentation
     public enum ForestSceneryKind
     {
         Pine,
-        Boulder
+        Boulder,
+        /// <summary>Near-layer ground dressing: fallen logs, stumps and small rocks.</summary>
+        GroundLog,
+        /// <summary>Far-layer treeline silhouette that frames the slice from outside.</summary>
+        TreelineSilhouette
     }
 
     public readonly struct ForestSceneryKeepout
@@ -71,8 +75,25 @@ namespace Wayfinder.Presentation
         public const float MinimumPineSpacingMeters = 22f;
         public const float MinimumBoulderSpacingMeters = 12f;
         public const float MinimumPineBoulderSpacingMeters = 14f;
+        /// <summary>Ground dressing may sit closer together than trees (logs, stumps, stones).</summary>
+        public const float MinimumGroundDetailSpacingMeters = 7f;
+        /// <summary>Treeline silhouettes sit this far inside the authored bound so they frame the pines.</summary>
+        public const float TreelineInsetMeters = 8f;
+        /// <summary>Treeline ring spacing (one every few metres of perimeter).</summary>
+        public const float MinimumTreelineSpacingMeters = 13f;
         const int AttemptsPerPlacement = 48;
 
+        /// <summary>
+        /// Seeds the slice's non-interactive dressing. Everything is cleared of
+        /// the gameplay routes/keepouts exactly as before (prompt 2), and the
+        /// optional layers default to zero so existing callers and their
+        /// placement order stay bit-identical.
+        /// </summary>
+        /// <param name="sampleHeightY">Optional terrain height query: when supplied,
+        /// every instance sits flush on the ground instead of at y = 0
+        /// (ISS-014). Null keeps the flat-ground behaviour used by the tests.</param>
+        /// <param name="groundDetailCount">Fallen logs/stumps/small rocks in the near layer.</param>
+        /// <param name="treelineCount">Far treeline silhouettes around the boundary ring.</param>
         public static List<ForestSceneryPlacement> Plan(
             float minX,
             float minZ,
@@ -82,7 +103,10 @@ namespace Wayfinder.Presentation
             int pineCount,
             int boulderCount,
             IReadOnlyList<ForestSceneryRoute> clearRoutes,
-            IReadOnlyList<ForestSceneryKeepout> keepouts)
+            IReadOnlyList<ForestSceneryKeepout> keepouts,
+            Func<float, float, float> sampleHeightY = null,
+            int groundDetailCount = 0,
+            int treelineCount = 0)
         {
             if (maxX - minX <= BoundaryMarginMeters * 2f)
                 throw new ArgumentOutOfRangeException(nameof(maxX), "Scenery area is too narrow.");
@@ -90,19 +114,66 @@ namespace Wayfinder.Presentation
                 throw new ArgumentOutOfRangeException(nameof(maxZ), "Scenery area is too short.");
             if (pineCount < 0) throw new ArgumentOutOfRangeException(nameof(pineCount));
             if (boulderCount < 0) throw new ArgumentOutOfRangeException(nameof(boulderCount));
+            if (groundDetailCount < 0) throw new ArgumentOutOfRangeException(nameof(groundDetailCount));
+            if (treelineCount < 0) throw new ArgumentOutOfRangeException(nameof(treelineCount));
 
-            var placements = new List<ForestSceneryPlacement>(pineCount + boulderCount);
+            var placements = new List<ForestSceneryPlacement>(pineCount + boulderCount + groundDetailCount + treelineCount);
             AddKind(ForestSceneryKind.Pine, pineCount, 0x70696E65ul);
             AddKind(ForestSceneryKind.Boulder, boulderCount, 0x726F636Bul);
+            AddKind(ForestSceneryKind.GroundLog, groundDetailCount, 0x6C6F6773ul);
+            AddTreeline(treelineCount);
             return placements;
+
+            void AddTreeline(int count)
+            {
+                if (count <= 0) return;
+                float inset = Math.Min(TreelineInsetMeters, (maxX - minX) * 0.25f);
+                float ringMinX = minX + inset, ringMaxX = maxX - inset;
+                float ringMinZ = minZ + inset, ringMaxZ = maxZ - inset;
+                ulong ringSeed = seed ^ 0x73696C68ul;
+                int placed = 0;
+                for (int index = 0; index < count && placed < count; index++)
+                {
+                    for (int attempt = 0; attempt < AttemptsPerPlacement; attempt++)
+                    {
+                        var random = new StableRandom(StableHash.CandidateSeed(ringSeed, index * AttemptsPerPlacement + attempt));
+                        // Walk the perimeter so the silhouettes ring the slice
+                        // instead of clustering in one corner.
+                        float t = random.Range(0f, 1f);
+                        float perimeter = 2f * ((ringMaxX - ringMinX) + (ringMaxZ - ringMinZ));
+                        float walk = t * perimeter;
+                        float x, z;
+                        float width = ringMaxX - ringMinX;
+                        float depth = ringMaxZ - ringMinZ;
+                        if (walk < width) { x = ringMinX + walk; z = ringMinZ; }
+                        else if (walk < width + depth) { x = ringMaxX; z = ringMinZ + (walk - width); }
+                        else if (walk < 2f * width + depth) { x = ringMaxX - (walk - width - depth); z = ringMaxZ; }
+                        else { x = ringMinX; z = ringMaxZ - (walk - 2f * width - depth); }
+                        x += random.Range(-5f, 5f);
+                        z += random.Range(-5f, 5f);
+
+                        if (IsBlocked(x, z, ForestSceneryKind.TreelineSilhouette, clearRoutes, keepouts,
+                                placements, MinimumTreelineSpacingMeters))
+                            continue;
+
+                        float y = sampleHeightY != null ? sampleHeightY(x, z) : 0f;
+                        placements.Add(new ForestSceneryPlacement(ForestSceneryKind.TreelineSilhouette,
+                            x, y, z, random.Range(0f, 360f), random.Range(1.5f, 2.3f)));
+                        placed++;
+                        break;
+                    }
+                }
+            }
 
             void AddKind(ForestSceneryKind kind, int count, ulong layerSeed)
             {
                 float minSpacing = kind == ForestSceneryKind.Pine
                     ? MinimumPineSpacingMeters
-                    : MinimumBoulderSpacingMeters;
-                float minScale = kind == ForestSceneryKind.Pine ? 0.8f : 0.75f;
-                float maxScale = kind == ForestSceneryKind.Pine ? 1.35f : 1.4f;
+                    : (kind == ForestSceneryKind.GroundLog
+                        ? MinimumGroundDetailSpacingMeters
+                        : MinimumBoulderSpacingMeters);
+                float minScale = kind == ForestSceneryKind.Pine ? 0.8f : (kind == ForestSceneryKind.GroundLog ? 0.45f : 0.75f);
+                float maxScale = kind == ForestSceneryKind.Pine ? 1.35f : (kind == ForestSceneryKind.GroundLog ? 1.05f : 1.4f);
                 ulong kindSeed = seed ^ layerSeed;
 
                 for (int index = 0; index < count; index++)
@@ -116,7 +187,8 @@ namespace Wayfinder.Presentation
                         if (IsBlocked(x, z, kind, clearRoutes, keepouts, placements, minSpacing))
                             continue;
 
-                        placements.Add(new ForestSceneryPlacement(kind, x, 0f, z,
+                        float y = sampleHeightY != null ? sampleHeightY(x, z) : 0f;
+                        placements.Add(new ForestSceneryPlacement(kind, x, y, z,
                             random.Range(0f, 360f), random.Range(minScale, maxScale)));
                         break;
                     }
@@ -159,6 +231,11 @@ namespace Wayfinder.Presentation
                 float pairSpacing = minSpacing;
                 if (kind == ForestSceneryKind.Pine && existing.Kind == ForestSceneryKind.Pine)
                     pairSpacing = MinimumPineSpacingMeters;
+                else if (kind == ForestSceneryKind.GroundLog && existing.Kind == ForestSceneryKind.GroundLog)
+                    pairSpacing = MinimumGroundDetailSpacingMeters;
+                else if (kind == ForestSceneryKind.TreelineSilhouette &&
+                         existing.Kind == ForestSceneryKind.TreelineSilhouette)
+                    pairSpacing = MinimumTreelineSpacingMeters;
                 else if (kind != existing.Kind)
                     pairSpacing = MinimumPineBoulderSpacingMeters;
                 if (dx * dx + dz * dz < pairSpacing * pairSpacing)

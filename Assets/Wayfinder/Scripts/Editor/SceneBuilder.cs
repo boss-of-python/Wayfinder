@@ -95,13 +95,21 @@ namespace Wayfinder.Editor
             view.driver = driver;
             if (driver != null) driver.coneView = cones;
 
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var lit = Shader.Find("Wayfinder/InstancedLit");
             if (lit == null)
             {
-                Debug.LogWarning("[Wayfinder] URP Lit shader not found; sample avenue has no material and draws nothing.");
+                lit = Shader.Find("Universal Render Pipeline/Lit");
+                Debug.LogWarning("[Wayfinder] Wayfinder/InstancedLit is unavailable; the avenue falls back to " +
+                                 "URP Lit and drops per-instance tint (ISS-013).");
+            }
+            if (lit == null)
+            {
+                Debug.LogWarning("[Wayfinder] No lit shader found; sample avenue has no material and draws nothing.");
                 return;
             }
-            view.partMaterial = GetPbrMaterial("concrete_paving");
+            // Real PBR maps on the instanced shader: the base surfaces keep the
+            // LEVEL 2 detail while every copy varies in tint (prompt 2 + 3).
+            view.partMaterial = GetOrCreateScatterMaterial(lit, false);
             view.emissiveMaterial = GetOrCreateScatterMaterial(lit, true);
         }
 
@@ -158,12 +166,37 @@ namespace Wayfinder.Editor
                 ? "Assets/Wayfinder/Settings/WayfinderScatterEmissiveMat.mat"
                 : "Assets/Wayfinder/Settings/WayfinderScatterMat.mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (existing != null) return existing;
+            // A material created before the instanced-lit shader existed is
+            // rebuilt, because URP Lit cannot read the per-instance tint.
+            if (existing != null && existing.shader == shader) return existing;
+            if (existing != null) AssetDatabase.DeleteAsset(path);
 
             var material = new Material(shader) { name = emissive ? "WayfinderScatterEmissive" : "WayfinderScatter" };
             material.enableInstancing = true;
-            material.SetColor("_BaseColor", emissive ? new Color(0.35f, 0.28f, 0.20f, 1f) : new Color(0.62f, 0.58f, 0.52f, 1f));
-            if (emissive)
+            if (material.HasProperty("_InstanceTint"))
+                material.SetVector("_InstanceTint", new Vector4(1f, 1f, 1f, 1f));
+            if (!emissive)
+            {
+                // Prompt 3: the scatter batches are real PBR surfaces, not flat
+                // tones — copy the generated concrete maps onto the instanced
+                // shader's matching slots.
+                var concrete = GetPbrMaterial("concrete_paving");
+                if (material.HasProperty("_BaseMap") && concrete.HasProperty("_BaseMap"))
+                {
+                    material.SetTexture("_BaseMap", concrete.GetTexture("_BaseMap"));
+                    material.SetTexture("_BumpMap", concrete.GetTexture("_BumpMap"));
+                    material.SetTexture("_OcclusionMap", concrete.GetTexture("_OcclusionMap"));
+                    material.SetFloat("_Metallic", concrete.GetFloat("_Metallic"));
+                    material.SetFloat("_Smoothness", concrete.GetFloat("_Smoothness"));
+                    material.SetFloat("_BumpScale", 1f);
+                    material.SetFloat("_OcclusionStrength", 1f);
+                    material.EnableKeyword("_NORMALMAP");
+                }
+            }
+            // The non-emissive batch draws the copied PBR maps at their own tone
+            // (white tint); per-instance tint does the variation.
+            material.SetColor("_BaseColor", emissive ? new Color(0.35f, 0.28f, 0.20f, 1f) : new Color(1f, 1f, 1f, 1f));
+            if (emissive && material.HasProperty("_EmissionColor"))
             {
                 // HDR emission tint (prompt 7 values live on the profile/materials;
                 // this sample material uses a warm lamp glow).
@@ -218,6 +251,7 @@ namespace Wayfinder.Editor
             {
                 var ramp = Box(root.transform, $"Ramp{rampAngles[i]}deg",
                     new Vector3(10f, 0.5f, 20f), new Vector3(25f + i * 20f, 0f, 60f), new Color(0.45f, 0.4f, 0.35f));
+                Dress(ramp, "concrete_paving", 10f, 20f);
                 ramp.transform.rotation = Quaternion.Euler(-rampAngles[i], 0f, 0f);
             }
 
@@ -227,6 +261,7 @@ namespace Wayfinder.Editor
             {
                 var slope = Box(root.transform, $"SideSlope{sideAngles[i]}deg",
                     new Vector3(14f, 0.5f, 40f), new Vector3(25f + i * 22f, 0f, 140f), new Color(0.5f, 0.45f, 0.3f));
+                Dress(slope, "dirt_trail", 14f, 40f);
                 slope.transform.rotation = Quaternion.Euler(0f, 0f, sideAngles[i]);
             }
 
@@ -234,22 +269,25 @@ namespace Wayfinder.Editor
             float[] ledges = { 0.10f, 0.20f, 0.30f };
             for (int i = 0; i < ledges.Length; i++)
             {
-                Box(root.transform, $"Ledge{ledges[i]}m",
-                    new Vector3(6f, ledges[i], 4f), new Vector3(25f + i * 10f, ledges[i] / 2f, 190f),
-                    new Color(0.4f, 0.38f, 0.36f));
+                Dress(Box(root.transform, $"Ledge{ledges[i]}m",
+                        new Vector3(6f, ledges[i], 4f), new Vector3(25f + i * 10f, ledges[i] / 2f, 190f),
+                        new Color(0.4f, 0.38f, 0.36f)),
+                    "concrete_paving", 6f, 4f);
             }
 
             // Articulation blocks (offset wheel-height blocks).
             for (int i = 0; i < 4; i++)
             {
-                Box(root.transform, $"Articulation{i}",
-                    new Vector3(2.5f, 0.25f + (i % 2) * 0.15f, 2.5f),
-                    new Vector3(25f + i * 3.5f, 0.2f, 215f), new Color(0.42f, 0.36f, 0.3f));
+                Dress(Box(root.transform, $"Articulation{i}",
+                        new Vector3(2.5f, 0.25f + (i % 2) * 0.15f, 2.5f),
+                        new Vector3(25f + i * 3.5f, 0.2f, 215f), new Color(0.42f, 0.36f, 0.3f)),
+                    "granite_rock", 2.5f, 2.5f);
             }
 
             // Mud trench + 3D recovery bollard.
             var mud = Box(root.transform, "MudTrench", new Vector3(8f, 0.15f, 30f),
                 new Vector3(60f, 0.02f, 60f), new Color(0.25f, 0.18f, 0.12f));
+            Dress(mud, "mud_wetland", 8f, 30f);
             mud.AddComponent<SurfaceLabel>().surface = SurfaceType.DeepMud;
             SpawnAsset(root.transform, StreamingAssetBindings.WinchBollardAssetId, "WinchAnchor_MudTrench",
                 new Vector3(54f, 0f, 76f), new Color(.84f, .62f, .18f), addCollider: true, catalog: catalog)
@@ -271,10 +309,11 @@ namespace Wayfinder.Editor
                 new Vector3(80f, 0f, 78f), new Color(.46f, .38f, .28f), addCollider: true, catalog: catalog);
 
             // Jump landing.
-            Box(root.transform, "JumpRamp", new Vector3(8f, 0.5f, 12f), new Vector3(100f, 0.8f, 60f),
-                new Color(0.45f, 0.4f, 0.35f)).transform.rotation = Quaternion.Euler(-18f, 0f, 0f);
-            Box(root.transform, "JumpLanding", new Vector3(14f, 0.1f, 20f), new Vector3(100f, 0f, 95f),
-                new Color(0.32f, 0.3f, 0.28f));
+            Dress(Box(root.transform, "JumpRamp", new Vector3(8f, 0.5f, 12f), new Vector3(100f, 0.8f, 60f),
+                    new Color(0.45f, 0.4f, 0.35f)), "concrete_paving", 8f, 12f)
+                .transform.rotation = Quaternion.Euler(-18f, 0f, 0f);
+            Dress(Box(root.transform, "JumpLanding", new Vector3(14f, 0.1f, 20f), new Vector3(100f, 0f, 95f),
+                    new Color(0.32f, 0.3f, 0.28f)), "gravel", 14f, 20f);
 
             // Proving workshop bay + fuel tank + cargo pallets + full 4-vehicle fleet showcase.
             SpawnAsset(root.transform, StreamingAssetBindings.HomeGarageAssetId, "ProvingGarageBay",
@@ -434,18 +473,20 @@ namespace Wayfinder.Editor
                             addCollider: true, catalog: catalog);
                         break;
                     case "mud":
-                        Box(root, "Mud Patch", new Vector3(size.X, size.Y, size.Z), new Vector3(c.X, .02f, c.Z),
-                            new Color(.25f, .18f, .12f)).AddComponent<SurfaceLabel>().surface = SurfaceType.DeepMud;
+                        Dress(Box(root, "Mud Patch", new Vector3(size.X, size.Y, size.Z), new Vector3(c.X, .02f, c.Z),
+                                new Color(.25f, .18f, .12f)), "mud_wetland", size.X, size.Z)
+                            .AddComponent<SurfaceLabel>().surface = SurfaceType.DeepMud;
                         break;
                     case "hill":
                         float rise = size.Y, run = size.Z * .35f;
                         float angle = Mathf.Atan2(rise, run) * Mathf.Rad2Deg, slope = Mathf.Sqrt(rise * rise + run * run);
                         var hillColor = new Color(.40f, .45f, .30f);
-                        Box(root, "Hill Up", new Vector3(size.X, .5f, slope), new Vector3(c.X, rise * .5f - .25f, c.Z - size.Z * .5f + run * .5f),
-                            hillColor).transform.rotation = Quaternion.Euler(-angle, 0f, 0f);
-                        Box(root, "Hill Top", new Vector3(size.X, rise, size.Z - 2f * run), new Vector3(c.X, rise * .5f, c.Z), hillColor);
-                        Box(root, "Hill Down", new Vector3(size.X, .5f, slope), new Vector3(c.X, rise * .5f - .25f, c.Z + size.Z * .5f - run * .5f),
-                            hillColor).transform.rotation = Quaternion.Euler(angle, 0f, 0f);
+                        Dress(Box(root, "Hill Up", new Vector3(size.X, .5f, slope), new Vector3(c.X, rise * .5f - .25f, c.Z - size.Z * .5f + run * .5f),
+                                hillColor), "dirt_trail", size.X, slope).transform.rotation = Quaternion.Euler(-angle, 0f, 0f);
+                        Dress(Box(root, "Hill Top", new Vector3(size.X, rise, size.Z - 2f * run), new Vector3(c.X, rise * .5f, c.Z), hillColor),
+                            "dirt_trail", size.X, size.Z);
+                        Dress(Box(root, "Hill Down", new Vector3(size.X, .5f, slope), new Vector3(c.X, rise * .5f - .25f, c.Z + size.Z * .5f - run * .5f),
+                                hillColor), "dirt_trail", size.X, slope).transform.rotation = Quaternion.Euler(angle, 0f, 0f);
                         break;
                 }
             }
@@ -516,9 +557,19 @@ namespace Wayfinder.Editor
             view.pineCount = 420;
             view.boulderCount = 160;
             view.pineMaterial = GetOrCreateForestMaterial(
-                "ForestPine", new Color(.16f, .24f, .15f), smoothness: .22f);
+                "ForestPine", new Color(.16f, .24f, .15f), smoothness: .22f, pbrId: "dirt_trail");
             view.boulderMaterial = GetOrCreateForestMaterial(
-                "ForestGranite", new Color(.34f, .33f, .31f), smoothness: .18f);
+                "ForestGranite", new Color(.34f, .33f, .31f), smoothness: .18f, pbrId: "granite_rock");
+            // Prompt 2's three depth layers: near ground detail, mid pines/boulders
+            // (above) and a far treeline silhouette that fades into the haze.
+            view.groundDetailMaterial = GetOrCreateForestMaterial(
+                "ForestGroundDetail", new Color(.30f, .26f, .20f), smoothness: .12f, pbrId: "dirt_trail");
+            view.treelineMaterial = GetOrCreateForestMaterial(
+                "ForestTreeline", new Color(.12f, .16f, .13f), smoothness: .08f, pbrId: "dirt_trail");
+            view.groundDetailCount = 240;
+            view.treelineCount = 96;
+            // Trees and logs sit flush on whatever ground they land on (ISS-014).
+            view.sampleGroundHeight = true;
 
             var routePoints = new List<Vector3>
             {
@@ -563,7 +614,13 @@ namespace Wayfinder.Editor
             view.keepoutPoints = keepouts.ToArray();
         }
 
-        static Material GetOrCreateForestMaterial(string name, Color color, float smoothness)
+        /// <summary>
+        /// Forest dressing material: a real PBR surface (bark-like dirt relief for
+        /// pines, granite for boulders and ground detail), tinted to the authored
+        /// colour with GPU instancing on so the LEVEL 1 batches draw (prompt 2/3).
+        /// </summary>
+        static Material GetOrCreateForestMaterial(string name, Color color, float smoothness,
+            string pbrId = "dirt_trail")
         {
             if (!AssetDatabase.IsValidFolder(SceneMaterialsDir))
             {
@@ -572,24 +629,8 @@ namespace Wayfinder.Editor
             }
 
             string path = SceneMaterialsDir + "/" + name + ".mat";
-            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null)
-                throw new System.InvalidOperationException("URP Lit shader missing; resolve URP packages first.");
-
-            if (material == null)
-            {
-                material = new Material(shader) { name = name };
-                AssetDatabase.CreateAsset(material, path);
-            }
-            else if (material.shader != shader)
-            {
-                material.shader = shader;
-            }
-
-            material.SetColor("_BaseColor", color);
-            material.SetFloat("_Metallic", 0f);
-            material.SetFloat("_Smoothness", smoothness);
+            var material = GetOrCreateTintedPbrMaterial(path, name, pbrId, color, tintCompensated: false);
+            material.SetFloat("_Smoothness", Mathf.Clamp(smoothness, 0f, 1f));
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return material;
@@ -856,19 +897,133 @@ namespace Wayfinder.Editor
             return controller;
         }
 
+        const string GreyboxMaterialsDir = "Assets/Wayfinder/Art/Generated/Greybox";
+
+        /// <summary>
+        /// Prompt 3: "replace every flat colour with PBR materials." Every greybox
+        /// colour therefore resolves to a real generated PBR surface (base map,
+        /// normal, metallic/smoothness and AO all from one heightfield) tinted so
+        /// the scene keeps the brightness the greybox author intended. Surfaces
+        /// that genuinely need alpha (the water channel) keep a transparent Lit
+        /// material instead, because a terrain PBR surface has no alpha to spend.
+        /// </summary>
         static Material Material(Color color)
         {
-            const string dir = "Assets/Wayfinder/Art/Generated/Greybox";
-            Directory.CreateDirectory(dir);
-            if (!UnityEditor.AssetDatabase.IsValidFolder(dir)) UnityEditor.AssetDatabase.Refresh();
-            string path = $"{dir}/Color_{ColorUtility.ToHtmlStringRGBA(color)}.mat";
-            var material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material != null) return material;
-            var shader = Shader.Find("Universal Render Pipeline/Simple Lit");
-            if (shader == null) throw new System.InvalidOperationException("URP Simple Lit shader missing; resolve URP packages first.");
-            material = new Material(shader) { color = color };
-            UnityEditor.AssetDatabase.CreateAsset(material, path);
+            if (color.a < 0.999f) return TransparentMaterial(color);
+            Directory.CreateDirectory(GreyboxMaterialsDir);
+            if (!AssetDatabase.IsValidFolder(GreyboxMaterialsDir)) AssetDatabase.Refresh();
+            string path = $"{GreyboxMaterialsDir}/Color_{ColorUtility.ToHtmlStringRGBA(color)}.mat";
+            return GetOrCreateTintedPbrMaterial(path, "Greybox_" + ColorUtility.ToHtmlStringRGBA(color),
+                PbrIdForColor(color), color, tintCompensated: true);
+        }
+
+        /// <summary>Transparent surface (water/glass-like) built from URP Lit in
+        /// transparent mode, so LEVEL 0 water keeps the opacity it always had.</summary>
+        static Material TransparentMaterial(Color color)
+        {
+            Directory.CreateDirectory(GreyboxMaterialsDir);
+            if (!AssetDatabase.IsValidFolder(GreyboxMaterialsDir)) AssetDatabase.Refresh();
+            string path = $"{GreyboxMaterialsDir}/Transparent_{ColorUtility.ToHtmlStringRGBA(color)}.mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null) return existing;
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                throw new System.InvalidOperationException("URP Lit shader missing; resolve URP packages first.");
+            var material = new Material(shader) { name = "Transparent_" + ColorUtility.ToHtmlStringRGBA(color) };
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Smoothness", .92f);
+            material.SetFloat("_Metallic", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            AssetDatabase.CreateAsset(material, path);
             return material;
+        }
+
+        /// <summary>
+        /// Chooses the generated PBR family that best matches a greybox colour:
+        /// greens/browns read as trail dirt or mud, blues as painted metal, warm
+        /// yellows as sand, and neutral greys split by brightness into asphalt,
+        /// granite, paving and packed snow.
+        /// </summary>
+        static string PbrIdForColor(Color color)
+        {
+            float luma = .299f * color.r + .587f * color.g + .114f * color.b;
+            bool greenish = color.g > color.r * 1.08f && color.g > color.b * 1.08f;
+            bool brownish = color.r > color.g * 1.12f && color.g >= color.b * .95f;
+            bool bluish = color.b > color.r * 1.12f && color.b > color.g * 1.04f;
+            if (greenish || brownish) return luma < .22f ? "mud_wetland" : "dirt_trail";
+            if (bluish) return luma < .30f ? "painted_metal" : "concrete_paving";
+            if (color.r > .55f && color.g > .45f && color.b < .38f) return "sand_dune";
+            if (luma < .18f) return "asphalt_broken";
+            if (luma < .45f) return "granite_rock";
+            if (luma < .70f) return "concrete_paving";
+            return "snow_packed";
+        }
+
+        /// <summary>
+        /// Creates (or refreshes) a URP Lit material whose maps come from
+        /// <paramref name="pbrId"/>. With <paramref name="tintCompensated"/> the
+        /// tint divides by the base albedo so a dark grey box stays dark instead
+        /// of becoming "concrete × 0.2"; otherwise the colour is the multiplier
+        /// the caller wants (forest tinting).
+        /// </summary>
+        static Material GetOrCreateTintedPbrMaterial(string path, string assetName, string pbrId,
+            Color color, bool tintCompensated)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+                if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.Refresh();
+            }
+
+            var definition = PbrCatalog.ById(pbrId);
+            if (definition == null)
+                throw new System.InvalidOperationException("Unknown PBR material: " + pbrId);
+            var source = GetPbrMaterial(pbrId);
+            var litShader = Shader.Find("Universal Render Pipeline/Lit");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null || material.shader != litShader || material.GetTexture("_BaseMap") == null)
+            {
+                if (material != null) AssetDatabase.DeleteAsset(path);
+                material = new Material(source) { name = assetName };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else
+            {
+                material.CopyPropertiesFromMaterial(source);
+            }
+
+            var albedo = definition.BaseAlbedoLinear;
+            float r = color.r, g = color.g, b = color.b;
+            if (tintCompensated)
+            {
+                r /= Mathf.Max(.02f, albedo.R);
+                g /= Mathf.Max(.02f, albedo.G);
+                b /= Mathf.Max(.02f, albedo.B);
+            }
+            material.SetColor("_BaseColor", new Color(Mathf.Clamp(r, .05f, 1.6f), Mathf.Clamp(g, .05f, 1.6f),
+                Mathf.Clamp(b, .05f, 1.6f), 1f));
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>Assigns a generated PBR surface sized in metres to a greybox
+        /// primitive, so a 20 m ramp tiles its real 40 cm paving features instead
+        /// of stretching one tile across the whole face (prompt 3).</summary>
+        static GameObject Dress(GameObject go, string pbrId, float widthMeters, float heightMeters)
+        {
+            var renderer = go.GetComponent<Renderer>();
+            if (renderer == null) return go;
+            renderer.sharedMaterial = GetScaledPbrMaterial(pbrId, widthMeters, heightMeters);
+            return go;
         }
 
         static GameObject Box(Transform parent, string name, Vector3 scale, Vector3 position, Color color)

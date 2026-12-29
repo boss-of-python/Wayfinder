@@ -25,8 +25,12 @@ namespace Wayfinder.Editor
     public static class VisualCaptureCommands
     {
         public const string CaptureScenePath = SceneBuilder.ScenesDir + "/PhysicsTestGround.unity";
+        public const string VerticalSliceScenePath = SceneBuilder.ScenesDir + "/VerticalSlice.unity";
+        public const string WorldShellScenePath = SceneBuilder.ScenesDir + "/WorldShell.unity";
         public const string DefaultOutputDir = "Docs/evidence/visual-captures";
         public const string MomentId = "physics-ground";
+        public const string VerticalSliceMomentId = "vertical-slice";
+        public const string WorldShellMomentId = "world-shell";
         public const int CaptureWidth = 1280;
         public const int CaptureHeight = 720;
 
@@ -50,6 +54,26 @@ namespace Wayfinder.Editor
             "Wayfinder.Editor.VisualCaptureCommands.Capture0vs9",
             () => CapturePair(0, 9, MomentId, DefaultOutputDir));
 
+        [MenuItem("Tools/Wayfinder/Capture/VerticalSlice LEVEL 0 vs LEVEL 9")]
+        public static void CaptureVerticalSlice0vs9() => EditorFailureLog.Run(
+            "Wayfinder.Editor.VisualCaptureCommands.CaptureVerticalSlice0vs9",
+            () => CaptureScenePair(VerticalSliceScenePath, VerticalSliceMomentId, 0, 9));
+
+        [MenuItem("Tools/Wayfinder/Capture/VerticalSlice LEVEL 0 vs LEVEL 1")]
+        public static void CaptureVerticalSlice0vs1() => EditorFailureLog.Run(
+            "Wayfinder.Editor.VisualCaptureCommands.CaptureVerticalSlice0vs1",
+            () => CaptureScenePair(VerticalSliceScenePath, VerticalSliceMomentId, 0, 1));
+
+        [MenuItem("Tools/Wayfinder/Capture/WorldShell LEVEL 0 vs LEVEL 9")]
+        public static void CaptureWorldShell0vs9() => EditorFailureLog.Run(
+            "Wayfinder.Editor.VisualCaptureCommands.CaptureWorldShell0vs9",
+            () => CaptureScenePair(WorldShellScenePath, WorldShellMomentId, 0, 9));
+
+        [MenuItem("Tools/Wayfinder/Capture/WorldShell LEVEL 0 vs LEVEL 1")]
+        public static void CaptureWorldShell0vs1() => EditorFailureLog.Run(
+            "Wayfinder.Editor.VisualCaptureCommands.CaptureWorldShell0vs1",
+            () => CaptureScenePair(WorldShellScenePath, WorldShellMomentId, 0, 1));
+
         [MenuItem("Tools/Wayfinder/Capture/Current LEVEL")]
         public static void CaptureCurrent() => EditorFailureLog.Run(
             "Wayfinder.Editor.VisualCaptureCommands.CaptureCurrent",
@@ -61,21 +85,94 @@ namespace Wayfinder.Editor
             });
 
         /// <summary>Batchmode entry: <c>-executeMethod Wayfinder.Editor.VisualCaptureCommands.CaptureComparisonBatch</c>
-        /// (needs a graphics device; do not pass -nographics).</summary>
+        /// (needs a graphics device; do not pass -nographics). Optional flags:
+        /// <c>-wayfinderCaptureScene VerticalSlice|WorldShell|PhysicsTestGround</c>,
+        /// <c>-wayfinderCaptureLevels 0,9</c>, <c>-wayfinderCaptureOut Docs/evidence/visual-captures</c>.</summary>
         public static void CaptureComparisonBatch() => EditorFailureLog.Run(
             "Wayfinder.Editor.VisualCaptureCommands.CaptureComparisonBatch",
-            () => CapturePair(0, 9, MomentId, DefaultOutputDir));
+            () => RunBatchFromCommandLine());
 
-        static VisualFidelityDriver EnsureDriver()
+        /// <summary>Parses the batchmode arguments into one scene pair capture.
+        /// Exposed for the CI wrapper and for Editor tests.</summary>
+        public static List<VisualCaptureManifest> RunBatchFromCommandLine(string[] arguments = null)
+        {
+            var args = arguments ?? Environment.GetCommandLineArgs();
+            string scene = ReadArgument(args, "-wayfinderCaptureScene") ?? "PhysicsTestGround";
+            string levels = ReadArgument(args, "-wayfinderCaptureLevels") ?? "0,9";
+            string outputDir = ReadArgument(args, "-wayfinderCaptureOut") ?? DefaultOutputDir;
+
+            string scenePath;
+            string momentId;
+            switch (scene.ToLowerInvariant())
+            {
+                case "verticalslice":
+                case "vertical-slice":
+                    scenePath = VerticalSliceScenePath;
+                    momentId = VerticalSliceMomentId;
+                    break;
+                case "worldshell":
+                case "world-shell":
+                    scenePath = WorldShellScenePath;
+                    momentId = WorldShellMomentId;
+                    break;
+                case "physicstestground":
+                case "physics-ground":
+                case "physics":
+                    scenePath = CaptureScenePath;
+                    momentId = MomentId;
+                    break;
+                default:
+                    throw new ArgumentException("Unknown capture scene '" + scene +
+                                                "'. Use PhysicsTestGround, VerticalSlice or WorldShell.");
+            }
+
+            int[] parsed = ParseLevels(levels);
+            Debug.Log("[Wayfinder] Capture batch: scene " + scene + ", levels " + parsed[0] + " vs " + parsed[1] +
+                      ", output " + outputDir);
+            return CaptureScenePair(scenePath, momentId, parsed[0], parsed[1], outputDir);
+        }
+
+        /// <summary>Splits "0,9" (or "0:9") into exactly two levels, clamped to 0–9.</summary>
+        public static int[] ParseLevels(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                throw new ArgumentException("Level list is empty; pass e.g. 0,9.", nameof(text));
+            var parts = text.Split(new[] { ',', ':', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2)
+                throw new ArgumentException("Level list must name exactly two levels (e.g. 0,9), got '" + text + "'.",
+                    nameof(text));
+            var levels = new int[2];
+            for (int i = 0; i < 2; i++)
+            {
+                if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int level))
+                    throw new ArgumentException("'" + parts[i] + "' is not a LEVEL number.", nameof(text));
+                if (level < 0 || level > 9)
+                    throw new ArgumentOutOfRangeException(nameof(text), level, "LEVEL must be 0–9.");
+                levels[i] = level;
+            }
+            return levels;
+        }
+
+        static string ReadArgument(string[] args, string flag)
+        {
+            for (int i = 0; i < args.Length - 1; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            return null;
+        }
+
+        static VisualFidelityDriver EnsureDriver() => EnsureDriver(CaptureScenePath, "PhysicsTestGround");
+
+        static VisualFidelityDriver EnsureDriver(string scenePath, string sceneName)
         {
             var scene = EditorSceneManager.GetActiveScene();
-            if (!string.Equals(scene.name, "PhysicsTestGround", StringComparison.Ordinal))
+            if (!string.Equals(scene.name, sceneName, StringComparison.Ordinal))
             {
-                if (!File.Exists(CaptureScenePath))
+                if (!File.Exists(scenePath))
                     throw new InvalidOperationException(
-                        "Capture scene missing: " + CaptureScenePath +
+                        "Capture scene missing: " + scenePath +
                         " — run Tools > Wayfinder > Setup Project first.");
-                EditorSceneManager.OpenScene(CaptureScenePath);
+                EditorSceneManager.OpenScene(scenePath);
             }
 
             var driver = UnityEngine.Object.FindFirstObjectByType<VisualFidelityDriver>();
@@ -90,9 +187,23 @@ namespace Wayfinder.Editor
             return driver;
         }
 
-        public static List<VisualCaptureManifest> CapturePair(int levelA, int levelB, string momentId, string outputDir)
+        /// <summary>Captures a LEVEL pair in an explicit scene (PhysicsTestGround,
+        /// VerticalSlice or WorldShell) so the real New/Continue gameplay scene can
+        /// be compared, not just the desktop proving ground (ISS-012).</summary>
+        public static List<VisualCaptureManifest> CaptureScenePair(string scenePath, string momentId,
+            int levelA, int levelB, string outputDir = DefaultOutputDir)
         {
-            var driver = EnsureDriver();
+            string sceneName = Path.GetFileNameWithoutExtension(scenePath);
+            var driver = EnsureDriver(scenePath, sceneName);
+            return CapturePair(levelA, levelB, momentId, outputDir, driver);
+        }
+
+        public static List<VisualCaptureManifest> CapturePair(int levelA, int levelB, string momentId, string outputDir)
+            => CapturePair(levelA, levelB, momentId, outputDir, EnsureDriver());
+
+        static List<VisualCaptureManifest> CapturePair(int levelA, int levelB, string momentId,
+            string outputDir, VisualFidelityDriver driver)
+        {
             int previousRequested = driver.requestedLevel;
             bool previousOverride = driver.useTierOverride;
             var previousTier = driver.visualTier;

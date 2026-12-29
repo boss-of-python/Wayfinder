@@ -69,6 +69,13 @@ namespace Wayfinder.Presentation
         ReflectionProbe _probe;
         bool _probeCreatedByDriver;
 
+        // Prompt 4: sky environment (PMREM) + height fog.
+        Material _skyboxMaterial;
+        bool _skyboxCreatedByDriver;
+        InstancedScatterView _scatterView;
+        ForestSceneryView _forestView;
+        HeightFogParams _heightFog;
+
         // Captured originals (restored at LEVEL 0 / on disable).
         bool _captured;
         bool _origAllowHdr;
@@ -84,6 +91,10 @@ namespace Wayfinder.Presentation
         float _origSunIntensity;
         Color _origSunColor;
         LightShadows _origSunShadows;
+        Material _origSkybox;
+        Color _origAmbientSky;
+        Color _origAmbientEquator;
+        Color _origAmbientGround;
         AnisotropicFiltering _origAniso;
         bool _origPostProcessing;
         bool _origRequiresDepth;
@@ -118,6 +129,8 @@ namespace Wayfinder.Presentation
             if (_cam == null) _cam = Camera.main;
             if (chaseCamera == null && _cam != null) chaseCamera = _cam.GetComponent<ChaseCameraBehaviour>();
             if (coneView == null) coneView = FindFirstObjectByType<VolumetricConeView>();
+            _scatterView = FindFirstObjectByType<InstancedScatterView>();
+            _forestView = FindFirstObjectByType<ForestSceneryView>();
             CaptureOriginals();
             EnsureVolume();
             EnsureWeatherAssets();
@@ -146,6 +159,10 @@ namespace Wayfinder.Presentation
             _origAmbientIntensity = RenderSettings.ambientIntensity;
             _origReflectionIntensity = RenderSettings.reflectionIntensity;
             _origAniso = QualitySettings.anisotropicFiltering;
+            _origSkybox = RenderSettings.skybox;
+            _origAmbientSky = RenderSettings.ambientSkyColor;
+            _origAmbientEquator = RenderSettings.ambientEquatorColor;
+            _origAmbientGround = RenderSettings.ambientGroundColor;
             if (chaseCamera != null) _origChaseSmoothing = chaseCamera.positionSmoothingSeconds;
 
             _sun = sunOverride;
@@ -217,9 +234,18 @@ namespace Wayfinder.Presentation
         {
             var p = CurrentProfile;
             if (p == null) return "LEVEL unset";
-            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            string line = string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "{0} (effective {1}, tier {2}, tonemap {3}, cost ~{4:0.00})",
                 VisualFidelity.Name(RequestedLevel), EffectiveLevel, ActiveTier(), p.Tonemapping, p.EstimatedCostUnits);
+            // Prompt 2: total instanced copies + draws, so the HUD/build log can
+            // show the cost without opening the profiler.
+            if (_scatterView != null)
+                line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ", avenue {0} instances / {1} draws", _scatterView.InstanceCount, _scatterView.DrawCallCount);
+            if (_forestView != null)
+                line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ", forest {0} instances / {1} draws", _forestView.InstanceCount, _forestView.DrawCallCount);
+            return line;
         }
 
         void ApplyProfile(VisualFidelityProfile profile)
@@ -272,7 +298,15 @@ namespace Wayfinder.Presentation
                 RenderSettings.ambientMode = _origAmbientMode;
                 RenderSettings.ambientIntensity = _origAmbientIntensity;
                 RenderSettings.reflectionIntensity = _origReflectionIntensity;
+                // LEVEL 3 tints the trilight colours to match its sky; LEVEL 0
+                // must put the scene's own ambient colours back untouched.
+                RenderSettings.ambientSkyColor = _origAmbientSky;
+                RenderSettings.ambientEquatorColor = _origAmbientEquator;
+                RenderSettings.ambientGroundColor = _origAmbientGround;
             }
+
+            ApplySkyEnvironment(profile);
+            ApplyHeightFog(profile);
 
             // One main light with direction/colour/shadows (prompt 4).
             if (_sun != null)
@@ -420,6 +454,79 @@ namespace Wayfinder.Presentation
                 _urpAsset.cascade4Split = _origCascade4Split;
             }
         }
+
+        /// <summary>
+        /// Prompt 4: a real procedural skybox (cool sky tint, warm horizon in the
+        /// fog colour) plus <c>DynamicGI.UpdateEnvironment()</c> so ambient light
+        /// and the reflection probe come from a baked PMREM sky cubemap instead
+        /// of flat Trilight colour. LEVEL 0 restores the scene's own skybox.
+        /// </summary>
+        void ApplySkyEnvironment(VisualFidelityProfile profile)
+        {
+            if (profile.Level < 3)
+            {
+                RenderSettings.skybox = _captured ? _origSkybox : RenderSettings.skybox;
+                if (_skyboxMaterial != null && _skyboxCreatedByDriver)
+                {
+                    _skyboxMaterial = null;
+                    _skyboxCreatedByDriver = false;
+                }
+                return;
+            }
+
+            var shader = Shader.Find("Skybox/Procedural");
+            if (shader == null)
+            {
+                Debug.LogWarning("[Wayfinder] Skybox/Procedural shader missing; sky ambient stays flat.");
+                return;
+            }
+            if (_skyboxMaterial == null)
+            {
+                _skyboxMaterial = new Material(shader) { name = "WayfinderProceduralSky" };
+                _skyboxCreatedByDriver = true;
+            }
+
+            var sky = ToColor(profile.SkyAmbientColor);
+            var horizon = ToColor(profile.FogColor);
+            _skyboxMaterial.SetColor("_SkyTint", new Color(sky.r * 0.85f, sky.g * 0.92f, Mathf.Min(1f, sky.b * 1.1f), 1f));
+            _skyboxMaterial.SetColor("_GroundColor", new Color(horizon.r * 0.55f, horizon.g * 0.55f, horizon.b * 0.5f, 1f));
+            _skyboxMaterial.SetFloat("_AtmosphereThickness", 0.85f);
+            _skyboxMaterial.SetFloat("_Exposure", 1.1f);
+            _skyboxMaterial.SetFloat("_SunSize", 0.04f);
+            _skyboxMaterial.SetFloat("_SunSizeConvergence", 5f);
+            RenderSettings.skybox = _skyboxMaterial;
+            // Trilight colours track the sky so a level that reads the ambient
+            // probe (rather than the skybox) still sees the same gradient.
+            RenderSettings.ambientSkyColor = Color.Lerp(sky, horizon, 0.25f);
+            RenderSettings.ambientEquatorColor = horizon;
+            RenderSettings.ambientGroundColor = Color.Lerp(horizon, new Color(0.16f, 0.15f, 0.13f, 1f), 0.6f);
+            DynamicGI.UpdateEnvironment();
+        }
+
+        /// <summary>
+        /// Prompt 4 height fog: export the engine-free <see cref="HeightFogParams"/>
+        /// as global shader properties for Wayfinder's own shaders. Stock URP Lit
+        /// surfaces keep the homogeneous distance fog set above; the full-screen
+        /// height-haze pass arrives with the LEVEL 7 volumetric feature.
+        /// </summary>
+        void ApplyHeightFog(VisualFidelityProfile profile)
+        {
+            _heightFog = HeightFogParams.FromProfile(profile);
+            Shader.SetGlobalFloat(HeightFogEnabledId, _heightFog.Enabled ? 1f : 0f);
+            var c = _heightFog.Color;
+            Shader.SetGlobalColor(HeightFogColorId, new Color(c.R, c.G, c.B, 1f));
+            Shader.SetGlobalFloat(HeightFogDensityId, _heightFog.Density);
+            Shader.SetGlobalFloat(HeightFogStartHeightId, _heightFog.StartHeightMeters);
+            Shader.SetGlobalFloat(HeightFogFalloffId, _heightFog.FalloffMeters);
+            Shader.SetGlobalFloat(HeightFogMaxOpacityId, HeightFogParams.MaxOpacity);
+        }
+
+        static readonly int HeightFogEnabledId = Shader.PropertyToID("_WayfinderHeightFogEnabled");
+        static readonly int HeightFogColorId = Shader.PropertyToID("_WayfinderHeightFogColor");
+        static readonly int HeightFogDensityId = Shader.PropertyToID("_WayfinderHeightFogDensity");
+        static readonly int HeightFogStartHeightId = Shader.PropertyToID("_WayfinderHeightFogStartHeight");
+        static readonly int HeightFogFalloffId = Shader.PropertyToID("_WayfinderHeightFogFalloff");
+        static readonly int HeightFogMaxOpacityId = Shader.PropertyToID("_WayfinderHeightFogMaxOpacity");
 
         void EnsureVolume()
         {

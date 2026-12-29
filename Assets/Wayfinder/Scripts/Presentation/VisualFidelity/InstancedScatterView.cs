@@ -45,12 +45,23 @@ namespace Wayfinder.Presentation
         readonly Dictionary<int, Matrix4x4[]> _emissiveBatches = new Dictionary<int, Matrix4x4[]>();
         readonly Dictionary<int, int> _mainCounts = new Dictionary<int, int>();
         readonly Dictionary<int, int> _emissiveCounts = new Dictionary<int, int>();
+        // Per-instance tint, parallel to each batch's matrices (prompt 2: every
+        // building/prop varies subtly in colour instead of one flat tone).
+        readonly Dictionary<int, Vector4[]> _mainTints = new Dictionary<int, Vector4[]>();
+        readonly Dictionary<int, Vector4[]> _emissiveTints = new Dictionary<int, Vector4[]>();
+        readonly Dictionary<int, Mesh> _meshByKey = new Dictionary<int, Mesh>();
+        MaterialPropertyBlock _tintBlock;
         bool _warnedMainMaterial;
         bool _warnedEmissiveMaterial;
+        bool _warnedNoTintSupport;
 
         public ProceduralInstancePlan Plan => _plan;
         public int InstanceCount => _plan != null ? _plan.TotalInstances : 0;
+        /// <summary>Number of instanced draws the last frame submitted (prompt 2 asks
+        /// for instance and draw-call counts to be visible next to the HUD).</summary>
         public int DrawCallCount => _mainBatches.Count + _emissiveBatches.Count;
+        /// <summary>Mesh families in use — near bevels/round pipes vs far silhouettes.</summary>
+        public int MeshFamilyCount => _meshByKey.Count;
 
         void Awake()
         {
@@ -86,7 +97,8 @@ namespace Wayfinder.Presentation
             if (coneView != null) coneView.RegisterLampHeads(_plan, anchor);
         }
 
-        static int BatchKey(InstancePlacement p) => ((int)p.Part * 3 + (int)p.Lod) * 2 + (p.EmissiveLit ? 1 : 0);
+        static int BatchKey(InstancePlacement p) =>
+            InstanceBatchKey.Pack(p.Part, p.Lod, p.EmissiveLit, p.RoundedEdges);
 
         void BuildBatches()
         {
@@ -94,10 +106,15 @@ namespace Wayfinder.Presentation
             _emissiveBatches.Clear();
             _mainCounts.Clear();
             _emissiveCounts.Clear();
+            _mainTints.Clear();
+            _emissiveTints.Clear();
+            _meshByKey.Clear();
             if (_plan == null) return;
 
             var grouped = new Dictionary<int, List<Matrix4x4>>();
             var litGrouped = new Dictionary<int, List<Matrix4x4>>();
+            var groupedTints = new Dictionary<int, List<Vector4>>();
+            var litTints = new Dictionary<int, List<Vector4>>();
             foreach (var p in _plan.Placements)
             {
                 var matrix = Matrix4x4.TRS(
@@ -106,22 +123,37 @@ namespace Wayfinder.Presentation
                     new Vector3(p.ScaleX, p.ScaleY, p.ScaleZ));
                 bool lit = p.EmissiveLit && emissiveMaterial != null;
                 var target = lit ? litGrouped : grouped;
+                var tints = lit ? litTints : groupedTints;
                 int key = BatchKey(p);
-                List<Matrix4x4> list;
-                if (!target.TryGetValue(key, out list))
+                if (!target.TryGetValue(key, out var list))
                 {
                     list = new List<Matrix4x4>();
                     target[key] = list;
                 }
                 list.Add(matrix);
+                if (!tints.TryGetValue(key, out var tintList))
+                {
+                    tintList = new List<Vector4>();
+                    tints[key] = tintList;
+                }
+                // Linear-space tint: the plan authors sRGB-ish factors, the
+                // shader multiplies them straight into the base colour.
+                tintList.Add(new Vector4(p.TintR, p.TintG, p.TintB, 1f));
             }
 
-            foreach (var kv in grouped) SplitIntoBatches(kv.Key, kv.Value, _mainBatches, _mainCounts);
-            foreach (var kv in litGrouped) SplitIntoBatches(kv.Key, kv.Value, _emissiveBatches, _emissiveCounts);
+            foreach (var kv in grouped)
+                SplitIntoBatches(kv.Key, kv.Value, groupedTints[kv.Key], _mainBatches, _mainCounts, _mainTints);
+            foreach (var kv in litGrouped)
+                SplitIntoBatches(kv.Key, kv.Value, litTints[kv.Key], _emissiveBatches, _emissiveCounts, _emissiveTints);
+
+            // Resolve one mesh per batch key once, instead of per frame.
+            foreach (var kv in _mainBatches) _meshByKey[kv.Key / 1000] = MeshForKey(kv.Key / 1000);
+            foreach (var kv in _emissiveBatches) _meshByKey[kv.Key / 1000] = MeshForKey(kv.Key / 1000);
         }
 
-        static void SplitIntoBatches(int key, List<Matrix4x4> matrices,
-            Dictionary<int, Matrix4x4[]> batches, Dictionary<int, int> counts)
+        static void SplitIntoBatches(int key, List<Matrix4x4> matrices, List<Vector4> tints,
+            Dictionary<int, Matrix4x4[]> batches, Dictionary<int, int> counts,
+            Dictionary<int, Vector4[]> tintBatches)
         {
             const int maxPerDraw = 1023;
             int slot = 0;
@@ -130,17 +162,29 @@ namespace Wayfinder.Presentation
                 int n = Math.Min(maxPerDraw, matrices.Count - start);
                 var chunk = new Matrix4x4[n];
                 matrices.CopyTo(start, chunk, 0, n);
+                var tintChunk = new Vector4[n];
+                tints.CopyTo(start, tintChunk, 0, n);
                 int batchKey = key * 1000 + slot;
                 batches[batchKey] = chunk;
                 counts[batchKey] = n;
+                tintBatches[batchKey] = tintChunk;
             }
         }
 
-        Mesh MeshForPart(InstancePart part)
+        /// <summary>Authored part mesh wins when supplied; otherwise the generated
+        /// family for this (part, LOD, bevel) key (prompt 2).</summary>
+        Mesh MeshForKey(int key)
         {
+            InstanceBatchKey.Unpack(key, out var part, out _, out _, out _);
             if (partMeshes != null && (int)part < partMeshes.Length && partMeshes[(int)part] != null)
                 return partMeshes[(int)part];
-            return VisualMeshFactory.UnitBox();
+            switch (InstanceBatchKey.MeshFor(key))
+            {
+                case InstanceMeshKind.RoundedBox: return VisualMeshFactory.RoundedUnitBox();
+                case InstanceMeshKind.Cylinder: return VisualMeshFactory.UnitCylinder();
+                case InstanceMeshKind.Strip: return VisualMeshFactory.UnitStrip();
+                default: return VisualMeshFactory.UnitBox();
+            }
         }
 
         void Update()
@@ -181,19 +225,43 @@ namespace Wayfinder.Presentation
                 }
                 return;
             }
+            var tints = emissive ? _emissiveTints : _mainTints;
+            bool tintSupport = SupportsInstanceTint(material);
             foreach (var kv in batches)
             {
                 int key = kv.Key / 1000;
-                int lit = key % 2;
-                int lodAndPart = key / 2;
-                int lod = lodAndPart % 3;
-                int part = lodAndPart / 3;
-                _ = lit;
-                _ = lod;
-                var mesh = MeshForPart((InstancePart)part);
+                if (!_meshByKey.TryGetValue(key, out var mesh) || mesh == null) continue;
+                MaterialPropertyBlock block = null;
+                if (tintSupport && tints.TryGetValue(kv.Key, out var batchTints) &&
+                    batchTints.Length == counts[kv.Key])
+                {
+                    _tintBlock ??= new MaterialPropertyBlock();
+                    _tintBlock.Clear();
+                    _tintBlock.SetVectorArray(InstanceTintProperty, batchTints);
+                    block = _tintBlock;
+                }
                 Graphics.DrawMeshInstanced(mesh, 0, material, kv.Value, counts[kv.Key],
-                    null, UnityEngine.Rendering.ShadowCastingMode.On, true, gameObject.layer, cam);
+                    block, UnityEngine.Rendering.ShadowCastingMode.On, true, gameObject.layer, cam);
             }
+        }
+
+        /// <summary>Property name the Wayfinder instanced-lit shader reads for
+        /// per-instance colour; stock URP Lit has no such slot, so the view
+        /// silently falls back to one flat material tone there.</summary>
+        public const string InstanceTintProperty = "_InstanceTint";
+
+        bool SupportsInstanceTint(Material material)
+        {
+            if (_warnedNoTintSupport) return false;
+            bool has = material.HasProperty(InstanceTintProperty);
+            if (!has)
+            {
+                _warnedNoTintSupport = true;
+                Debug.LogWarning("[Wayfinder] Scatter material '" + material.name +
+                                 "' has no " + InstanceTintProperty +
+                                 " property; per-instance tints are disabled for it.");
+            }
+            return has;
         }
     }
 }

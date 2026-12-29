@@ -109,8 +109,11 @@ namespace Wayfinder.Editor
                             (byte)((set.NormalZ[i] * 0.5f + 0.5f) * 255f), 255);
                         break;
                     case TexelKind.PackedMetallicSmoothness:
-                        // URP Lit layout: metallic in R and smoothness in A.
-                        c = new Color32((byte)(metalness * 255f), 0, 0,
+                        // URP Lit layout: metallic in R and smoothness in A. The
+                        // per-texel channel is already binary (0/1), so the hero
+                        // body shows bare metal only where a scratch exposed it.
+                        float metallic = set.Metalness != null ? set.Metalness[i] : metalness;
+                        c = new Color32((byte)((metallic >= 0.5f ? 1f : 0f) * 255f), 0, 0,
                             (byte)((1f - set.Roughness[i]) * 255f));
                         break;
                     case TexelKind.Roughness:
