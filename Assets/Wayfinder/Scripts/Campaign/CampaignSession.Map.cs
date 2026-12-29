@@ -84,6 +84,9 @@ namespace Wayfinder.Campaign
         /// </summary>
         public Wayfinder.World.MainlandRouteGraph Routes { get; set; }
 
+        /// <summary>Which authored roads the player has driven (§13.4); saved with the world.</summary>
+        public RouteKnowledge RouteKnowledge { get; } = new RouteKnowledge();
+
         /// <summary>Capability band the vehicle can drive (defaults to the light-4×4 band).</summary>
         public Wayfinder.World.CapabilityBand RouteCapabilityBand { get; set; } = Wayfinder.World.CapabilityBand.Technical;
 
@@ -104,7 +107,7 @@ namespace Wayfinder.Campaign
             var unlocked = new HashSet<string>(StringComparer.Ordinal);
             foreach (var flag in Garage.InfrastructureFlags) unlocked.Add(flag);
             return RoutePlanner.Plan(Routes, position.X, position.Z, targetX, targetZ,
-                RouteCapabilityBand, CurrentTideState, unlocked, WadingCeilingMeters);
+                RouteCapabilityBand, CurrentTideState, unlocked, WadingCeilingMeters, RouteKnowledge);
         }
 
         /// <summary>Points the dashed route line at a marker; empty clears it (§13.4 [Clear route]).</summary>

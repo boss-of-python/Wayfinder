@@ -86,7 +86,8 @@ namespace Wayfinder.Campaign
                 mappingRewardsPaidThroughCount = s.Discovery.MappingRewardsPaidThroughCount,
                 customMarkers = MarkerDtos(s.MapMarkers),
                 nextCustomMarkerIndex = s.MapMarkers.NextIndex,
-                routeTargetMarkerId = s.MapMarkers.RouteTargetId
+                routeTargetMarkerId = s.MapMarkers.RouteTargetId,
+                drivenRouteEdgeIds = s.RouteKnowledge.Sorted()
             };
 
             var e = s.Expedition;
@@ -187,6 +188,7 @@ namespace Wayfinder.Campaign
                 world.discoveredLandmarkIds, world.collectedCacheIds, relics, world.mappingRewardsPaidThroughCount);
             s.Discovery.RewardLedger.Restore(p.claimedRewardKeys);
             s.MapMarkers.Restore(FromMarkerDtos(world.customMarkers), world.nextCustomMarkerIndex, world.routeTargetMarkerId);
+            s.RouteKnowledge.Restore(world.drivenRouteEdgeIds);
             s.Transactions.Restore(p.appliedTransactionIds);
 
             var acceptedContracts = new List<string>();

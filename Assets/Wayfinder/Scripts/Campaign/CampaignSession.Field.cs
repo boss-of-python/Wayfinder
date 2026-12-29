@@ -28,6 +28,10 @@ namespace Wayfinder.Campaign
                     changed |= step > 0.5f;
                 }
                 Expedition.Pose = pose;
+                // §13.4: standing on a road is what makes it a known route. The sampler
+                // itself is stride-limited, so this costs one network pass per 10 m.
+                if (RouteKnowledge.Observe(Routes, pose.Position.X, pose.Position.Z) > 0)
+                    changed = true;
                 if (fuel < FuelLiters) Expedition.Stats.FuelUsedLiters += FuelLiters - fuel;
                 if (simulationDeltaSeconds > 0f)
                 {

@@ -900,3 +900,31 @@ Unity session (KI-031), no driven-road tracking (a road you have not driven look
 same as one you have), and the route planner has no idea about cliffs or water bodies
 beyond what `routes.json` authors.
 
+## 2026-12-29 (4) — §13.4 route knowledge: a road is only "known" once driven
+
+The route planner merged in (3) could draw the authored network but could not tell a
+road the player had driven from one they had never seen, which is exactly the
+distinction §13.4 asks for. `RouteKnowledge` closes it:
+
+- **Learning:** `UpdateVehicle` samples the vehicle pose into `RouteKnowledge.Observe`,
+  which asks `MainlandRouteGraph.EdgesWithin(x, z, 14 m)` (point-to-segment distance over
+  the authored waypoints) for the edges under the wheels. Sampling is stride-limited to
+  every 10 m of travel, so this is one pass over the network per 10 m, not per frame.
+- **Persistence:** the learned ids are saved as the additive `drivenRouteEdgeIds` list.
+  An older save loads with no known roads, which is the correct answer; a re-baked
+  network is handled by `PruneTo`, which drops ids that no longer exist instead of
+  leaving the set permanently stale.
+- **Drawing:** `RouteEstimate.RoadKnown` (all edges of the plan known) reaches
+  `MapScreenModel.RouteIsKnown`, and the overlay draws three distinct styles — driven
+  road solid, undriven road faint-dotted along the same alignment, no road dashed —
+  with the legend saying which one the player is looking at.
+
+Tests: 373/373 (two new: learning/persistence/pruning, and the map model switching from
+"not yet driven (faint)" to "driven before (solid)" after driving the edge). All 7 gates
+green in 140.5 s; 12/12 assemblies type-clean. PR #48 (the planner, pause and camp
+proximity) merged to `main` as `6181084` after its Android build produced a 12-assembly
+APK successfully.
+
+**Still unverified:** the three drawing styles in Unity (KI-031), and whether a 10 m
+stride feels right to a player on a road they clip the edge of.
+

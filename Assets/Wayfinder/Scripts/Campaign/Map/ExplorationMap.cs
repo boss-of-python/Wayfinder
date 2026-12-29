@@ -194,6 +194,8 @@ namespace Wayfinder.Campaign
         public readonly List<RoutePoint> RoutePoints = new List<RoutePoint>();
         /// <summary>True when <see cref="RoutePoints"/> is a drivable authored route (solid).</summary>
         public bool RouteIsRoad;
+        /// <summary>True when that road route has already been driven — a §13.4 known route.</summary>
+        public bool RouteIsKnown;
         /// <summary>Distance the route actually covers (road length, or the off-road estimate).</summary>
         public float RouteMeters;
         /// <summary>True when the return estimate follows a road rather than the straight line.</summary>
@@ -245,12 +247,15 @@ namespace Wayfinder.Campaign
                 m.RouteTargetZ = target.Z;
                 var planned = s.EstimateRouteTo(target.X, target.Z);
                 m.RouteIsRoad = planned.HasRoad;
+                m.RouteIsKnown = planned.HasRoad && planned.RoadKnown;
                 m.RouteMeters = planned.Meters;
                 foreach (var point in planned.Points) m.RoutePoints.Add(point);
-                m.RouteLine = $"Route to {target.Label}: {Distance(px, pz, target.X, target.Z)} {Bearing(px, pz, target.X, target.Z)}" +
-                              (planned.HasRoad
-                                  ? $" · {planned.RoadMeters / 1000f:0.0} km by road (solid)"
-                                  : " · straight-line estimate (dashed)");
+                string style = !planned.HasRoad
+                    ? " · straight-line estimate (dashed)"
+                    : planned.RoadKnown
+                        ? $" · {planned.RoadMeters / 1000f:0.0} km by road, driven before (solid)"
+                        : $" · {planned.RoadMeters / 1000f:0.0} km by road, not yet driven (faint)";
+                m.RouteLine = $"Route to {target.Label}: {Distance(px, pz, target.X, target.Z)} {Bearing(px, pz, target.X, target.Z)}" + style;
             }
             else m.RouteLine = "No route — long-press the map to place a marker, then set it as the route";
 

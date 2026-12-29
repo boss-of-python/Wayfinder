@@ -28,7 +28,10 @@ namespace Wayfinder.Presentation
         const float DotSpacing = 14f;
         /// <summary>Spacing for a road route: tight enough to read as one solid line (§13.4).</summary>
         const float SolidDotSpacing = 4f;
+        /// <summary>Spacing for a planned road the player has not driven yet.</summary>
+        const float UndrivenDotSpacing = 9f;
         static readonly Color SolidRouteColour = new Color(0.86f, 0.92f, 1f, 0.95f);
+        static readonly Color UndrivenRouteColour = new Color(0.72f, 0.78f, 0.88f, 0.55f);
         const int MaxRouteDots = 160;
 
         MapPresenter _presenter;
@@ -231,10 +234,15 @@ namespace Wayfinder.Presentation
                 // ISS-026: a legal authored route is drawn solid (tight dots), the
                 // fallback off-road line stays dashed (wide dots), and both follow the
                 // planned polyline rather than a straight line between the endpoints.
-                float spacing = _model.RouteIsRoad ? SolidDotSpacing : DotSpacing;
-                Color colour = _model.RouteIsRoad
-                    ? SolidRouteColour
-                    : MapGlyphs.ColorOf(MapMarkerKind.Waypoint);
+                // Three honest styles (§13.4): a road you have driven is solid, a road you
+                // have not is a faint dotted line along the same alignment, and no road at
+                // all is the dashed straight-line estimate.
+                float spacing = !_model.RouteIsRoad
+                    ? DotSpacing
+                    : (_model.RouteIsKnown ? SolidDotSpacing : UndrivenDotSpacing);
+                Color colour = !_model.RouteIsRoad
+                    ? MapGlyphs.ColorOf(MapMarkerKind.Waypoint)
+                    : (_model.RouteIsKnown ? SolidRouteColour : UndrivenRouteColour);
                 int count = _dots.Count;
                 var path = RouteScreenPoints();
                 float carry = 0f;

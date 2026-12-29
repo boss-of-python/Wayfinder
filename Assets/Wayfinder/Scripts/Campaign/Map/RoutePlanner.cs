@@ -44,6 +44,11 @@ namespace Wayfinder.Campaign
 
         public bool HasPolyline => Points.Count >= 2;
 
+        /// <summary>Authored edges the route runs over, in travel order (empty off-road).</summary>
+        public readonly List<string> EdgeIds = new List<string>();
+        /// <summary>True when every edge of this road route has already been driven (§13.4).</summary>
+        public bool RoadKnown;
+
         public void SetPoints(IEnumerable<RoutePoint> points)
         {
             Points.Clear();
@@ -83,7 +88,8 @@ namespace Wayfinder.Campaign
             CapabilityBand maxBand = CapabilityBand.Technical,
             WetlandWaterState waterState = WetlandWaterState.LowWater,
             ISet<string> unlockedInfrastructure = null,
-            float wadingCeilingMeters = 0.55f)
+            float wadingCeilingMeters = 0.55f,
+            RouteKnowledge knowledge = null)
         {
             float straight = Distance(fromX, fromZ, toX, toZ);
             var estimate = new RouteEstimate
@@ -127,11 +133,13 @@ namespace Wayfinder.Campaign
             var points = new List<RoutePoint>();
             float lastX = fromX, lastZ = fromZ;
             Append(ref road, points, ref lastX, ref lastZ, fromX, fromZ);
+            var edgeIds = new List<string>();
             for (int i = 1; i < nodes.Count; i++)
             {
-                var edge = graph.EdgeGeometry(nodes[i - 1], nodes[i], maxBand, waterState,
+                var edge = graph.EdgeGeometry(nodes[i - 1], nodes[i], out string edgeId, maxBand, waterState,
                     unlockedInfrastructure, wadingCeilingMeters);
                 if (edge == null || edge.Count == 0) continue;
+                edgeIds.Add(edgeId);
                 for (int w = 0; w < edge.Count; w++)
                     Append(ref road, points, ref lastX, ref lastZ, edge[w].x, edge[w].z);
             }
@@ -149,6 +157,8 @@ namespace Wayfinder.Campaign
             estimate.FromNodeId = fromId;
             estimate.ToNodeId = toId;
             estimate.Note = string.Empty;
+            estimate.EdgeIds.AddRange(edgeIds);
+            estimate.RoadKnown = knowledge != null && knowledge.KnowsAll(edgeIds);
             estimate.SetPoints(points);
             return estimate;
         }

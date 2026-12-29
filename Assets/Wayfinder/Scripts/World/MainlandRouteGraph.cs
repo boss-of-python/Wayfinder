@@ -264,8 +264,20 @@ namespace Wayfinder.World
             CapabilityBand maxBand,
             WetlandWaterState waterState = WetlandWaterState.LowWater,
             ISet<string> unlockedInfrastructure = null,
+            float wadingCeilingMeters = 0.55f) =>
+            EdgeGeometry(fromId, toId, out _, maxBand, waterState, unlockedInfrastructure, wadingCeilingMeters);
+
+        /// <summary>As above, also reporting the authored id of the edge that was chosen.</summary>
+        public List<(float x, float z)> EdgeGeometry(
+            string fromId,
+            string toId,
+            out string edgeId,
+            CapabilityBand maxBand,
+            WetlandWaterState waterState = WetlandWaterState.LowWater,
+            ISet<string> unlockedInfrastructure = null,
             float wadingCeilingMeters = 0.55f)
         {
+            edgeId = string.Empty;
             AuthoredRoutePolyline best = null;
             bool reversed = false;
             foreach (var p in _polylines)
@@ -279,6 +291,7 @@ namespace Wayfinder.World
                 reversed = backward;
             }
             if (best == null) return null;
+            edgeId = best.Id;
 
             var points = new List<(float x, float z)>();
             var wps = best.Waypoints;
@@ -294,6 +307,50 @@ namespace Wayfinder.World
                 if (TryNodePosition(toId, out float bx, out float bz)) points.Add((bx, bz));
             }
             return points;
+        }
+
+        /// <summary>
+        /// Ids of the edges whose authored alignment passes within
+        /// <paramref name="meters"/> of a point — the field test used to learn which
+        /// roads the player has actually driven (§13.4 "known route"). Costs one pass
+        /// over every waypoint, so callers sample it on movement, not per frame.
+        /// </summary>
+        public List<string> EdgesWithin(float x, float z, float meters)
+        {
+            var found = new List<string>();
+            if (meters <= 0f) return found;
+            float limit = meters * meters;
+            foreach (var poly in _polylines)
+            {
+                if (DistanceToPolylineSquared(poly, x, z) > limit) continue;
+                found.Add(poly.Id);
+            }
+            return found;
+        }
+
+        static float DistanceToPolylineSquared(AuthoredRoutePolyline poly, float x, float z)
+        {
+            var wps = poly.Waypoints;
+            if (wps.Count == 0) return float.PositiveInfinity;
+            if (wps.Count == 1)
+            {
+                float dx0 = wps[0].x - x, dz0 = wps[0].z - z;
+                return dx0 * dx0 + dz0 * dz0;
+            }
+            float best = float.PositiveInfinity;
+            for (int i = 1; i < wps.Count; i++)
+            {
+                float ax = wps[i - 1].x, az = wps[i - 1].z;
+                float bx = wps[i].x, bz = wps[i].z;
+                float vx = bx - ax, vz = bz - az;
+                float lenSq = vx * vx + vz * vz;
+                float t = lenSq <= 0.0001f ? 0f : ((x - ax) * vx + (z - az) * vz) / lenSq;
+                if (t < 0f) t = 0f; else if (t > 1f) t = 1f;
+                float px = ax + vx * t - x, pz = az + vz * t - z;
+                float d = px * px + pz * pz;
+                if (d < best) best = d;
+            }
+            return best;
         }
 
         /// <summary>Authored position of a node; false when the id is unknown.</summary>

@@ -170,10 +170,57 @@ namespace Wayfinder.Tests
 
                 s.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
                 var planned = MapScreenModel.Build(map);
-                Assert.IsTrue(planned.RouteIsRoad, "a legal authored route is drawn solid");
+                Assert.IsTrue(planned.RouteIsRoad, "a legal authored route follows the road");
+                Assert.IsFalse(planned.RouteIsKnown, "but the player has not driven it yet");
                 Assert.Greater(planned.RoutePoints.Count, 2, "the polyline follows the road nodes");
-                StringAssert.Contains("by road (solid)", planned.RouteLine);
+                StringAssert.Contains("not yet driven (faint)", planned.RouteLine);
                 Assert.Greater(planned.RouteMeters, 0f);
+
+                // Drive the road: standing on it is what makes it a known route (§13.4).
+                CampaignTestKit.DriveTo(s, 1034f, 2400f);
+                CampaignTestKit.DriveTo(s, 2024f, 2400f);
+                var known = MapScreenModel.Build(map);
+                Assert.IsTrue(known.RouteIsRoad);
+                Assert.IsTrue(known.RouteIsKnown, "the edge under the wheels has been driven");
+                StringAssert.Contains("driven before (solid)", known.RouteLine);
+            }
+            finally
+            {
+                DeleteRoot(root);
+            }
+        }
+
+        [Test]
+        public void RouteKnowledge_IsLearnedByDrivingAndSurvivesSaveAndReload()
+        {
+            string root = NewTempRoot();
+            try
+            {
+                var saves = new SaveService(root);
+                var s = NewGame(saves);
+                Ok(s.Depart(), "depart");
+                s.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
+
+                // Not on the road: nothing learned.
+                CampaignTestKit.DriveTo(s, 1034f, 3000f);
+                Assert.AreEqual(0, s.RouteKnowledge.Count, "standing in the trees teaches no road");
+
+                CampaignTestKit.DriveTo(s, 1034f, 2400f);
+                Assert.IsTrue(s.RouteKnowledge.Knows("e.ab"), "the edge under the wheels is learned");
+                Assert.IsFalse(s.RouteKnowledge.Knows("e.bc"), "the next edge is still unknown");
+                CampaignTestKit.DriveTo(s, 2200f, 2400f);
+                Assert.IsTrue(s.RouteKnowledge.Knows("e.bc"));
+
+                // Saved as a stable sorted list and restored on load.
+                Assert.AreEqual(SaveResultStatus.Saved, s.SaveNow().Status, "save");
+                var reloaded = Reload(root);
+                reloaded.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
+                CollectionAssert.AreEqual(new[] { "e.ab", "e.bc" }, reloaded.RouteKnowledge.Sorted());
+
+                // Re-baking the network drops edges that no longer exist instead of corrupting the set.
+                reloaded.RouteKnowledge.Restore(new[] { "e.ab", "edge.that.was.deleted" });
+                Assert.AreEqual(1, reloaded.RouteKnowledge.PruneTo(reloaded.Routes));
+                Assert.AreEqual(1, reloaded.RouteKnowledge.Count);
             }
             finally
             {

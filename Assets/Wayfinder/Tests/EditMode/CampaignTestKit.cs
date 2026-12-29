@@ -93,6 +93,18 @@ namespace Wayfinder.Tests
             return result.Session;
         }
 
+        /// <summary>
+        /// Teleports the vehicle through the same path the presentation layer uses
+        /// (<see cref="CampaignSession.UpdateVehicle"/>), so field state — distance
+        /// driven, route knowledge, damage — reacts exactly as it would in game.
+        /// </summary>
+        public static void DriveTo(CampaignSession s, float x, float z, float deltaSeconds = 0.1f)
+        {
+            if (s == null) throw new ArgumentNullException(nameof(s));
+            s.UpdateVehicle(new Pose(x, 0f, z, 0f), s.FuelLiters, s.Damage.EngineCondition,
+                s.Damage.SuspensionCondition, s.Damage.TiresCondition, s.Damage.BodyCondition, deltaSeconds);
+        }
+
         public static string Canonical(CampaignSession session) => CanonicalJson.Serialize(session.CaptureSnapshot());
 
         public static void Ok(CommandResult result, string what) => Assert.IsTrue(result.Success, $"{what}: {result}");
