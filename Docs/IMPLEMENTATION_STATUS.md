@@ -993,3 +993,46 @@ Tests: 380/380 (6 new shader/instancing coverage tests). **Unverified until the 
 that `WayfinderGroundLit.shader` compiles in URP 17.3 (it is the only genuinely new shader), that
 the pinned list is what ships in the APK (KI-060b), and every visual result (KI-057).
 
+## 2026-12-27 — Phase D: sound, language and accessibility that degrade honestly
+
+The prompt file's Phase D asked for audio, localization and accessibility. All three are now in the
+slice — and each ends at a boundary this repo can actually verify, which the docs say out loud instead
+of implying more.
+
+**Audio (ISS-030, KI-065).** There is no audio file in the repository. `Wayfinder.Core.AudioTelemetryRules`
+holds every number as pure math (engine pitch from rpm, tyre tone from the surface class, impact volume
+from suspension travel, winch click rate, bus gains, dB conversion, bed choice per biome) and
+`Presentation/Audio/ProceduralAudio` synthesises the clips from those numbers: an engine hum with a firing
+pulse and two harmonics, seeded filtered noise for tyres/wind/rain/biome beds, a click for the winch and
+impacts, a two-note UI tone. `VehicleAudioView` drives the vehicle voices from the real controller
+telemetry (new read-only accessors `CurrentSurface`, `LastThrottle`, `SuspensionCompression01`,
+`WinchTension01` — no behaviour change), `AmbientAudioView` crossfades the biome and rain beds from
+`VisualFidelityDriver.CurrentRainIntensity`, and `VerticalSliceDriver` rebuilds the mix whenever a setting
+changes. Three buses plus a master: `SettingsFile` gained `masterVolume`, `ambientVolume` and `uiVolume`
+additively (an older settings file reads the 1.0/0.8/0.9 defaults). The settings screen now has a row for
+each bus. Every clip is a placeholder and documented as one in `Docs/ASSET_MANIFEST.csv`; nobody has
+heard any of it (KI-065).
+
+**Localization (ISS-032, KI-066).** `Assets/Wayfinder/Content/loc_en.json` is a flat key → string table
+loaded as optional campaign content (`CampaignContent.LocalizationJson` → `Loc.Load`), so a build without
+it behaves exactly as before. `Loc.Get(key, englishFallback)` / `Loc.Format(...)` now carry the map
+(header, route line, route styles, "no route", marker sheet errors), the HUD (return estimate, pause,
+resume, map, title, interact), the title screen (slots, new/continue) and the whole settings screen.
+Formatting is invariant-culture and the ` · ` separators stay outside the translated fragments. Only
+English ships, so there is no language picker yet (KI-066).
+
+**Accessibility (ISS-033, KI-064).** `AccessibilityRules` (engine-free) holds the 48 dp floor, the
+UI-scale clamp, WCAG 2.1 relative luminance/contrast and the high-contrast boost; `AccessibleControl`
+applies them: every interactive control gets a localized label and hint on an `AccessibleLabel`
+component, its GameObject is named for UI inspection, and an invisible raycast child grows to 48 dp when
+the visible button is smaller. `AccessibleControls.All` is the single list of labelled controls and the
+tests fail if a key is missing from the table. The settings screen exposes interact mode (hold vs tap),
+UI scale, left-handed layout, quality tier, reduced camera motion and high contrast — all persisted in
+`SettingsFile`. **What is not real:** TalkBack and VoiceOver still say nothing. Unity has no native
+accessibility bridge, and faking it in C# is impossible; the labels are data waiting for a plugin (KI-064).
+
+Tests: 397/397 (+17), 12 assemblies type-checked, `validate_content.py` gained a localization gate (flat
+table, unique keys, namespaced, consecutive `{n}` placeholders, every `Loc.*` key in code and every
+`AccessibleControls` key present, unused keys warned). **Unverified:** that any of it sounds good, that a
+screen reader reads it, and every device-side behaviour (KI-057, KI-064, KI-065).
+

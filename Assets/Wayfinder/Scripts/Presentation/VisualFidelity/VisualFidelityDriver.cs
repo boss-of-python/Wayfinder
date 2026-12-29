@@ -114,6 +114,28 @@ namespace Wayfinder.Presentation
         // advances time and hands the view its level/tier.
         WeatherStreaksView _weatherView;
         float _weatherTime;
+
+        /// <summary>
+        /// Rain strength for the audio mix (ISS-030), 0 when it is dry. Read from the same
+        /// weather view the visuals use, so the hiss cannot disagree with the streaks.
+        /// </summary>
+        public float CurrentRainIntensity => _weatherView == null ? 0f : _weatherView.RainIntensity;
+
+        /// <summary>Wind strength for the audio bed (ISS-030); dust biomes are the windy ones.</summary>
+        public float CurrentWindIntensity
+        {
+            get
+            {
+                if (_weatherView == null) return 0f;
+                switch (_weatherView.ActiveMode)
+                {
+                    case WeatherMode.Dust: return 1f;
+                    case WeatherMode.Rain: return 0.6f;
+                    case WeatherMode.Snow: return 0.35f;
+                    default: return 0.25f;
+                }
+            }
+        }
         Vector3 _lastVehiclePos;
         float _vehicleSpeedKph;
         float _shakeTime;

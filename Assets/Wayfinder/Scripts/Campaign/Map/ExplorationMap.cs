@@ -227,7 +227,7 @@ namespace Wayfinder.Campaign
             var s = map.Session;
             m.SheetPercent = map.SheetCoveragePercent;
             m.MainlandPercent = s.Discovery.MapCoveragePercent;
-            m.HeaderLine = string.Format(CultureInfo.InvariantCulture, "{0} · {1:0}% mapped", RegionName(s), m.SheetPercent);
+            m.HeaderLine = Loc.Format("map.title", "{0} · {1:0}% mapped", RegionName(s), m.SheetPercent);
             m.CoverageLine = string.Format(CultureInfo.InvariantCulture,
                 "Mainland {0:0.0}% mapped (finale needs {1:0}%) · {2} cells revealed", m.MainlandPercent,
                 DiscoveryService.FinaleMapCoveragePercent, s.Discovery.RevealedCountableCells);
@@ -250,14 +250,17 @@ namespace Wayfinder.Campaign
                 m.RouteIsKnown = planned.HasRoad && planned.RoadKnown;
                 m.RouteMeters = planned.Meters;
                 foreach (var point in planned.Points) m.RoutePoints.Add(point);
+                // ISS-032: " · " is part of the line's separator, not of any translatable
+                // key, so a translation can never swallow it.
                 string style = !planned.HasRoad
-                    ? " · straight-line estimate (dashed)"
+                    ? " · " + Loc.Get("map.route.dashed", "straight-line estimate (dashed)")
                     : planned.RoadKnown
-                        ? $" · {planned.RoadMeters / 1000f:0.0} km by road, driven before (solid)"
-                        : $" · {planned.RoadMeters / 1000f:0.0} km by road, not yet driven (faint)";
-                m.RouteLine = $"Route to {target.Label}: {Distance(px, pz, target.X, target.Z)} {Bearing(px, pz, target.X, target.Z)}" + style;
+                        ? " · " + Loc.Format("map.route.road_known", "{0:0.0} km by road, driven before (solid)", planned.RoadMeters / 1000f)
+                        : " · " + Loc.Format("map.route.road_unknown", "{0:0.0} km by road, not yet driven (faint)", planned.RoadMeters / 1000f);
+                m.RouteLine = Loc.Format("map.route.title", "Route to {0}: {1} {2}",
+                    target.Label, Distance(px, pz, target.X, target.Z), Bearing(px, pz, target.X, target.Z)) + style;
             }
-            else m.RouteLine = "No route — long-press the map to place a marker, then set it as the route";
+            else m.RouteLine = Loc.Get("map.route.none", "No route — long-press the map to place a marker, then set it as the route");
 
             if (selectedIndex >= 0 && selectedIndex < map.Markers.Count) Describe(s, map.Markers[selectedIndex], px, pz, m);
             else
@@ -322,10 +325,10 @@ namespace Wayfinder.Campaign
             float meters = route.HasRoad ? route.Meters : bestD * RouteDetourFactor;
             float liters = meters / 1000f * perKm;
             m.ReturnFuelWarning = liters > s.FuelLiters;
-            m.ReturnLine = string.Format(CultureInfo.InvariantCulture, "Return: {0} {1} {2} · ≈{3:0.0} L of {4:0.0} L ({5}){6}",
+            m.ReturnLine = Loc.Format("hud.return", "Return: {0} {1} {2} · ≈{3:0.0} L of {4:0.0} L ({5}){6}",
                 bestName, Distance(px, pz, bestX, bestZ), Bearing(px, pz, bestX, bestZ), liters, s.FuelLiters,
-                route.HasRoad ? "by road" : "off-road estimate",
-                m.ReturnFuelWarning ? " — not enough fuel, use a fuel can or call rescue" : string.Empty);
+                route.HasRoad ? Loc.Get("hud.return.by_road", "by road") : Loc.Get("hud.return.off_road", "off-road estimate"),
+                m.ReturnFuelWarning ? Loc.Get("hud.return.warning", " — not enough fuel, use a fuel can or call rescue") : string.Empty);
         }
 
         static void Describe(CampaignSession s, MapMarker marker, float px, float pz, MapScreenModel m)

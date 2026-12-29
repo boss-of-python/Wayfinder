@@ -59,6 +59,9 @@ Statuses: Open / Mitigated / Resolved.
 | KI-061 | Major (**found + fixed 2026-12-29**) | `WheelSprayView` fed a non-instanced material to `Graphics.DrawMeshInstanced` | `SprayMaterial()` built the mud and snow materials without `enableInstancing`, while `Draw()` batched every particle through `Graphics.DrawMeshInstanced` — an `InvalidOperationException` every frame at LEVEL 8+ once spray emits (and no spray at all if Unity rejects the batch instead of throwing). The materials now enable instancing where they are created, and `Draw()` goes through `InstancingReady(material, which)`, the same defensive guard `WeatherStreaksView` already used, recording `LastNote` instead of throwing inside a frame | LEVEL 8 wheel spray, prompt 9 | **Fixed** — `RuntimeShaderCoverageTests.EveryDrawMeshInstancedCallSiteUsesAnInstancedMaterial` fails if a new call site forgets. Unverified on device (KI-057). |
 | KI-062 | Minor (**found + fixed 2026-12-29**) | Instanced scatter declared `assumeuniformscaling` while drawing stretched instances | `WayfinderInstancedLit.shader`'s forward pass carried `#pragma instancing_options assumeuniformscaling`, telling Unity to skip the inverse-transpose normal matrix. `InstancedScatterView` feeds per-instance `Vector3(p.ScaleX, p.ScaleY, p.ScaleZ)`, so tall thin lamp posts, flat wide ledges and long wires got skewed lighting normals. The pragma is removed, so normals go through the correct path at the cost of one matrix per instance | LEVEL 1 scatter batches, prompt 2/3 | **Fixed** — the shader comment names the reason so it is not "optimised" back in. Visual result unverified (KI-057). |
 | KI-063 | Minor (**found + fixed 2026-12-29**) | Height fog and LEVEL 8 rain ripples never reached the ground | `WayfinderHeightFog.hlsl` was only included by `Wayfinder/InstancedLit`, so terrain chunks, trails and roads (stock URP Lit) kept the homogeneous URP fog; and `_WayfinderRippleStrength` (published by `WeatherStreaksView` at LEVEL 8) had no consumer at all, so rain never rippled a puddle. New `Wayfinder/GroundLit` shader (non-instanced, normal/metallic-smoothness/AO maps, shared height fog, procedural ripple gradient scaled by `_WayfinderRippleStrength`, wetness darkening/smoothness from `_WayfinderWetness`/`_WayfinderWetDarken`, all exactly neutral at LEVEL 0, `FallBack "Universal Render Pipeline/Lit"`). `PbrGroundShaderRules` decides which catalog ids are ground, `PbrMaterialBuilder` uses the shader only for those and only when `Shader.Find` resolves it, `WetGroundMaterials` skips its CPU retune for those materials so nothing darkens twice, and the shader is pinned (KI-060) | LEVEL 4–8 ground, prompts 4/6/9 | **Fixed** — `RuntimeShaderCoverageTests` pins the consumed globals against the shader source and the ground classification against the PBR catalog. Not compiled/seen in Unity until the next cloud build (KI-057). |
+| KI-064 | Major (open) | Screen-reader labels are prepared, but nothing speaks them | Phase D gives every interactive control a localized label, an optional hint and a 48 dp hit area (`AccessibleControl`, `AccessibleControls.All`), and the labels survive a language switch. Nothing in Unity reads them: TalkBack and VoiceOver only announce UI that a **native** Android/iOS accessibility bridge has registered, and Unity ships no such bridge (`AccessibilityNodeInfo` / `UIAccessibility` need a Java/Kotlin or Objective-C plugin). | Blind and low-vision players on device | **Open** — the data and the hit areas are real and tested; the speech is not. Do not claim screen-reader support until a native plugin enumerates `AccessibleLabel` components. |
+| KI-065 | Minor (open) | Every sound in the game is a synthesised placeholder that has never been heard | `ProceduralAudio` builds the engine hum, tyre/wind/rain noise, the impact and winch clicks and the UI tone from deterministic math, so the mixer, buses, ducking rules and telemetry-driven pitch/volume are all exercised without shipping an audio file. Nobody has listened to them: they are compiled, unit-tested by duration/sample count, and nothing more. | Sound on device, audio quality claims | **Open** — documented as placeholders in `Docs/ASSET_MANIFEST.csv`; the first listen happens on a phone. |
+| KI-066 | Minor (open) | Only the English string table ships; no language picker, no subtitles | `Assets/Wayfinder/Content/loc_en.json` is loaded by `CampaignContent` and drives every HUD/map/title/settings string through `Loc`, and `SettingsFile.language` exists. There is no second table, so there is nothing to pick from and the settings screen has no language row; subtitle text is likewise not implemented (the `subtitlesEnabled`/`subtitleSize` settings are carried but unused). | Localization coverage, deaf/hard-of-hearing players | **Open** — adding a language is a content drop plus one `OptionalFiles` entry, not a code change; a picker lands with the second table. |
 ## 15 October 2026 — free cloud build route (historical introduction)
 
 The GitHub-hosted GameCI workflow was added so a development APK no longer requires the
@@ -403,3 +406,39 @@ are-always-included list back out of `GraphicsSettings`.
 **Resolved 2026-12-29:** `ProjectSetup.EnsureAlwaysIncludedWayfinderShaders()` pins `Wayfinder/WeatherStreaks`, `Wayfinder/SoftCone` and `Wayfinder/InstancedLit` into `GraphicsSettings.m_AlwaysIncludedShaders` through `SerializedObject`, idempotently (it skips any shader already present) and with warnings instead of exceptions if the settings schema ever changes. It runs from `ConfigureUrp`, so every CI build that calls `ProjectSetup.Setup` gets the pin before the player is built.
 
 **Still open (KI-060b):** the pin is not visible in anything downloadable from here — the job log lives in blob storage this sandbox cannot reach — so device-side confirmation (cones and streaks visible, no fallback warnings in the Developer Console) is the next real evidence.
+
+## KI-064 — accessibility labels exist, screen readers still cannot read them (open 2026-12-27)
+
+Phase D's accessibility pass is real where it can be verified headlessly: `AccessibleControl.Apply`
+names the control, records a localized label and hint on an `AccessibleLabel` component, and grows an
+invisible raycast child to the 48 dp floor when the visible button is smaller, so a thumb can hit a
+small glyph without the artwork moving. `AccessibleControls.All` is the single list of labelled
+controls and `LocalizationAndAccessibilityTests` fails if a catalog key is missing from the table.
+
+What is **not** real is the speech. TalkBack (Android) and VoiceOver (iOS) enumerate the native view
+hierarchy — `AccessibilityNodeInfo` on Android, `UIAccessibilityElement` on iOS. Unity's uGUI renders to
+a single native surface and exposes nothing to either API by itself, so "labels exist" does not mean
+"labels are spoken". Closing this needs a small native plugin (an `.aar` and a `.mm`) that walks the
+`AccessibleLabel` components, publishes their rects and text, and forwards accessibility actions back to
+the `Button`. That is a separate, platform-specific job — deliberately not faked here.
+
+## KI-065 — all audio is a procedural placeholder, unheard (open 2026-12-27)
+
+`ProceduralAudio` synthesises every clip at run time: `EngineHum()` (a firing pulse with two harmonics),
+`Noise()` (seeded, filtered — tyres, wind, rain, biome beds), `Click()` (impact, winch ratchet) and
+`UiTone()`. Nothing is loaded from disk, so there is no licence to clear, no import settings to get wrong
+and no way for a missing asset to break a build. The cost is that the sound design is *plausible*, not
+*good*: this repo has never played them. The mixing rules around them are unit-tested (bus gains,
+ducking, one-shot rate limits, pitch range), the clips themselves are only tested for duration and
+sample count. `Docs/ASSET_MANIFEST.csv` marks each one as a placeholder with the exact call site that
+must be replaced.
+
+## KI-066 — one language, no picker, no subtitles (open 2026-12-27)
+
+`loc_en.json` is a flat key → string table loaded as optional campaign content, and every string the
+slice shows now goes through `Loc.Get`/`Loc.Format` with the old English literal as the fallback, so a
+build without the table behaves exactly as before. `SettingsFile.language` is persisted. Two things are
+missing: a second table (so nothing can be selected) and subtitle rendering (`subtitlesEnabled` and
+`subtitleSize` are carried but unused until dialogue exists). Adding a language means copying the table,
+translating the values and adding one `OptionalFiles` entry; the picker is worth writing only once a
+second table exists, otherwise it is a control that cannot change anything.

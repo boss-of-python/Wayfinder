@@ -209,6 +209,12 @@ namespace Wayfinder.Persistence
         public float subtitleSize = 1.0f;
         public float musicVolume = 0.8f;
         public float sfxVolume = 1.0f;
+        /// <summary>Master gain over every bus. Additive (ISS-030): an older settings file reads 1.0.</summary>
+        public float masterVolume = 1.0f;
+        /// <summary>Ambience bus (biome beds, rain). Additive (ISS-030).</summary>
+        public float ambientVolume = 0.8f;
+        /// <summary>Interface bus (taps, confirms). Additive (ISS-030).</summary>
+        public float uiVolume = 0.9f;
         public bool tiltSteering;
         public bool holdToInteract = true;     // false = tap alternative
         public bool leftHandedLayout;

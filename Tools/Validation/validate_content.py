@@ -721,6 +721,94 @@ def check_visual_materials():
             err(f"visual_material {surface}: Wayfinder terrain surface missing from the PBR catalog")
 
 
+LOC_KEYS_IN_CODE = re.compile(r'Loc\.(?:Get|Format)\(\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)+)"')
+LOC_PLACEHOLDER = re.compile(r"\{(\d+)")
+
+
+def check_localization():
+    """English string table (loc_en.json, ISS-032 / Phase D).
+
+    Mirrors LocalizationTable.Parse() in C#: a flat object of key -> string,
+    keys case-sensitive and unique, `_`-prefixed metadata skipped. The keys are
+    also cross-checked against the literal keys the scripts ask Loc for, so a
+    renamed key cannot silently fall back to English forever.
+    """
+    path = os.path.join(CONTENT, "loc_en.json")
+    if not os.path.exists(path):
+        err("loc_en.json: English string table missing (Phase D localization)")
+        return
+
+    duplicates = []
+
+    def pairs_hook(pairs):
+        seen = set()
+        for key, _ in pairs:
+            if key in seen:
+                duplicates.append(key)
+            seen.add(key)
+        return dict(pairs)
+
+    with open(path, encoding="utf-8") as f:
+        try:
+            table = json.load(f, object_pairs_hook=pairs_hook)
+        except json.JSONDecodeError as exc:
+            err(f"loc_en.json: invalid JSON ({exc})")
+            return
+
+    if not isinstance(table, dict):
+        err("loc_en.json: must be a flat JSON object of key -> string")
+        return
+    for key in duplicates:
+        err(f"loc_en.json: duplicate key '{key}' (one key must win deterministically)")
+
+    keys = {k: v for k, v in table.items() if not k.startswith("_")}
+    for key, value in keys.items():
+        if not isinstance(value, str):
+            err(f"loc_en.json: '{key}' must be a string (found {type(value).__name__})")
+            continue
+        if not value.strip():
+            err(f"loc_en.json: '{key}' is empty")
+        if "." not in key:
+            err(f"loc_en.json: '{key}' is not namespaced (expected area.name)")
+
+    used = set()
+    # The accessibility catalog names its keys as data (AccessibleControls.All), so the
+    # Loc.Get/Format scan below cannot see them; read them from the catalog file itself.
+    catalog = os.path.join(ROOT, "Assets", "Wayfinder", "Scripts", "Core", "AccessibilityRules.cs")
+    if os.path.exists(catalog):
+        with open(catalog, encoding="utf-8") as f:
+            # new Entry("control.id", "a11y.label.key"[, "hint.key"]) — only the label and
+            # hint arguments are localization keys; the first is the control id.
+            entries = re.findall(r'new Entry\(\s*"([^"]*)"\s*,\s*"([^"]*)"(?:\s*,\s*"([^"]*)")?', f.read())
+        for _control, label_key, hint_key in entries:
+            for key in (label_key, hint_key):
+                if not key:
+                    continue
+                used.add(key)
+                if key not in keys:
+                    err(f"localization: '{key}' is named by the a11y catalog but absent from loc_en.json")
+
+    for base, _, files in os.walk(os.path.join(ROOT, "Assets", "Wayfinder", "Scripts")):
+        for name in files:
+            if not name.endswith(".cs"):
+                continue
+            with open(os.path.join(base, name), encoding="utf-8") as f:
+                text = f.read()
+            for key in LOC_KEYS_IN_CODE.findall(text):
+                used.add(key)
+                if key not in keys:
+                    err(f"localization: '{key}' is requested by code but absent from loc_en.json")
+
+    for key, value in keys.items():
+        indexes = [int(i) for i in LOC_PLACEHOLDER.findall(value)]
+        if indexes and sorted(set(indexes)) != list(range(len(set(indexes)))):
+            err(f"loc_en.json: '{key}' placeholders must be consecutive from {{0}} (found {sorted(set(indexes))})")
+
+    unused = sorted(set(keys) - used)
+    for key in unused:
+        warn(f"localization: '{key}' is defined but never requested by code")
+
+
 def main():
     check_counts()
     check_objective_reachability()
@@ -733,6 +821,7 @@ def main():
     check_streaming_assets()
     check_dependency_scan()
     check_visual_materials()
+    check_localization()
 
     print(f"validate_content: {len(errors)} error(s), {len(warnings)} warning(s)")
     for e in errors:

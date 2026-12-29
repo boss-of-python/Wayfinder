@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Wayfinder.Campaign;
+using Wayfinder.Core;
 using Wayfinder.Platform;
 
 namespace Wayfinder.Presentation
@@ -47,24 +48,31 @@ namespace Wayfinder.Presentation
         {
             if (_slotPanel != null) Destroy(_slotPanel.gameObject);
             _slotPanel = PrototypeUi.Rect("Save Slots", _root, new Vector2(.05f, .21f), new Vector2(.95f, .69f));
+            var canvas = _slotPanel.GetComponentInParent<Canvas>();
             for (int slot = 0; slot < 3; slot++)
             {
                 float top = 1f - slot / 3f, bottom = top - 1f / 3f + .02f;
                 var row = PrototypeUi.Rect("Slot " + slot, _slotPanel, new Vector2(0f, bottom), new Vector2(1f, top));
                 var card = _host.Peek(slot);
                 string text = card.HasSave
-                    ? $"Slot {slot + 1} · {card.BankedSalvage} Salvage · {card.CompletedMissions} missions · {card.LandmarksDiscovered} landmarks" +
+                    ? Loc.Format("title.slot", "Slot {0}", slot + 1) +
+                      $" · {card.BankedSalvage} Salvage · {card.CompletedMissions} missions · {card.LandmarksDiscovered} landmarks" +
                       (card.ExpeditionActive ? " · expedition in progress" : "")
-                    : $"Slot {slot + 1} · empty";
+                    : Loc.Format("title.slot", "Slot {0}", slot + 1) + " · " +
+                      Loc.Get("title.empty_slot", "Empty slot");
                 PrototypeUi.Label(row, text, new Vector2(0f, 0f), new Vector2(.52f, 1f), 18);
                 int captured = slot;
                 bool confirmNew = _pendingConfirmSlot == slot && _pendingConfirmAction == "new";
                 bool confirmDelete = _pendingConfirmSlot == slot && _pendingConfirmAction == "delete";
-                PrototypeUi.Button(row, confirmNew ? "Replace save?" : "New", new Vector2(.53f, .1f), new Vector2(.68f, .9f))
-                    .onClick.AddListener(() => OnNew(captured, card.HasSave));
-                var cont = PrototypeUi.Button(row, "Continue", new Vector2(.69f, .1f), new Vector2(.84f, .9f));
+                var newGame = PrototypeUi.Button(row, confirmNew ? "Replace save?" : Loc.Get("title.new_game", "New game"),
+                    new Vector2(.53f, .1f), new Vector2(.68f, .9f));
+                newGame.onClick.AddListener(() => OnNew(captured, card.HasSave));
+                AccessibleControl.Apply(newGame, "title.new_game", canvas);
+                var cont = PrototypeUi.Button(row, Loc.Get("title.continue", "Continue"),
+                    new Vector2(.69f, .1f), new Vector2(.84f, .9f));
                 cont.interactable = card.HasSave;
                 cont.onClick.AddListener(() => OnContinue(captured));
+                AccessibleControl.Apply(cont, "title.continue", canvas);
                 var del = PrototypeUi.Button(row, confirmDelete ? "Delete?" : "Delete", new Vector2(.85f, .1f), new Vector2(1f, .9f));
                 del.interactable = card.HasSave;
                 del.onClick.AddListener(() => OnDelete(captured));

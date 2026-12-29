@@ -62,6 +62,9 @@ namespace Wayfinder.Editor
             cam.fieldOfView = 60f; // §3.4 baseline
             cameraGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             cameraGo.AddComponent<AudioListener>();
+            // ISS-030 ambience: one bed per scene, biome selectable at run time.
+            var ambientGo = new GameObject("Ambient Audio");
+            ambientGo.AddComponent<Wayfinder.Presentation.AmbientAudioView>();
             // Request the full prompt ladder; VisualFidelityDriver caps it to
             // the active BatteryLow/Balanced/High quality tier at runtime.
             var fidelity = cameraGo.AddComponent<VisualFidelityDriver>();
@@ -856,6 +859,13 @@ namespace Wayfinder.Editor
 
             var controller = go.AddComponent<VehicleController>();
             controller.spec = spec;
+            // ISS-030: the vehicle's voice. A placeholder procedural clip plays until real
+            // assets land (Docs/ASSET_MANIFEST.csv), and the mix comes from the session
+            // settings through VehicleAudioView.ApplySettings.
+            var audioGo = new GameObject("Vehicle Audio");
+            audioGo.transform.SetParent(go.transform, false);
+            var vehicleAudio = audioGo.AddComponent<Wayfinder.Presentation.VehicleAudioView>();
+            vehicleAudio.controller = controller;
             var wheels = new WheelCollider[4];
             var visuals = new Transform[4];
             for (int i = 0; i < 4; i++)

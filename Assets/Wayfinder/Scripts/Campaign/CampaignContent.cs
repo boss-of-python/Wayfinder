@@ -230,7 +230,7 @@ namespace Wayfinder.Campaign
         /// Files the runtime can use but must not require: a minimal test content directory
         /// has no route network and everything still loads (§6.2, KI-030).
         /// </summary>
-        public static readonly string[] OptionalFiles = { "routes.json" };
+        public static readonly string[] OptionalFiles = { "routes.json", "loc_en.json" };
 
         /// <summary>
         /// Raw authored route network (§6.2), empty when the content has none. Kept as
@@ -238,6 +238,13 @@ namespace Wayfinder.Campaign
         /// <see cref="Wayfinder.World.MainlandRouteGraph"/>; the campaign parses it lazily.
         /// </summary>
         public string RoutesJson { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// Raw English string table (<c>loc_en.json</c>, ISS-032), empty when the content has
+        /// none. Parsed into <see cref="Loc"/> as the content loads, so every call site's
+        /// English fallback is replaced by the table's text when present.
+        /// </summary>
+        public string LocalizationJson { get; private set; } = string.Empty;
 
         readonly Dictionary<string, CacheDefinition> _caches = new Dictionary<string, CacheDefinition>(StringComparer.Ordinal);
         readonly Dictionary<string, LandmarkDefinition> _landmarks = new Dictionary<string, LandmarkDefinition>(StringComparer.Ordinal);
@@ -306,6 +313,12 @@ namespace Wayfinder.Campaign
             var content = new CampaignContent();
             if (files.TryGetValue("routes.json", out var routesJson) && !string.IsNullOrEmpty(routesJson))
                 content.RoutesJson = routesJson;
+            if (files.TryGetValue(Loc.FileName, out var locJson) && !string.IsNullOrEmpty(locJson))
+            {
+                content.LocalizationJson = locJson;
+                // Parse once here so a malformed table fails at content load, not mid-HUD.
+                Loc.Load(locJson);
+            }
             foreach (var entry in ParseVehicles(JArray.Parse(files["vehicles.json"])))
                 content._vehicles[entry.Id] = entry;
 
