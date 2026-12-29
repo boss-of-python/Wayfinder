@@ -80,6 +80,12 @@ namespace Wayfinder.Platform
                         throw new InvalidDataException($"Resources/{ResourcesFolder}/{name} is missing — run Tools → Wayfinder → Setup Project.");
                     files[name] = asset.text;
                 }
+                // Optional catalogs (the authored route network) are loaded when present.
+                foreach (var name in CampaignContent.OptionalFiles)
+                {
+                    var asset = Resources.Load<TextAsset>(ResourcesFolder + "/" + Path.GetFileNameWithoutExtension(name));
+                    if (asset != null) files[name] = asset.text;
+                }
                 Content = CampaignContent.FromJson(files);
                 ContentError = string.Empty;
             }

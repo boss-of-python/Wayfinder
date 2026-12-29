@@ -900,3 +900,58 @@ Unity session (KI-031), no driven-road tracking (a road you have not driven look
 same as one you have), and the route planner has no idea about cliffs or water bodies
 beyond what `routes.json` authors.
 
+## 2026-12-29 (4) — §13.4 route knowledge: a road is only "known" once driven
+
+The route planner merged in (3) could draw the authored network but could not tell a
+road the player had driven from one they had never seen, which is exactly the
+distinction §13.4 asks for. `RouteKnowledge` closes it:
+
+- **Learning:** `UpdateVehicle` samples the vehicle pose into `RouteKnowledge.Observe`,
+  which asks `MainlandRouteGraph.EdgesWithin(x, z, 14 m)` (point-to-segment distance over
+  the authored waypoints) for the edges under the wheels. Sampling is stride-limited to
+  every 10 m of travel, so this is one pass over the network per 10 m, not per frame.
+- **Persistence:** the learned ids are saved as the additive `drivenRouteEdgeIds` list.
+  An older save loads with no known roads, which is the correct answer; a re-baked
+  network is handled by `PruneTo`, which drops ids that no longer exist instead of
+  leaving the set permanently stale.
+- **Drawing:** `RouteEstimate.RoadKnown` (all edges of the plan known) reaches
+  `MapScreenModel.RouteIsKnown`, and the overlay draws three distinct styles — driven
+  road solid, undriven road faint-dotted along the same alignment, no road dashed —
+  with the legend saying which one the player is looking at.
+
+Tests: 373/373 (two new: learning/persistence/pruning, and the map model switching from
+"not yet driven (faint)" to "driven before (solid)" after driving the edge). All 7 gates
+green in 140.5 s; 12/12 assemblies type-clean. PR #48 (the planner, pause and camp
+proximity) merged to `main` as `6181084` after its Android build produced a 12-assembly
+APK successfully.
+
+**Still unverified:** the three drawing styles in Unity (KI-031), and whether a 10 m
+stride feels right to a player on a road they clip the edge of.
+
+## 2026-12-29 (5) — the route network actually ships (KI-030)
+
+Adding route knowledge exposed a hole behind the whole feature: `routes.json` was in
+`Assets/Wayfinder/Content` but **not** in `CampaignContent.RequiredFiles`, so
+`ProjectSetup.CopyCampaignContent` never copied it into `Resources/Content` and no
+player build ever had a network. Only the editor-built `WorldShell` scene, which reads
+the file directly, had roads.
+
+- `CampaignContent.OptionalFiles = { "routes.json" }` — the runtime can use it, a
+  minimal test content directory need not have it.
+- `CampaignContent.RoutesJson` keeps the raw text (the engine-free content layer does
+  not take a dependency on `MainlandRouteGraph`); `CampaignSession.EnsureRoutes()`
+  parses it lazily and swallows a malformed network rather than throwing into the map.
+- `ProjectSetup.CopyCampaignContent` copies optional files, `CampaignHost.LoadContent`
+  loads them when the TextAsset exists.
+
+Running the real 22-node/26-edge network also produced two routing rules the synthetic
+tests could not: access legs may not exceed **half** the route (`MaxAccessShare` — if
+most of the journey is off-road, the road is not serving the trip) and trips under
+**600 m** are never pinned to the network (`MinRoadTripMeters`). Both came from a
+pre-existing map test that suddenly started reporting "0.4 km by road" for a 200 m hop.
+
+Tests: 374/374 (one new: canonical content ships the network, the session parses it
+lazily, and distant node pairs actually route over it). **Still unverified:** what those
+roads look like on a phone (KI-031), and whether the shipped `Resources` copy is present
+in the APK — the log that would show it is still not downloadable here (KI-060b).
+

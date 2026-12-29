@@ -44,6 +44,11 @@ namespace Wayfinder.Campaign
 
         public bool HasPolyline => Points.Count >= 2;
 
+        /// <summary>Authored edges the route runs over, in travel order (empty off-road).</summary>
+        public readonly List<string> EdgeIds = new List<string>();
+        /// <summary>True when every edge of this road route has already been driven (§13.4).</summary>
+        public bool RoadKnown;
+
         public void SetPoints(IEnumerable<RoutePoint> points)
         {
             Points.Clear();
@@ -65,7 +70,11 @@ namespace Wayfinder.Campaign
     ///   3. a road that is more than <see cref="MaxRoadDetourRatio"/> times the
     ///      off-road distance → off-road, because driving three sides of a square is
     ///      not the useful route;
-    ///   4. otherwise the road wins: access leg + authored route + access leg.
+    ///   4. access legs that are more than <see cref="MaxAccessShare"/> of the whole
+    ///      route → off-road, because the road is not serving the trip;
+    ///   5. a trip shorter than <see cref="MinRoadTripMeters"/> → off-road, because a
+    ///      short hop across open ground is not a route;
+    ///   6. otherwise the road wins: access leg + authored route + access leg.
     /// </summary>
     public static class RoutePlanner
     {
@@ -73,8 +82,20 @@ namespace Wayfinder.Campaign
         public const float MaxSnapMeters = 400f;
         /// <summary>Off-road straight-line detour allowance (matches the text estimate).</summary>
         public const float OffRoadDetourFactor = 1.3f;
-        /// <summary>A road longer than this multiple of the straight line is not worth showing.</summary>
+        /// <summary>A road longer than this multiple of the off-road estimate is not worth showing.</summary>
         public const float MaxRoadDetourRatio = 2.2f;
+        /// <summary>
+        /// Access legs may not be more than this share of the route: if half the journey is
+        /// off-road, the road is not serving the trip (a 200 m hop that snaps to a road
+        /// 400 m away is not a "route by road").
+        /// </summary>
+        public const float MaxAccessShare = 0.5f;
+        /// <summary>
+        /// Trips shorter than this are not routed to the network at all: a sub-600 m hop is
+        /// a straight drive across open ground, and pinning it to a road that leaves and
+        /// rejoins would make the map look more certain than the terrain is.
+        /// </summary>
+        public const float MinRoadTripMeters = 600f;
 
         public static RouteEstimate Plan(
             MainlandRouteGraph graph,
@@ -83,7 +104,8 @@ namespace Wayfinder.Campaign
             CapabilityBand maxBand = CapabilityBand.Technical,
             WetlandWaterState waterState = WetlandWaterState.LowWater,
             ISet<string> unlockedInfrastructure = null,
-            float wadingCeilingMeters = 0.55f)
+            float wadingCeilingMeters = 0.55f,
+            RouteKnowledge knowledge = null)
         {
             float straight = Distance(fromX, fromZ, toX, toZ);
             var estimate = new RouteEstimate
@@ -98,6 +120,12 @@ namespace Wayfinder.Campaign
             if (graph == null || graph.Nodes.Count == 0)
             {
                 estimate.Note = "no road network";
+                return estimate;
+            }
+
+            if (straight < MinRoadTripMeters)
+            {
+                estimate.Note = "too short a trip to need a road";
                 return estimate;
             }
 
@@ -127,11 +155,13 @@ namespace Wayfinder.Campaign
             var points = new List<RoutePoint>();
             float lastX = fromX, lastZ = fromZ;
             Append(ref road, points, ref lastX, ref lastZ, fromX, fromZ);
+            var edgeIds = new List<string>();
             for (int i = 1; i < nodes.Count; i++)
             {
-                var edge = graph.EdgeGeometry(nodes[i - 1], nodes[i], maxBand, waterState,
+                var edge = graph.EdgeGeometry(nodes[i - 1], nodes[i], out string edgeId, maxBand, waterState,
                     unlockedInfrastructure, wadingCeilingMeters);
                 if (edge == null || edge.Count == 0) continue;
+                edgeIds.Add(edgeId);
                 for (int w = 0; w < edge.Count; w++)
                     Append(ref road, points, ref lastX, ref lastZ, edge[w].x, edge[w].z);
             }
@@ -142,6 +172,11 @@ namespace Wayfinder.Campaign
                 estimate.Note = "authored route detours too far";
                 return estimate;
             }
+            if (fromSnap + toSnap > road * MaxAccessShare)
+            {
+                estimate.Note = "road is too far from the ends to serve this trip";
+                return estimate;
+            }
 
             estimate.HasRoad = true;
             estimate.RoadMeters = road;
@@ -149,6 +184,8 @@ namespace Wayfinder.Campaign
             estimate.FromNodeId = fromId;
             estimate.ToNodeId = toId;
             estimate.Note = string.Empty;
+            estimate.EdgeIds.AddRange(edgeIds);
+            estimate.RoadKnown = knowledge != null && knowledge.KnowsAll(edgeIds);
             estimate.SetPoints(points);
             return estimate;
         }

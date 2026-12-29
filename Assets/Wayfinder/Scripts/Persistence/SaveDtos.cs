@@ -126,6 +126,11 @@ namespace Wayfinder.Persistence
         public int nextCustomMarkerIndex = 1;
         /// <summary>Marker the route line points at, or empty. Additive (D-027).</summary>
         public string routeTargetMarkerId = "";
+        /// <summary>
+        /// Authored route edges the player has actually driven (§13.4 "known route"),
+        /// sorted, additive — an older save simply knows no roads, which is correct.
+        /// </summary>
+        public List<string> drivenRouteEdgeIds = new List<string>();
     }
 
     [Serializable]

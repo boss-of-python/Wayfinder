@@ -226,6 +226,19 @@ namespace Wayfinder.Campaign
             "vertical_slice.json", "sites.json", "contracts.json", "relics.json", "streaming_assets.json"
         };
 
+        /// <summary>
+        /// Files the runtime can use but must not require: a minimal test content directory
+        /// has no route network and everything still loads (§6.2, KI-030).
+        /// </summary>
+        public static readonly string[] OptionalFiles = { "routes.json" };
+
+        /// <summary>
+        /// Raw authored route network (§6.2), empty when the content has none. Kept as
+        /// JSON text so the engine-free content layer does not take a dependency on
+        /// <see cref="Wayfinder.World.MainlandRouteGraph"/>; the campaign parses it lazily.
+        /// </summary>
+        public string RoutesJson { get; private set; } = string.Empty;
+
         readonly Dictionary<string, CacheDefinition> _caches = new Dictionary<string, CacheDefinition>(StringComparer.Ordinal);
         readonly Dictionary<string, LandmarkDefinition> _landmarks = new Dictionary<string, LandmarkDefinition>(StringComparer.Ordinal);
         readonly Dictionary<string, GarageDefinition> _garages = new Dictionary<string, GarageDefinition>(StringComparer.Ordinal);
@@ -270,6 +283,11 @@ namespace Wayfinder.Campaign
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var name in RequiredFiles)
                 files[name] = File.ReadAllText(Path.Combine(contentDirectory, name));
+            foreach (var name in OptionalFiles)
+            {
+                string path = Path.Combine(contentDirectory, name);
+                if (File.Exists(path)) files[name] = File.ReadAllText(path);
+            }
             return FromJson(files);
         }
 
@@ -286,6 +304,8 @@ namespace Wayfinder.Campaign
             CraftingService.LoadRecipes(ParseRecipes(JArray.Parse(files["recipes.json"])));
 
             var content = new CampaignContent();
+            if (files.TryGetValue("routes.json", out var routesJson) && !string.IsNullOrEmpty(routesJson))
+                content.RoutesJson = routesJson;
             foreach (var entry in ParseVehicles(JArray.Parse(files["vehicles.json"])))
                 content._vehicles[entry.Id] = entry;
 

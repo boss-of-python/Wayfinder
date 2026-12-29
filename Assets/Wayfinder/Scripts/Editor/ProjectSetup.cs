@@ -121,6 +121,16 @@ namespace Wayfinder.Editor
                 File.Copy(CanonicalContentDir + "/" + name, destination, true);
                 AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
             }
+            // KI-030: the authored road network ships with the build, so the map can draw
+            // real roads without a streamer scene. Optional — absence is not an error.
+            foreach (var name in Wayfinder.Campaign.CampaignContent.OptionalFiles)
+            {
+                string source = CanonicalContentDir + "/" + name;
+                if (!File.Exists(source)) continue;
+                string destination = CampaignContentResourcesDir + "/" + name;
+                File.Copy(source, destination, true);
+                AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
+            }
             Debug.Log($"[Wayfinder] Campaign content copied to {CampaignContentResourcesDir}.");
         }
 

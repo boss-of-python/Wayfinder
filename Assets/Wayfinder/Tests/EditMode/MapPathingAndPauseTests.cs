@@ -115,11 +115,21 @@ namespace Wayfinder.Tests
             Assert.IsFalse(far.HasRoad, "case 3 (far endpoints): " + far.Note);
             StringAssert.Contains("beyond the road network", far.Note);
 
-            // 4. A road that detours wildly loses to the straight line.
+            // 4. A road that detours wildly loses to the straight line (a long trip, so the
+            //    short-trip rule below is not what rejects it).
             var detour = MainlandRouteGraph.FromJson(DetourNetwork);
-            var silly = RoutePlanner.Plan(detour, 1024f, 2400f, 1124f, 2400f);
+            var silly = RoutePlanner.Plan(detour, 1124f, 2400f, 3024f, 2400f);
             Assert.IsFalse(silly.HasRoad, "case 4 (detour): " + silly.Note);
             StringAssert.Contains("detours too far", silly.Note);
+
+            // 5. A short hop is never pinned to the network: walking distance is not a route.
+            var hop = RoutePlanner.Plan(network, 1024f, 2400f, 1124f, 2400f);
+            Assert.IsFalse(hop.HasRoad, "case 5 (short trip): " + hop.Note);
+            StringAssert.Contains("too short", hop.Note);
+
+            // 6. A genuine river-crossing detour still wins over open ground.
+            var crossing = RoutePlanner.Plan(network, 1034f, 2400f, 3014f, 2400f);
+            Assert.IsTrue(crossing.HasRoad, "case 6 (long trip on the network): " + crossing.Note);
         }
 
         [Test]
@@ -170,10 +180,91 @@ namespace Wayfinder.Tests
 
                 s.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
                 var planned = MapScreenModel.Build(map);
-                Assert.IsTrue(planned.RouteIsRoad, "a legal authored route is drawn solid");
+                Assert.IsTrue(planned.RouteIsRoad, "a legal authored route follows the road");
+                Assert.IsFalse(planned.RouteIsKnown, "but the player has not driven it yet");
                 Assert.Greater(planned.RoutePoints.Count, 2, "the polyline follows the road nodes");
-                StringAssert.Contains("by road (solid)", planned.RouteLine);
+                StringAssert.Contains("not yet driven (faint)", planned.RouteLine);
                 Assert.Greater(planned.RouteMeters, 0f);
+
+                // Drive the road: standing on it is what makes it a known route (§13.4).
+                CampaignTestKit.DriveTo(s, 1034f, 2400f);
+                CampaignTestKit.DriveTo(s, 2024f, 2400f);
+                var known = MapScreenModel.Build(map);
+                Assert.IsTrue(known.RouteIsRoad);
+                Assert.IsTrue(known.RouteIsKnown, "the edge under the wheels has been driven");
+                StringAssert.Contains("driven before (solid)", known.RouteLine);
+            }
+            finally
+            {
+                DeleteRoot(root);
+            }
+        }
+
+        [Test]
+        public void CanonicalContentShipsTheRouteNetwork_AndTheSessionParsesItLazily()
+        {
+            // KI-030: content, Resources copy and CampaignHost all carry routes.json, so a
+            // scene with no streamer still has a network to plan over.
+            CollectionAssert.Contains(CampaignContent.OptionalFiles, "routes.json");
+            Assert.IsTrue(Content.RoutesJson.Length > 0, "canonical content ships the route network");
+
+            string root = NewTempRoot();
+            try
+            {
+                var s = NewGame(new SaveService(root));
+                Assert.IsNull(s.Routes, "nothing attached yet");
+                var graph = s.EnsureRoutes();
+                Assert.IsNotNull(graph, "the session parses the content's routes on demand");
+                Assert.AreEqual(26, graph.Polylines.Count, "the authored network");
+                Assert.AreEqual(22, graph.Nodes.Count);
+
+                // Somewhere on that network a real journey plans as a road route.
+                int routable = 0;
+                foreach (var a in graph.Nodes)
+                    foreach (var b in graph.Nodes)
+                    {
+                        if (RoutePlanner.Distance(a.x, a.z, b.x, b.z) < 800f) continue;
+                        if (RoutePlanner.Plan(graph, a.x, a.z, b.x, b.z).HasRoad) routable++;
+                    }
+                Assert.Greater(routable, 0, "distant node pairs route over the authored network");
+            }
+            finally
+            {
+                DeleteRoot(root);
+            }
+        }
+
+        [Test]
+        public void RouteKnowledge_IsLearnedByDrivingAndSurvivesSaveAndReload()
+        {
+            string root = NewTempRoot();
+            try
+            {
+                var saves = new SaveService(root);
+                var s = NewGame(saves);
+                Ok(s.Depart(), "depart");
+                s.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
+
+                // Not on the road: nothing learned.
+                CampaignTestKit.DriveTo(s, 1034f, 3000f);
+                Assert.AreEqual(0, s.RouteKnowledge.Count, "standing in the trees teaches no road");
+
+                CampaignTestKit.DriveTo(s, 1034f, 2400f);
+                Assert.IsTrue(s.RouteKnowledge.Knows("e.ab"), "the edge under the wheels is learned");
+                Assert.IsFalse(s.RouteKnowledge.Knows("e.bc"), "the next edge is still unknown");
+                CampaignTestKit.DriveTo(s, 2200f, 2400f);
+                Assert.IsTrue(s.RouteKnowledge.Knows("e.bc"));
+
+                // Saved as a stable sorted list and restored on load.
+                Assert.AreEqual(SaveResultStatus.Saved, s.SaveNow().Status, "save");
+                var reloaded = Reload(root);
+                reloaded.Routes = MainlandRouteGraph.FromJson(SimpleNetwork);
+                CollectionAssert.AreEqual(new[] { "e.ab", "e.bc" }, reloaded.RouteKnowledge.Sorted());
+
+                // Re-baking the network drops edges that no longer exist instead of corrupting the set.
+                reloaded.RouteKnowledge.Restore(new[] { "e.ab", "edge.that.was.deleted" });
+                Assert.AreEqual(1, reloaded.RouteKnowledge.PruneTo(reloaded.Routes));
+                Assert.AreEqual(1, reloaded.RouteKnowledge.Count);
             }
             finally
             {
