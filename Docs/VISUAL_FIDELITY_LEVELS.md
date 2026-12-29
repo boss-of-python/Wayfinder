@@ -179,6 +179,11 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
   (average, 1% and 0.1% low — the tail counting bug KI-058 was found by that
   test). `headless_cs.py all` = 0 errors / 366 tests; `unity_type_check.py` =
   12 assemblies, 0 errors/0 warnings. **Nothing rendered has been measured.**
+- **Cloud-build fixes:** the 2026-12-29 Android build found one real compile
+  error that no headless gate could (KI-059: `ShadowsMidtonesHighlights`'s band
+  limits are `MinFloatParameter`, not `ClampedFloatParameter`); the stub was
+  wrong, the driver now matches URP 17. Stub shape is the one thing gate 6
+  cannot self-check.
 - **Verified headlessly (Phase A/B1 batch):** pure assemblies compile at warning
   level 4 / C# 9 with a .NET Standard 2.1 profile check; 28 new
   `VisualFidelityTests` pass (LEVEL 0 baseline contract, profile numbers

@@ -827,3 +827,32 @@ Gates for this batch: `headless_cs.py all` (0 errors, 366 tests),
 (7 gates). No frame rate or screenshot claim is made: KI-050 still gates those
 on the first real editor session, and KI-057 lists exactly what that session
 must confirm.
+
+## 2026-12-29 — cloud-build fix: split-tone band limits (KI-059)
+
+The first real Unity build after Phase B2 (`52529420845`, job `162518728387`)
+aborted with four `CS1503`s in `VisualFidelityDriver.cs`: the hand-written URP
+stubs had declared `ShadowsMidtonesHighlights`'s four band limits as
+`ClampedFloatParameter`, while URP 17 declares them as `MinFloatParameter`.
+Gate 6 type-checks against those stubs, so the mismatch was invisible headlessly
+— the cloud build is the only oracle for stub shape.
+
+Fix: stub corrected to `MinFloatParameter`, driver writes through
+`SetMin(MinFloatParameter)` with its own 0–1 clamp. Nothing else in the build
+failed: the other eight assemblies compiled, and there was no shader error and
+no `CreateImpl` exception, so the LEVEL 4–9 rendering questions of KI-057 are
+still open rather than answered.
+
+## 2026-12-29 (2) — first green Unity build, and the shader-stripping fix (KI-060)
+
+Run `52532730155` on the fix branch compiled **all 12 assemblies**, ran `ProjectSetup.Setup`
+cleanly (`completedUtc 13:49:25Z`, which exercises the new SSAO attach) and produced
+`Wayfinder-dev.apk` at 55,882,493 bytes. Auditing what that build actually proves
+turned up KI-060: the LEVEL 7 and LEVEL 8 shaders are resolved by `Shader.Find` and
+had no material, scene or `Resources` reference, so a player build would strip them
+and both levels would silently run their fallbacks on the phone while looking correct
+in the editor. `ProjectSetup` now pins those shaders into
+`GraphicsSettings.m_AlwaysIncludedShaders`.
+
+What the green build still does not prove: that URP applies the reflection-written SSAO
+settings, how any LEVEL looks, and every frame rate (KI-050/KI-057).
