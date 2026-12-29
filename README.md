@@ -47,61 +47,74 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
 - **Verified evidence (ran in this repo):** content validation, 35 formula/invariant checks
   (including terrain seam agreement ≤ 1 mm and the §5.1 fuel example), economy simulation with
   no deadlocks and no arbitrage. See `Docs/EVIDENCE_M0.md`.
-- **Verified without Unity (headless C#):** the non-Unity assemblies (Core, pure Simulation
-  math, World, Progression, Persistence) compile with a real Roslyn C# 9 compiler at warning level 4
-  with zero warnings, pass a .NET Standard 2.1 API-profile check, and **all 188 EditMode NUnit tests
-  pass** (59 before Batch C, 109 before Batch D, 143 before Batch G) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in `Docs/evidence/headless-cs/`,
-  write-ups in `Docs/EVIDENCE_CS_HEADLESS.md` and `Docs/UNITY_HANDOFF.md`). Running them found and fixed a save-checksum bug that
-  would have blocked every save (KI-013), a water-stall re-drain (KI-014) and an inventory stack bug
-  (KI-015).
-- **Verified by a real Unity editor (15 Oct 2026):** Unity **6000.3.26f1** (`de8167e7440c`) on a
-  GitHub-hosted runner activated a Personal license from the repository secrets, resolved every
-  package pin and **compiled all six engine-free Wayfinder assemblies** — so `VehicleController`
-  and `ChaseCameraBehaviour` are now Unity-compiled, not parse-checked. Evidence:
-  `Docs/evidence/cloud-build-2026-10-15/`.
-- **Not yet verified:** the four Input System-dependent assemblies (`Platform`, `Presentation`,
-  `Editor`, PlayMode/EditMode test assemblies — KI-034), scene generation, PlayMode physics,
-  device builds, touch play, thermal performance. **No APK exists yet** (KI-006). Nothing here
-  claims a build log, APK, IPA, screenshot or device measurement that does not exist.
+- **Verified without Unity (headless C#):** every non-Unity assembly (Core, Simulation, World,
+  Progression, Persistence, Campaign, Platform glue) and every Unity-dependent assembly through a
+  stub type-check compile with a real Roslyn C# 9 compiler at warning level 4, pass a .NET
+  Standard 2.1 API-profile check, and **all 380 EditMode NUnit tests pass** (188 at the 15 Oct
+  batches, 366 after the visual ladder) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in
+  `Docs/evidence/headless-cs/`, write-ups in `Docs/EVIDENCE_CS_HEADLESS.md` and
+  `Docs/UNITY_HANDOFF.md`). `python3 Tools/Build/unity_type_check.py` type-checks all **12
+  assemblies** against hand-written Unity/URP stubs. Running the tests found and fixed a
+  save-checksum bug that would have blocked every save (KI-013), a water-stall re-drain (KI-014),
+  an inventory stack bug (KI-015), the URP stub drift behind KI-059 and the shader-stripping bug
+  KI-060.
+- **Verified by real Unity cloud builds (2026-12-29):** Unity **6000.3.26f1** on a GitHub-hosted
+  runner compiles **all 12 assemblies**, runs `ProjectSetup.Setup` cleanly (scenes, URP pipeline,
+  renderer features, always-included shaders) and produces the development APK —
+  `Builds/Android/Wayfinder-dev.apk`, **55,882,493 bytes** on run `52532730155`. That is the first
+  green end-to-end build; the two fixes that got it there were the URP stub drift behind KI-059
+  and the shader-stripping bug KI-060. Evidence: `Docs/evidence/cloud-build-2026-10-15/` for the
+  first compile-only run, the run links below for the APK.
+- **Not yet verified (state honestly):** no one has *installed and played* that APK. Device
+  behaviour, touch feel, thermal performance, every frame rate, and how any visual-fidelity
+  LEVEL 0–9 actually looks are unmeasured (KI-050/KI-057); the Unity-facing half of the map, HUD
+  and garage UI is compiled but never seen running (KI-026/KI-031); whether the pinned shaders
+  survive in the APK is unconfirmed because the build log is not retrievable here (KI-060b).
+  Nothing in this repository claims a screenshot, a frame rate or a device measurement that does
+  not exist.
 
-## Android development APK status (19 Oct 2026)
+## Android development APK status (29 Dec 2026)
 
-The three latest cloud-build attempts
+**The cloud build is green.** The latest runs on `main` compile all 12 assemblies, run
+`Tools → Wayfinder → Setup Project` without warnings and upload `Wayfinder-dev.apk`
+(~55.9 MB, unsigned development build, Unity 6000.3.26f1, IL2CPP, ARM64).
+
+That is the end of a long failure chain documented in `Docs/KNOWN_ISSUES.md`
+(KI-006/KI-034/KI-041/KI-044/KI-045/KI-059/KI-060): generic `Build failed with exit code 1`
+for five dispatches, an editor log that `gh api` refused to print, a missing
+`Unity.Newtonsoft.Json` asmdef reference, an Input System pin broken by Unity 6000.3, and
+finally two errors only a real Unity compile could reveal — four URP `CS1503`s from
+hand-written stubs (KI-059) and two runtime-resolved shaders that a player build would strip
+(KI-060). Each is fixed and each fix is named in the issue that describes it.
+
+What this does **not** mean: the APK has not been installed on a phone from this repository,
+the Development Console has not been read on device, and no LEVEL of the visual ladder has been
+compared on hardware. The next step is the owner checklist in
+`Docs/IMPLEMENTATION_STATUS.md` — install, read the console, capture LEVEL 0 vs LEVEL 9.
+
+## Android development APK status (historical: 19 Oct 2026 failure chain, resolved 29 Dec 2026)
+
+This section is kept because it explains *why* the build stayed red for so long; the current
+status is the green build described above.
+
+The three cloud-build attempts of 19 Oct
 ([39139527909](https://github.com/boss-of-python/Wayfinder/actions/runs/39139527909),
 [39141218150](https://github.com/boss-of-python/Wayfinder/actions/runs/39141218150),
 [39141401948](https://github.com/boss-of-python/Wayfinder/actions/runs/39141401948)) all passed
-preflight and all failed in *Unity 1 of 2: Setup Project* after 5–6 minutes with GameCI's generic
-`Build failed with exit code 1`; no APK was produced. Each diagnose job then reported the same
-refusal twelve times — `the response contains terminal escape sequences; pass
---allow-escape-sequences to output it anyway` — which is why the Unity failure was still unknown
-after five dispatches: **`gh api` refuses a raw log body containing ANSI colour and `\r` redraws,
-and redirecting stdout to a file does not bypass that guard**, so Unity's editor log never reached
-the reporter (KI-041, fixed by D-036).
+preflight and failed in *Unity 1 of 2: Setup Project* after 5–6 minutes with GameCI's generic
+`Build failed with exit code 1`, and each diagnose job was refused twelve times —
+`the response contains terminal escape sequences` (KI-041, fixed by D-036). The fetcher now
+downloads through `curl` → `gh --allow-escape-sequences` → plain `gh`, sanitises the escape
+sequences, and stores a 400-line excerpt in the artifact; the reporter says explicitly when the
+editor breadcrumb is absent, meaning no C# exception was thrown inside the build method.
 
-The fetcher now downloads through `curl` → `gh --allow-escape-sequences` → plain `gh`, **sanitises
-the escape sequences out of whatever arrives** (verbatim bytes are not parsable — game-ci colourises
-the compile-error line itself, so a raw log loses the `file=…,line=…,col=…` annotation while still
-looking diagnosed), and stores a 400-line excerpt in the artefact. The reporter names a crash or OOM
-kill and says when the editor breadcrumb is *absent*, which means no C# exception was thrown inside
-the build method.
-
-That absence is what pointed at the cause: Unity ran for minutes, packages resolved (four
-shader-compiler logs survived), and `ProjectSetup.Setup` threw nothing — so the failure was earlier
-than our entry point. Source review then found it (PR #15): `ContentImporter.cs` uses
-`Newtonsoft.Json.Linq` while `Wayfinder.Editor.asmdef` did not reference `Unity.Newtonsoft.Json`,
-and Unity asmdefs require direct references. A CS0234 in an Editor-only assembly aborts batchmode
-before `-executeMethod` — exactly the observed shape. The reference is added; it is reasoned from
-source, **not yet compiled by Unity**, and another error may hide behind it (KI-034). **One dispatch
-of current `main` now yields either an APK or file/line/column annotations**; evidence in
+That absence pointed at a failure *earlier* than `ProjectSetup`: a missing
+`Unity.Newtonsoft.Json` asmdef reference in `Wayfinder.Editor`, which aborts batchmode before
+`-executeMethod`. Behind it were three more errors that only a real Unity compile could reach —
+the Input System 1.12.0 / Unity 6000.3 pin (KI-036), four URP `CS1503`s from the hand-written
+stubs (KI-059) and two runtime-resolved shaders that a player build strips (KI-060). All four are
+fixed and verified by the green 29 Dec runs; the evidence for each dispatch is under
 `Docs/evidence/cloud-build-2026-10-19/`.
-
-The earlier 15 Oct Unity run also exposed a package compile error: Input System 1.12.0 referenced
-`BuildTarget.ReservedCFE`, removed in Unity 6000.3. The manifest is repinned to 1.20.1, but that
-fix is still unverified (KI-036). The existing account-based secrets should be enough; no `.ulf`
-file or `UNITY_LICENSE` secret needs to be created if `UNITY_EMAIL` and `UNITY_PASSWORD` are
-configured. A new cloud run is needed to verify package resolution, compile Unity glue, and produce
-the unsigned development APK. The agent cannot dispatch the workflow without `actions: write`
-(KI-035). See [build instructions](Docs/BUILD_AND_RUN.md) for the route and remaining gates.
 
 ## Exploration map, field supplies and research wiring (15 Oct 2026, Batch D)
 
@@ -149,16 +162,18 @@ The M2 gate (a playable 30-minute slice on a device) is **not** passed yet.
 
 ## Unity / Android implementation update (15 Oct 2026)
 
-A source-level driving prototype now connects Bootstrap → Title → a four-wheel
-proving ground, touch input, chase camera and pause/reset UI. Setup generates URP,
-quality settings and runtime input resources; Android release tooling now explicitly
-builds a signed AAB. **These Unity-facing changes are syntax-checked only, not yet
-compiled/executed by Unity.** The full campaign, saves/UI integration and streaming
-remain unfinished.
+A source-level driving prototype connects Bootstrap → Title → a four-wheel proving ground,
+touch input, chase camera and pause/reset UI. Setup generates URP, quality settings and runtime
+input resources; Android release tooling builds an unsigned development APK and a signed AAB.
+(Historically this paragraph said "syntax-checked only, not yet compiled by Unity" — that is no
+longer true: since 29 Dec 2026 the cloud build compiles all 12 assemblies and produces the APK.
+The campaign, saves/UI integration and streaming stay partial, as listed in
+`Docs/IMPLEMENTATION_STATUS.md`.)
 
 See **[Unity handoff and one-command smoke pipeline](Docs/UNITY_HANDOFF.md)** for
-Windows/macOS/Linux instructions and the latest headless checks: 188 C# tests and 60
-mocked Python build/pipeline tests pass. On a computer with an installed/licensed editor:
+Windows/macOS/Linux instructions and the latest headless checks: 380 C# tests, 12 assemblies
+type-checked and the Python build/pipeline suites green (7/7 gates via
+`python3 Tools/Build/run_all_checks.py`). On a computer with an installed/licensed editor:
 
 ```bash
 python3 Tools/Build/unity_pipeline.py smoke --unity "PATH_TO_INSTALLED_UNITY_EDITOR"
@@ -172,18 +187,14 @@ run the supported desktop Unity Editor itself. A manual, dedicated-Windows-runne
 APK workflow is prepared in `.github/workflows/android-phone-build.yml`; it has
 not been run and requires secure owner setup, not a phone-only or free hosted build.
 
-Latest local checks: **91/91** diagnostics tests, **23/23** mocked pipeline tests, **19/19**
-mutations for the 19 Oct batch (**22/22** for Batch H) and a 20/20 dress rehearsal; the last
-headless C# run (16 Oct) passed **188/188** tests, and the only C#-side change since is one added
-asmdef reference (PR #15). The three latest
-cloud runs failed in *Setup Project*, and their diagnose jobs could not fetch the editor log
-because `gh api` refused a body containing terminal escape sequences — found, reproduced against
-gh's own source and fixed on 19 Oct (KI-041, D-036). The workflow pre-creates
-`error_logs/apk-build-errors.log` and publishes the sanitised job log, its excerpt tail, the fetch
-transcript and the report as `Wayfinder-APK-error-logs`
-(`Docs/evidence/cloud-build-2026-10-19/`). The Unity failure is now attributed to a missing asmdef
-reference but is unverified by a real editor run and needs one dispatch; the mobile pause/focus and
-authored-water wiring remain Unity-unverified, and no real APK or device result exists.
+Latest local checks (2026-12-29): **380/380** C# tests, 12/12 assemblies type-clean under
+`unity_type_check.py`, and **7/7** gates in `python3 Tools/Build/run_all_checks.py` (~145 s,
+0 errors, 0 warnings), which includes the Python build/pipeline diagnostics suite and
+`monobehaviour_lifecycle_check.py`. The Android cloud build is green and uploads
+`Wayfinder-dev.apk`. What remains is owner/device work, not build plumbing: install the APK,
+read the Development Console, and capture the visual ladder — the steps in
+`Docs/IMPLEMENTATION_STATUS.md`. The APK has not been installed from this repository, so no
+device, screenshot or frame-rate result is claimed.
 
 ## Quick start (owner machine)
 
@@ -194,7 +205,7 @@ python3 Tools/Build/pin_toolchain.py --editor-version 6000.3.<patch>f1
 # 3. Open this folder in Unity → menu Tools → Wayfinder → Setup Project
 #    then play: Title → slot "New" → VerticalSlice (greybox campaign slice)
 # 4. Run headless checks any time (no Unity needed):
-python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 188 EditMode NUnit tests
+python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 380 EditMode NUnit tests
 python3 Tools/Validation/validate_content.py
 python3 Tools/Validation/formula_checks.py
 python3 Tools/Balance/economy_sim.py

@@ -173,7 +173,9 @@ Shader "Wayfinder/InstancedLit"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling
+            // No "assumeuniformscaling": the scatter batches include stretched props
+            // (tall thin lamp posts, flat wide ledges, long wires), and telling Unity to
+            // skip the inverse-transpose normal path skews their lighting.
             ENDHLSL
         }
 
