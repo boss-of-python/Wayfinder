@@ -1043,3 +1043,32 @@ silence one-shots"), the accessibility pass with the honest note that a screen r
 (KI-064), localization fallback, lifecycle/pause regressions, offline/thermal observation, and a
 reporting template that refuses to convert impressions into frame rates.
 
+## 2026-12-29 (7) — post-PR #52 audit: the audio clip leak, and the record of what has actually been built
+
+The post-#52 audit found one real defect in Phase D's audio and one stale document.
+
+**KI-067 / REM-001 — runtime `AudioClip`s leaked on every scene unload.** `ProceduralAudio` builds its
+clips with `AudioClip.Create`, which creates a native object that Unity does **not** free when a scene
+unloads. `AmbientAudioView.ReplaceClip` destroyed only the bed it replaced; neither audio view had an
+`OnDestroy`, so each `Title → VerticalSlice → WorldShell` round trip dropped the engine, tyre, impact,
+winch, biome-bed and rain clips. The leak is invisible here by construction: the editor process outlives
+the scene, the headless suite never creates an `AudioSource`, and one launch-to-exit session looks fine.
+`ProceduralAudio.ReleaseSource(AudioSource)` now stops the source, detaches the clip and destroys it;
+both views release every source in `OnDestroy` and null the fields. Regression covers both halves —
+`AudioClipLifetimeTests` (headless, reads the view sources; a mutation check confirmed it fails when one
+`ReleaseSource` line is removed) and `AudioClipLifetimePlayModeTests` (real teardown, editor-run only).
+
+**REM-002 — stale text.** KI-060's "Resolved" paragraph still described a three-shader pin while the
+catalog pins nine; it now names `RuntimeShaderCatalog.Pinned` and explains why `Standard` stays optional.
+KI-064…KI-066 were dated 2026-12-27 (the authoring date) rather than the 2026-12-29 run date and are now
+aligned.
+
+**Cloud-build record, corrected.** The audit's REM-003 says everything merged in PR #48–#52 has not been
+compiled by real Unity. That is no longer true for #51 and #52: both PRs ran the Android APK workflow on
+the branch, and both were green before merge — run `52564796976` (13 m 53 s) and run `52567776964`
+(14 m 08 s), each compiling all 12 assemblies with Unity 6000.3.26f1, running `ProjectSetup.Setup` and
+producing `Wayfinder-dev.apk`. What those runs still do **not** prove is unchanged: nobody has installed
+the APK, so LEVEL parity, frame times, thermal behaviour, how the placeholder audio sounds and whether a
+screen reader speaks the labels all remain open (`Docs/DEVICE_CHECKLIST.md`, REM-003/005/006/011).
+
+Tests: 400/400 (+3: two clip-lifetime rules and the `ReleaseSource` contract).

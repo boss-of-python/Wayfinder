@@ -34,6 +34,18 @@ namespace Wayfinder.Presentation
         float _tyreGain;
 
         public string LastNote { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// The clips currently held by the sources. Exposed so the lifetime test can prove that
+        /// teardown destroys them (REM-001) and so the debug overlay can show what is playing.
+        /// </summary>
+        public AudioClip[] Clips => new[]
+        {
+            _engine != null ? _engine.clip : null,
+            _tyre != null ? _tyre.clip : null,
+            _impact != null ? _impact.clip : null,
+            _winch != null ? _winch.clip : null,
+        };
         /// <summary>Current engine mix, exposed for the driver's debug overlay.</summary>
         public AudioMix EngineMix { get; private set; }
         /// <summary>Current tyre mix.</summary>
@@ -74,9 +86,24 @@ namespace Wayfinder.Presentation
             PushVolumes();
         }
 
+        void OnDestroy()
+        {
+            // REM-001: the clips are native objects created by ProceduralAudio, and a scene
+            // unload does not free them — release them here or every Title <-> slice round trip
+            // leaks audio memory on the phone.
+            ProceduralAudio.ReleaseSource(_engine);
+            ProceduralAudio.ReleaseSource(_tyre);
+            ProceduralAudio.ReleaseSource(_impact);
+            ProceduralAudio.ReleaseSource(_winch);
+            _engine = null;
+            _tyre = null;
+            _impact = null;
+            _winch = null;
+        }
+
         void Update()
         {
-            if (controller == null) return;
+            if (controller == null || _engine == null || _tyre == null) return;
 
             float speedKph = controller.SpeedKph;
             float throttle = Mathf.Clamp01(InputThrottle());
@@ -105,7 +132,7 @@ namespace Wayfinder.Presentation
             }
             _lastCompression = compression;
 
-            if (controller.HasWinch)
+            if (controller.HasWinch && _winch != null)
             {
                 float tension = Mathf.Clamp01(controller.WinchTension01);
                 if (tension > 0.01f)

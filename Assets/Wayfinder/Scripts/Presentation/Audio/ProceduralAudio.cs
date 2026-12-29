@@ -99,6 +99,24 @@ namespace Wayfinder.Presentation
             return clip;
         }
 
+        /// <summary>
+        /// Stops a source and destroys the clip it was holding (REM-001).
+        ///
+        /// <see cref="AudioClip.Create"/> makes a native object; Unity does not collect it when a
+        /// scene unloads, so a view that builds its clips in <c>Awake</c> must release them in
+        /// <c>OnDestroy</c> or every Title -> VerticalSlice -> WorldShell round trip leaks audio
+        /// memory on the device. The clip is detached from the source before it is destroyed so a
+        /// late callback cannot read a destroyed object.
+        /// </summary>
+        public static void ReleaseSource(AudioSource source)
+        {
+            if (source == null) return;
+            source.Stop();
+            var clip = source.clip;
+            source.clip = null;
+            if (clip != null) UnityEngine.Object.Destroy(clip);
+        }
+
         static void FadeSeam(float[] data, int fadeSamples)
         {
             if (fadeSamples <= 0) return;
