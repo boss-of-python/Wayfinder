@@ -46,6 +46,8 @@ namespace UnityEditor
 
     public static class EditorApplication
     {
+        public static void EnterPlaymode() => throw new NotImplementedException();
+        public static void ExitPlaymode() => throw new NotImplementedException();
         public static bool isPlaying { get; set; }
         public static bool isPaused { get; set; }
         public static bool isPlayingOrWillChangePlaymode => throw new NotImplementedException();
@@ -66,6 +68,7 @@ namespace UnityEditor
 
     public static class EditorUtility
     {
+        public static void RevealInFinder(string path) => throw new NotImplementedException();
         public static void DisplayDialog(string title, string message, string ok) => throw new NotImplementedException();
         public static bool DisplayDialog(string title, string message, string ok, string cancel) => throw new NotImplementedException();
         public static void SetDirty(UnityEngine.Object target) => throw new NotImplementedException();
@@ -78,6 +81,8 @@ namespace UnityEditor
 
     public static class AssetDatabase
     {
+        public static void AddObjectToAsset(UnityEngine.Object objectToAdd, UnityEngine.Object assetObject) => throw new NotImplementedException();
+        public static void RemoveObjectFromAsset(UnityEngine.Object objectToRemove) => throw new NotImplementedException();
         public static void Refresh() => throw new NotImplementedException();
         public static void ImportAsset(string path) => throw new NotImplementedException();
         public static void ImportAsset(string path, ImportAssetOptions options) => throw new NotImplementedException();

@@ -790,8 +790,13 @@ namespace Wayfinder.Editor
             for (int i = 0; i < fleet.Length; i++)
             {
                 Vector3 bayOrigin = origin + new Vector3(i * 4.2f, 0f, 0f);
-                SpawnAsset(fleetRoot, StreamingAssetBindings.ChassisForVehicle(fleet[i].vehicleId),
+                var chassis = SpawnAsset(fleetRoot, StreamingAssetBindings.ChassisForVehicle(fleet[i].vehicleId),
                     fleet[i].label + "_Chassis", bayOrigin, fleet[i].color, addCollider: true, catalog: catalog);
+                // Parked fleet rigs get the same contact shadow and lamps as the hero
+                // (prompts 5 and 7: "all four vehicle rigs"); they have no wheels, so
+                // articulation is zero and no spray is ever emitted for them.
+                chassis.AddComponent<VehicleGroundShadow>();
+                chassis.AddComponent<VehicleLightRig>();
                 for (int w = 0; w < wheelOffsets.Length; w++)
                 {
                     var wheelGo = SpawnAsset(fleetRoot, StreamingAssetBindings.WheelForVehicle(fleet[i].vehicleId),
@@ -894,6 +899,13 @@ namespace Wayfinder.Editor
                 catalog: catalog,
                 meshResolver: ProjectSetup.LoadOrCreateStreamingMeshAsset);
 
+            // Phase B2 rig visuals (KI-055/KI-051): the soft contact shadow under the
+            // chassis, the HDR head/tail lamps plus their two forward spots, and the
+            // pooled wheel spray. All three are inert until the driver raises LEVEL 4
+            // (shadow), LEVEL 6 (lamps) and LEVEL 8 (spray); none touches physics.
+            go.AddComponent<VehicleGroundShadow>();
+            go.AddComponent<VehicleLightRig>();
+            go.AddComponent<WheelSprayView>();
             return controller;
         }
 

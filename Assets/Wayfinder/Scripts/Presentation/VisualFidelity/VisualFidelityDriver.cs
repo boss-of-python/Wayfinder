@@ -68,6 +68,7 @@ namespace Wayfinder.Presentation
         bool _motionBlurTried;
         ReflectionProbe _probe;
         bool _probeCreatedByDriver;
+        bool _probeRendered;
 
         // Prompt 4: sky environment (PMREM) + height fog.
         Material _skyboxMaterial;
@@ -109,19 +110,26 @@ namespace Wayfinder.Presentation
         bool _hasOrigUrpShadows;
         bool _warnedMissingUrpAsset;
 
-        // Weather streaks (LEVEL 8).
-        Mesh _weatherMesh;
-        Material _weatherMaterial;
-        Vector3[] _weatherOffsets;
-        float[] _weatherSpeeds;
-        Matrix4x4[] _weatherChunk = new Matrix4x4[1023];
+        // Weather streaks (LEVEL 8) are drawn by WeatherStreaksView; the driver only
+        // advances time and hands the view its level/tier.
+        WeatherStreaksView _weatherView;
         float _weatherTime;
-        Vector3 _weatherDrift;
         Vector3 _lastVehiclePos;
         float _vehicleSpeedKph;
         float _shakeTime;
         Vector3 _cameraShakeOffset;
-        bool _warnedWeatherInstancing;
+
+        // Phase B2 systems (prompts 5-10).
+        AmbientOcclusionSettings _aoSettings;
+        string _aoNote = "ao idle";
+        WetGroundApplication _wetGround;
+        readonly WetGroundMaterials _wetMaterials = new WetGroundMaterials();
+        bool _wetCaptured;
+        DynamicLightRig _lightRig;
+        WheelSprayView _sprayView;
+        VehicleGroundShadow[] _groundShadows = System.Array.Empty<VehicleGroundShadow>();
+        ShadowsMidtonesHighlights _splitToning;
+        SplitToneGrade _grade;
 
         void Awake()
         {
@@ -133,7 +141,7 @@ namespace Wayfinder.Presentation
             _forestView = FindFirstObjectByType<ForestSceneryView>();
             CaptureOriginals();
             EnsureVolume();
-            EnsureWeatherAssets();
+            EnsureFidelityViews();
             if (vehicleBody != null) _lastVehiclePos = vehicleBody.position;
         }
 
@@ -245,6 +253,19 @@ namespace Wayfinder.Presentation
             if (_forestView != null)
                 line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
                     ", forest {0} instances / {1} draws", _forestView.InstanceCount, _forestView.DrawCallCount);
+            // Prompts 5-10: the AO/wet/light/weather state, so the HUD and the build
+            // log can prove what each LEVEL actually switched on (KI-050's rule).
+            if (_aoSettings.Enabled) line += ", ao " + _aoNote;
+            if (_wetGround.Enabled)
+                line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ", wet {0:0.##}", _wetGround.Wetness);
+            if (_lightRig != null && _lightRig.lightsActive)
+                line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ", {0} real lights", _lightRig.ActiveLightCount);
+            if (_weatherView != null && _weatherView.ActiveCount > 0)
+                line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ", weather {0} x{1}", _weatherView.ActiveMode, _weatherView.ActiveCount);
+            if (_grade.Enabled) line += ", " + _grade;
             return line;
         }
 
@@ -332,11 +353,44 @@ namespace Wayfinder.Presentation
 
             ApplyProbe(profile);
 
+            // Prompts 5-10: AO + contact shadow, wet ground, real-light pool,
+            // weather/spray budgets, split-tone grade.
+            ApplyAmbientOcclusion(profile);
+            ApplyWetGround(profile);
+            ApplyFidelityViews(profile);
             // Camera weight (prompt 9): extra follow lag from LEVEL 8 only.
             if (chaseCamera != null && _captured)
             {
                 chaseCamera.positionSmoothingSeconds = _origChaseSmoothing + profile.CameraLagSeconds;
             }
+        }
+
+        /// <summary>
+        /// KI-055 debug frame: force the grade to a grey, sunless, bloom-free look so
+        /// an SSAO-only capture shows what the AO pass alone darkens. The next
+        /// <see cref="SetLevel"/> call rebuilds the grade from the profile, so this
+        /// never leaks into a normal frame.
+        /// </summary>
+        public void ApplyDebugGrade(float sunScale, float saturation, float bloom)
+        {
+            if (_colorAdjustments != null)
+            {
+                _colorAdjustments.active = true;
+                SetFloat(_colorAdjustments.saturation, saturation);
+                SetFloat(_colorAdjustments.postExposure, 0f);
+                SetFloat(_colorAdjustments.contrast, 0f);
+                if (_colorAdjustments.colorFilter != null)
+                {
+                    _colorAdjustments.colorFilter.overrideState = true;
+                    _colorAdjustments.colorFilter.value = Color.white;
+                }
+            }
+            if (_bloom != null)
+            {
+                _bloom.active = bloom > 0f;
+                if (bloom > 0f) SetFloat(_bloom.intensity, bloom);
+            }
+            if (_sun != null && sunScale >= 0f) _sun.intensity = _sun.intensity * sunScale;
         }
 
         void ApplyVolume(VisualFidelityProfile profile)
@@ -386,6 +440,23 @@ namespace Wayfinder.Presentation
                     }
                 }
             }
+            // Prompt 10 / KI-054: true split-toning through URP's native
+            // ShadowsMidtonesHighlights component (LEVEL 9 only).
+            if (_splitToning != null)
+            {
+                _grade = SplitToneGrade.FromProfile(profile);
+                _splitToning.active = _grade.Enabled;
+                if (_grade.Enabled)
+                {
+                    SetVector4(_splitToning.shadows, new Vector4(_grade.ShadowR, _grade.ShadowG, _grade.ShadowB, 0f));
+                    SetVector4(_splitToning.midtones, new Vector4(_grade.MidtoneR, _grade.MidtoneG, _grade.MidtoneB, 0f));
+                    SetVector4(_splitToning.highlights, new Vector4(_grade.HighlightR, _grade.HighlightG, _grade.HighlightB, 0f));
+                    SetClamped(_splitToning.shadowsStart, SplitToneGrade.ShadowsStart, 0f, 1f);
+                    SetClamped(_splitToning.shadowsEnd, SplitToneGrade.ShadowsEnd, 0f, 1f);
+                    SetClamped(_splitToning.highlightsStart, SplitToneGrade.HighlightsStart, 0f, 1f);
+                    SetClamped(_splitToning.highlightsEnd, SplitToneGrade.HighlightsEnd, 0f, 1f);
+                }
+            }
             if (_vignette != null)
             {
                 bool on = profile.Has(VisualFeature.FilmGrade);
@@ -412,6 +483,20 @@ namespace Wayfinder.Presentation
             if (parameter == null) return;
             parameter.overrideState = true;
             parameter.value = value;
+        }
+
+        static void SetVector4(Vector4Parameter parameter, Vector4 value)
+        {
+            if (parameter == null) return;
+            parameter.overrideState = true;
+            parameter.value = value;
+        }
+
+        static void SetClamped(ClampedFloatParameter parameter, float value, float min, float max)
+        {
+            if (parameter == null) return;
+            parameter.overrideState = true;
+            parameter.value = Mathf.Clamp(value, min, max);
         }
 
         static Color ToColor(LinearRgb rgb) => new Color(rgb.R, rgb.G, rgb.B, 1f);
@@ -545,7 +630,9 @@ namespace Wayfinder.Presentation
             _vignette = _profile.Add<Vignette>(true);
             _filmGrain = _profile.Add<FilmGrain>(true);
             _chromaticAberration = _profile.Add<ChromaticAberration>(true);
-        }
+            // KI-054: URP has no SplitToning; ShadowsMidtonesHighlights is its
+            // native equivalent and is what LEVEL 9's teal/amber grade writes to.
+            _splitToning = _profile.Add<ShadowsMidtonesHighlights>(true);        }
 
         /// <summary>
         /// URP's MotionBlur volume component by reflection: present in recent
@@ -645,7 +732,20 @@ namespace Wayfinder.Presentation
                 }
                 _probe.enabled = true;
                 _probe.intensity = profile.SkyEnvironmentIntensity;
-                if (_probe.refreshMode == ReflectionProbeRefreshMode.ViaScripting) _probe.RenderProbe();
+                // Prompt 6: the probe follows the camera and only re-renders after the
+                // vehicle has moved far enough that a stale reflection would show.
+                // Refreshing every frame is what melts a phone's battery, and
+                // snapping the probe to the camera each frame makes reflections swim.
+                Vector3 focus = vehicleBody != null ? vehicleBody.position
+                    : (_cam != null ? _cam.transform.position : _probe.transform.position);
+                float refreshDistance = WetGroundApplication.ProbeRefreshDistanceMeters(ActiveTier());
+                bool moved = Vector3.Distance(focus, _probe.transform.position) > Mathf.Max(0.5f, refreshDistance);
+                if (moved) _probe.transform.position = new Vector3(focus.x, focus.y + 1.2f, focus.z);
+                if (_probe.refreshMode == ReflectionProbeRefreshMode.ViaScripting && (moved || !_probeRendered))
+                {
+                    _probe.RenderProbe();
+                    _probeRendered = true;
+                }
             }
             else if (_probe != null)
             {
@@ -655,35 +755,84 @@ namespace Wayfinder.Presentation
             }
         }
 
-        void EnsureWeatherAssets()
+        /// <summary>
+        /// Creates or adopts the Phase B2 views exactly once. They are MonoBehaviours
+        /// on the camera/vehicle object, so nothing here allocates per level switch
+        /// (the KI-056 lifecycle rule: never build engine objects in field
+        /// initialisers, only in Awake/Start or an explicit ensure method).
+        /// </summary>
+        void EnsureFidelityViews()
         {
-            _weatherMesh = VisualMeshFactory.UnitBox();
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null)
-            {
-                Debug.LogWarning("[Wayfinder] URP Unlit shader missing; weather particles cannot be rendered transparently.");
-                return;
-            }
-            _weatherMaterial = new Material(shader) { name = "WayfinderWeather" };
-            _weatherMaterial.enableInstancing = true;
-            _weatherMaterial.SetColor("_BaseColor", new Color(0.75f, 0.82f, 0.95f, 0.12f));
-            _weatherMaterial.SetFloat("_Surface", 1f);
-            _weatherMaterial.SetFloat("_Blend", 0f);
-            _weatherMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            _weatherMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            _weatherMaterial.SetFloat("_ZWrite", 0f);
-            _weatherMaterial.SetOverrideTag("RenderType", "Transparent");
-            _weatherMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            _weatherMaterial.renderQueue = (int)RenderQueue.Transparent;
+            _weatherView = GetComponent<WeatherStreaksView>();
+            if (_weatherView == null) _weatherView = gameObject.AddComponent<WeatherStreaksView>();
+            _weatherView.driver = this;
 
-            var rng = new StableRandom((ulong)VisualFidelity.CanonicalVisualSeed ^ 0x51AB33UL);
-            _weatherOffsets = new Vector3[3000];
-            _weatherSpeeds = new float[3000];
-            for (int i = 0; i < _weatherOffsets.Length; i++)
+            _lightRig = GetComponent<DynamicLightRig>();
+            if (_lightRig == null) _lightRig = gameObject.AddComponent<DynamicLightRig>();
+            _lightRig.driver = this;
+
+            _sprayView = vehicleBody != null ? vehicleBody.GetComponent<WheelSprayView>() : null;
+            if (_sprayView == null && vehicleBody != null) _sprayView = vehicleBody.gameObject.AddComponent<WheelSprayView>();
+            if (_sprayView != null) _sprayView.driver = this;
+
+            _groundShadows = FindObjectsByType<VehicleGroundShadow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        }
+
+        /// <summary>Prompt 5: SSAO + the soft contact shadow under every rig.</summary>
+        void ApplyAmbientOcclusion(VisualFidelityProfile profile)
+        {
+            _aoSettings = AmbientOcclusionSettings.FromProfile(profile, ActiveTier());
+            string note;
+            AmbientOcclusionController.Apply(_aoSettings, out note);
+            _aoNote = note;
+
+            if (_groundShadows == null || _groundShadows.Length == 0)
+                _groundShadows = FindObjectsByType<VehicleGroundShadow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < _groundShadows.Length; i++)
+                if (_groundShadows[i] != null) _groundShadows[i].Apply(_aoSettings);
+        }
+
+        /// <summary>
+        /// Prompt 6: publishes the wet-ground globals the Wayfinder shaders read and
+        /// re-tunes the stock URP Lit ground materials (smoothness up, albedo down).
+        /// LEVEL &lt; 5 restores every captured original, so LEVEL 0 stays identical.
+        /// </summary>
+        void ApplyWetGround(VisualFidelityProfile profile)
+        {
+            _wetGround = WetGroundApplication.FromProfile(profile);
+            Shader.SetGlobalFloat(WetGroundApplication.WetnessGlobal, _wetGround.Wetness);
+            Shader.SetGlobalFloat(WetGroundApplication.PuddleRoughnessGlobal, _wetGround.PuddleRoughness);
+            Shader.SetGlobalFloat(WetGroundApplication.DampRoughnessGlobal, _wetGround.DampRoughness);
+            Shader.SetGlobalFloat(WetGroundApplication.DarkenGlobal, _wetGround.AlbedoMultiplier);
+            // KI-051: the ripple normal perturbation and the mirrored planar pass are
+            // still pending; the globals below let a future ground shader opt in.
+            Shader.SetGlobalFloat("_WayfinderRippleStrength",
+                profile.Has(VisualFeature.WeatherAndMotion) ? 1f : 0f);
+
+            if (!_wetCaptured)
             {
-                _weatherOffsets[i] = new Vector3(
-                    rng.Range(-22f, 22f), rng.Range(0f, 22f), rng.Range(-22f, 22f));
-                _weatherSpeeds[i] = rng.Range(8f, 14f);
+                _wetCaptured = true;
+                _wetMaterials.Capture(FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+            }
+            _wetMaterials.Apply(_wetGround);
+        }
+
+        /// <summary>Prompts 7-9: pooled lights, vehicle lamps, weather and spray budgets.</summary>
+        void ApplyFidelityViews(VisualFidelityProfile profile)
+        {
+            if (_lightRig != null) _lightRig.Configure(profile, ActiveTier());
+            if (_sprayView != null) _sprayView.Configure(profile, ActiveTier());
+
+            var lights = FindObjectsByType<VehicleLightRig>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+                if (lights[i] != null) lights[i].SetActive(profile.Has(VisualFeature.EmissiveAndBloom));
+
+            if (_weatherView != null)
+            {
+                var biome = Wayfinder.World.WorldHydrology.NearestBiome(
+                    _cam != null ? _cam.transform.position.x : transform.position.x,
+                    _cam != null ? _cam.transform.position.z : transform.position.z);
+                _weatherView.Configure(profile, ActiveTier(), WeatherRules.ModeFor(biome));
             }
         }
 
@@ -692,9 +841,7 @@ namespace Wayfinder.Presentation
             UpdateVehicleSpeed();
             if (!freezeWeatherForCapture)
             {
-                float deltaTime = Time.deltaTime;
-                _weatherTime += deltaTime;
-                _weatherDrift += WeatherLean() * deltaTime;
+                _weatherTime += Time.deltaTime;
             }
 
             if (!listenForDigitKeys) return;
@@ -726,63 +873,32 @@ namespace Wayfinder.Presentation
         void LateUpdate()
         {
             DrawWeather(_cam);
+            DrawWheelSpray(_cam);
             ApplyCameraShake();
         }
 
         float WeatherNow() => freezeWeatherForCapture ? frozenWeatherTime : _weatherTime;
 
-        Vector3 WeatherLean()
-        {
-            Vector3 lean = vehicleBody != null
-                ? -vehicleBody.forward * (_vehicleSpeedKph * 0.04f)
-                : Vector3.zero;
-            return lean + Vector3.down * 0.35f;
-        }
-
         public void RenderImmediate(Camera camera)
         {
             DrawWeather(camera);
+            DrawWheelSpray(camera);
         }
 
+        /// <summary>Prompt 9: the instanced weather field (WeatherStreaks.shader).</summary>
         void DrawWeather(Camera camera)
         {
-            var profile = CurrentProfile;
-            if (profile == null || profile.WeatherParticleCount <= 0 || _weatherMaterial == null || camera == null) return;
-            if (!_weatherMaterial.enableInstancing)
-            {
-                if (!_warnedWeatherInstancing)
-                {
-                    _warnedWeatherInstancing = true;
-                    Debug.LogError("[Wayfinder] Weather material does not support GPU instancing; rain draw was skipped.");
-                }
-                return;
-            }
+            if (_weatherView == null) return;
+            _weatherView.freezeForCapture = freezeWeatherForCapture;
+            _weatherView.frozenTimeSeconds = frozenWeatherTime;
+            _weatherView.Draw(camera);
+        }
 
-            float t = WeatherNow();
-            Vector3 centre = camera.transform.position;
-            Vector3 lean = WeatherLean();
-
-            int total = Math.Min(profile.WeatherParticleCount, _weatherOffsets.Length);
-            var rotation = Quaternion.Euler(lean.z * 8f, 0f, -lean.x * 8f);
-            var scale = new Vector3(0.012f, 0.38f, 0.012f);
-            for (int start = 0; start < total; start += _weatherChunk.Length)
-            {
-                int n = Math.Min(_weatherChunk.Length, total - start);
-                for (int i = 0; i < n; i++)
-                {
-                    int idx = start + i;
-                    var o = _weatherOffsets[idx];
-                    // Offsets wrap in a 44×44×22 box around the camera; horizontal
-                    // drift is integrated so steering changes cannot teleport streaks.
-                    var pos = new Vector3(
-                        centre.x + (Mathf.Repeat(o.x + _weatherDrift.x + 22f, 44f) - 22f),
-                        centre.y - 2f + Mathf.Repeat(o.y - _weatherSpeeds[idx] * t, 22f),
-                        centre.z + (Mathf.Repeat(o.z + _weatherDrift.z + 22f, 44f) - 22f));
-                    _weatherChunk[i] = Matrix4x4.TRS(pos, rotation, scale);
-                }
-                Graphics.DrawMeshInstanced(_weatherMesh, 0, _weatherMaterial, _weatherChunk, n,
-                    null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
-            }
+        /// <summary>Prompt 9: pooled wheel spray (visual only; never touches physics).</summary>
+        void DrawWheelSpray(Camera camera)
+        {
+            if (_sprayView == null) return;
+            _sprayView.Draw(camera);
         }
 
         void ApplyCameraShake()

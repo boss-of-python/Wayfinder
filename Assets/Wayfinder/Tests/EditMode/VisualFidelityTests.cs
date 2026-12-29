@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Wayfinder.Core;
 using Wayfinder.Presentation;
+using Wayfinder.World;
 
 namespace Wayfinder.Tests
 {
@@ -747,6 +748,188 @@ namespace Wayfinder.Tests
                 "a valley floor hazes more than a ridge at the same distance");
             Assert.IsNotEmpty(HeightFogParams.Validate(new HeightFogParams(true, fog.Color, 0.01f), level2),
                 "haze on a LEVEL that has no height fog is rejected");
+        }
+
+        // ---------------------------------------------------------------- Phase B2: prompts 5-10 rules
+
+        [Test]
+        public void AmbientOcclusion_TieredDualScaleAndContactShadowFade()
+        {
+            var level3 = AmbientOcclusionSettings.FromProfile(VisualFidelityProfile.ForLevel(3), VisualFidelityTier.High);
+            Assert.IsFalse(level3.Enabled, "LEVEL 3 must not run AO");
+
+            var level4 = VisualFidelityProfile.ForLevel(4);
+            var high = AmbientOcclusionSettings.FromProfile(level4, VisualFidelityTier.High);
+            Assert.IsTrue(high.Enabled);
+            Assert.IsTrue(high.DualScale, "high tier runs the sheet's two radii");
+            Assert.AreEqual(AmbientOcclusionSettings.HighSampleCount, high.SampleCount);
+            Assert.AreEqual(1.0f, high.LargeRadiusMeters, 0.001f);
+            Assert.AreEqual(0.15f, high.SmallRadiusMeters, 0.001f);
+            CollectionAssert.IsEmpty(high.Validate());
+
+            var balanced = AmbientOcclusionSettings.FromProfile(level4, VisualFidelityTier.Balanced);
+            Assert.IsTrue(balanced.Enabled);
+            Assert.IsFalse(balanced.DualScale, "balanced spends its budget on the macro pass");
+            Assert.AreEqual(0f, balanced.SmallRadiusMeters);
+            Assert.AreEqual(AmbientOcclusionSettings.BalancedSampleCount, balanced.SampleCount);
+            CollectionAssert.IsEmpty(balanced.Validate());
+
+            Assert.IsFalse(AmbientOcclusionSettings.FromProfile(level4, VisualFidelityTier.BatteryLow).Enabled,
+                "battery-low never reaches LEVEL 4 and must not own an AO pass");
+
+            // Contact shadow: strongest hugging the ground, gone when airborne,
+            // softened (not killed) when the suspension articulates.
+            float grounded = high.ContactShadowOpacity(0f, 0f);
+            Assert.Greater(grounded, 0f);
+            Assert.AreEqual(0f, high.ContactShadowOpacity(10f, 0f), 0.0001f, "no shadow when airborne");
+            Assert.Less(high.ContactShadowOpacity(0f, 0.4f), grounded, "lifted wheels soften the shadow");
+            Assert.Greater(high.ContactShadowOpacity(0f, 0.4f), 0f, "articulating must not erase the shadow");
+            Assert.AreEqual(0f, level3.ContactShadowOpacity(0f, 0f), 0.0001f);
+
+            AmbientOcclusionSettings.ApplyDebugGradeGlobals(out float sun, out float saturation, out float bloom);
+            Assert.Less(sun, 1f, "the AO debug frame suppresses the direct key light");
+            Assert.Less(saturation, 0f, "the AO debug frame is grey");
+            Assert.AreEqual(0f, bloom, "bloom would hide the occlusion");
+        }
+
+        [Test]
+        public void WetGround_ApplicationIsMonotonicAndNeverBrightens()
+        {
+            Assert.IsFalse(WetGroundApplication.FromProfile(VisualFidelityProfile.ForLevel(4)).Enabled,
+                "LEVEL 4 is still dry");
+            var wet = WetGroundApplication.FromProfile(VisualFidelityProfile.ForLevel(5));
+            Assert.IsTrue(wet.Enabled);
+            CollectionAssert.IsEmpty(wet.Validate());
+            Assert.LessOrEqual(wet.AlbedoMultiplier, 1f, "wet ground never brightens");
+            Assert.Less(wet.RoughnessFor(WetGroundClass.Puddle), wet.RoughnessFor(WetGroundClass.Damp),
+                "puddles are glossier (less rough) than damp ground");
+            Assert.Less(wet.RoughnessFor(WetGroundClass.Damp), wet.RoughnessFor(WetGroundClass.Dry),
+                "damp ground is glossier than the dry baseline");
+            Assert.Greater(wet.SmoothnessFor(WetGroundClass.Puddle), wet.SmoothnessFor(WetGroundClass.Dry),
+                "URP smoothness rises where roughness falls");
+
+            var soaked = WetGroundApplication.FromProfile(VisualFidelityProfile.ForLevel(8));
+            Assert.Greater(soaked.Wetness, wet.Wetness, "raining LEVEL 8 is wetter than LEVEL 5");
+            Assert.Less(soaked.AlbedoFactorFor(WetGroundClass.Puddle), wet.AlbedoFactorFor(WetGroundClass.Puddle) + 0.0001f);
+
+            Assert.Less(WetGroundApplication.ProbeRefreshDistanceMeters(VisualFidelityTier.High),
+                WetGroundApplication.ProbeRefreshDistanceMeters(VisualFidelityTier.Balanced),
+                "a shorter refresh distance means the high tier re-renders its probe more often");
+            Assert.AreEqual(0f, WetGroundApplication.ProbeRefreshDistanceMeters(VisualFidelityTier.BatteryLow));
+        }
+
+        [Test]
+        public void DynamicLightPool_RespectsTierBudgetAndStaysFilled()
+        {
+            Assert.AreEqual(30, DynamicLightPool.CapacityFor(VisualFidelityTier.High));
+            Assert.AreEqual(8, DynamicLightPool.CapacityFor(VisualFidelityTier.Balanced));
+            Assert.AreEqual(0, DynamicLightPool.CapacityFor(VisualFidelityTier.BatteryLow));
+            CollectionAssert.IsEmpty(DynamicLightPool.Validate(VisualFidelityTier.High));
+            CollectionAssert.IsEmpty(DynamicLightPool.Validate(VisualFidelityTier.Balanced));
+            CollectionAssert.IsEmpty(DynamicLightPool.Validate(VisualFidelityTier.BatteryLow));
+
+            var candidates = new List<LightCandidate>();
+            for (int i = 0; i < 60; i++)
+                candidates.Add(new LightCandidate(i * 2f, 5f, 0f, 10f, i % 3, 55f));
+            Assert.AreEqual(30, DynamicLightPool.Assign(candidates, 0f, 0f, VisualFidelityTier.High).Count);
+            Assert.AreEqual(8, DynamicLightPool.Assign(candidates, 0f, 0f, VisualFidelityTier.Balanced).Count);
+            Assert.AreEqual(0, DynamicLightPool.Assign(candidates, 0f, 0f, VisualFidelityTier.BatteryLow).Count);
+
+            var assignments = DynamicLightPool.Assign(candidates, 0f, 0f, VisualFidelityTier.Balanced);
+            for (int i = 0; i < assignments.Count; i++)
+            {
+                Assert.AreEqual(i, assignments[i].PoolIndex, "pool slots are dense and stable");
+                Assert.LessOrEqual(DynamicLightPool.RangeFor(assignments[i].Light), 45f,
+                    "a light never reaches past its fade-out distance");
+                var colour = DynamicLightPool.PaletteColour(assignments[i].Light.Candidate.PaletteIndex);
+                Assert.IsTrue(colour.IsFinite);
+            }
+        }
+
+        [Test]
+        public void Weather_IsBiomeMatchedAndSprayFollowsSurface()
+        {
+            CollectionAssert.IsEmpty(WeatherRules.Validate());
+            Assert.AreEqual(WeatherMode.Rain, WeatherRules.ModeFor(WorldBiome.Forest));
+            Assert.AreEqual(WeatherMode.Dust, WeatherRules.ModeFor(WorldBiome.Canyon));
+            Assert.AreEqual(WeatherMode.Snow, WeatherRules.ModeFor(WorldBiome.Highlands));
+            Assert.Greater(WeatherRules.StreakCountFor(VisualFidelityTier.High),
+                WeatherRules.StreakCountFor(VisualFidelityTier.Balanced));
+            Assert.AreEqual(0, WeatherRules.StreakCountFor(VisualFidelityTier.BatteryLow));
+            Assert.Less(WeatherRules.FallSpeed(WeatherMode.Snow), WeatherRules.FallSpeed(WeatherMode.Rain));
+            Assert.Less(WeatherRules.SpeedShear(WeatherMode.Rain, 0f), WeatherRules.SpeedShear(WeatherMode.Rain, 80f),
+                "faster driving shears the rain harder");
+            Assert.AreEqual(0f, WeatherRules.LampBrightness(20f, 8f), "far from a lamp nothing brightens");
+            Assert.Greater(WeatherRules.LampBrightness(2f, 8f), WeatherRules.LampBrightness(6f, 8f));
+
+            Assert.AreEqual(0f, WheelSprayRules.Strength(WheelSprayRules.MinimumSpeedKph - 1f,
+                SurfaceType.DeepMud, 1f), "a crawling wheel throws nothing");
+            Assert.Greater(WheelSprayRules.Strength(60f, SurfaceType.DeepMud, 1f),
+                WheelSprayRules.Strength(60f, SurfaceType.IntactAsphalt, 1f),
+                "mud sprays far more than clean asphalt");
+            Assert.LessOrEqual(WheelSprayRules.Strength(200f, SurfaceType.DeepMud, 1f), 1f);
+            Assert.Greater(WheelSprayRules.PoolSizeFor(VisualFidelityTier.High),
+                WheelSprayRules.PoolSizeFor(VisualFidelityTier.Balanced));
+            Assert.AreEqual(0, WheelSprayRules.PoolSizeFor(VisualFidelityTier.BatteryLow));
+            Assert.Greater(WheelSprayRules.LifetimeSeconds(SurfaceType.PackedSnow),
+                WheelSprayRules.LifetimeSeconds(SurfaceType.DeepMud), "snow haze lingers longer than mud clods");
+            Assert.Greater(WheelSprayRules.EmissionPerSecond(60f, SurfaceType.Gravel, 1f, 24), 0f);
+        }
+
+        [Test]
+        public void Benchmark_ComputesPercentilesAndExportsTables()
+        {
+            // Ten 100 Hz frames and one 10 Hz stall: average 100 fps-ish is not the
+            // interesting number — the tail is, and that is what prompt 10 asks for.
+            var samples = new List<double>();
+            for (int i = 0; i < 99; i++) samples.Add(10.0);
+            samples.Add(100.0);
+
+            var result = FidelityBenchmark.Summarise(9, samples);
+            Assert.AreEqual(100, result.SampleCount);
+            Assert.AreEqual(1000.0 / (1090.0 / 100.0), result.AverageFps, 0.01);
+            Assert.AreEqual(10.0, result.Low1PercentFps, 0.001, "the 1% low exposes the stall");
+            Assert.Less(result.Low1PercentFps, result.AverageFps);
+            Assert.GreaterOrEqual(result.MaxFrameMs, result.P95FrameMs);
+
+            var benchmark = new FidelityBenchmark();
+            benchmark.Add(9, samples);
+            benchmark.Add(0, new List<double> { 8.0, 8.0, 8.0, 8.0 });
+            string json = benchmark.ToJson("PhysicsTestGround", "Moto G45");
+            var parsed = Newtonsoft.Json.Linq.JObject.Parse(json);
+            Assert.AreEqual(2, parsed["levels"].Count());
+            Assert.AreEqual(0, (int)parsed["levels"][0]["level"], "the table is ordered by LEVEL");
+            Assert.AreEqual(125.0, (double)parsed["levels"][0]["averageFps"], 0.001);
+            StringAssert.Contains("level,frames,averageFps", benchmark.ToCsv());
+            StringAssert.Contains("L0 125 fps", benchmark.SummaryLine());
+
+            // Warm-up frames are dropped before statistics.
+            var withWarmup = FidelityBenchmark.Summarise(0, new List<double> { 500.0, 10.0, 10.0 }, warmupFrames: 1);
+            Assert.AreEqual(2, withWarmup.SampleCount);
+            Assert.AreEqual(100.0, withWarmup.AverageFps, 0.001);
+
+            Assert.Throws<ArgumentException>(() => FidelityBenchmark.Summarise(0, new List<double>()));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FidelityBenchmark.Summarise(0, new List<double> { 0.0 }));
+        }
+
+        [Test]
+        public void SplitTone_IsLevelNineOnlyTealAgainstAmber()
+        {
+            Assert.IsFalse(SplitToneGrade.FromProfile(VisualFidelityProfile.ForLevel(8)).Enabled,
+                "split-toning belongs to the final LEVEL 9 grade only");
+            Assert.AreEqual("split-tone off", SplitToneGrade.FromProfile(VisualFidelityProfile.ForLevel(8)).ToString());
+
+            var profile = VisualFidelityProfile.ForLevel(9);
+            var grade = SplitToneGrade.FromProfile(profile);
+            Assert.IsTrue(grade.Enabled);
+            CollectionAssert.IsEmpty(grade.Validate());
+            Assert.IsTrue(grade.ShadowsAreCool, "teal shadows against amber highlights");
+            Assert.AreEqual(SplitToneGrade.Neutral, grade.MidtoneR, "midtones stay neutral");
+            Assert.AreEqual(profile.GradeShadowTint.R, grade.ShadowR, 0.0001f);
+            Assert.AreEqual(profile.GradeShadowTint.B, grade.ShadowB, 0.0001f);
+            Assert.AreEqual(profile.GradeHighlightTint.R, grade.HighlightR, 0.0001f,
+                "a highlight channel above 1 must survive (it brightens the band)");
+            StringAssert.Contains("split-tone", grade.ToString());
         }
 
         // ---------------------------------------------------------------- Prompts 6–7: lights & wet ground

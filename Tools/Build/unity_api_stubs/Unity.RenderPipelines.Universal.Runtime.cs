@@ -99,6 +99,21 @@ namespace UnityEngine.Rendering.Universal
         public UnityEngine.Rendering.ClampedFloatParameter saturation;
     }
 
+    /// <summary>URP's per-range colour grading component. This is the URP-native
+    /// equivalent of HDRP's SplitToning: shadows/midtones/highlights are tinted
+    /// separately, which is how prompt 10's teal shadows + amber highlights are
+    /// applied without a custom pass.</summary>
+    public sealed class ShadowsMidtonesHighlights : UnityEngine.Rendering.VolumeComponent
+    {
+        public UnityEngine.Rendering.Vector4Parameter shadows;
+        public UnityEngine.Rendering.Vector4Parameter midtones;
+        public UnityEngine.Rendering.Vector4Parameter highlights;
+        public UnityEngine.Rendering.ClampedFloatParameter shadowsStart;
+        public UnityEngine.Rendering.ClampedFloatParameter shadowsEnd;
+        public UnityEngine.Rendering.ClampedFloatParameter highlightsStart;
+        public UnityEngine.Rendering.ClampedFloatParameter highlightsEnd;
+    }
+
     public sealed class Vignette : UnityEngine.Rendering.VolumeComponent
     {
         public UnityEngine.Rendering.ClampedFloatParameter intensity;

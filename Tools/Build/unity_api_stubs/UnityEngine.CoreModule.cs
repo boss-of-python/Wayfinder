@@ -333,8 +333,13 @@ namespace UnityEngine
     {
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public Vector4(float x, float y, float z) { this.x = x; this.y = y; this.z = z; this.w = 0f; }
         public static Vector4 zero => new Vector4(0f, 0f, 0f, 0f);
         public static Vector4 one => new Vector4(1f, 1f, 1f, 1f);
+        // Unity defines implicit conversions both ways so a Vector3 colour or a
+        // Vector4 constant can be handed to SetVector/Vector4Parameter directly.
+        public static implicit operator Vector4(Vector3 v) => new Vector4(v.x, v.y, v.z, 0f);
+        public static implicit operator Vector3(Vector4 v) => new Vector3(v.x, v.y, v.z);
     }
 
     public struct Quaternion
@@ -809,7 +814,10 @@ namespace UnityEngine
         public void SetOverrideTag(string tag, string val) => throw new NotImplementedException();
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetColor(int nameID, Color value) => throw new NotImplementedException();
+        public Color GetColor(string name) => throw new NotImplementedException();
+        public Color GetColor(int nameID) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
+        public void SetFloat(int nameID, float value) => throw new NotImplementedException();
         public float GetFloat(string name) => throw new NotImplementedException();
         public void SetInt(string name, int value) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
@@ -817,6 +825,7 @@ namespace UnityEngine
         public Vector2 GetTextureScale(string name) => throw new NotImplementedException();
         public void SetTextureScale(string name, Vector2 scale) => throw new NotImplementedException();
         public void SetVector(string name, Vector4 value) => throw new NotImplementedException();
+        public void SetVector(int nameID, Vector4 value) => throw new NotImplementedException();
         public void EnableKeyword(string keyword) => throw new NotImplementedException();
         public void DisableKeyword(string keyword) => throw new NotImplementedException();
         public bool IsKeywordEnabled(string keyword) => throw new NotImplementedException();
@@ -879,13 +888,11 @@ namespace UnityEngine
         public Material[] sharedMaterials { get; set; }
         public Bounds bounds => throw new NotImplementedException();
         public bool enabled { get; set; }
-        public ShadowCastingMode shadowCastingMode { get; set; }
+        public Rendering.ShadowCastingMode shadowCastingMode { get; set; }
         public bool receiveShadows { get; set; }
         public int sortingOrder { get; set; }
         public void SetPropertyBlock(MaterialPropertyBlock properties) => throw new NotImplementedException();
     }
-
-    public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }
 
     public class MaterialPropertyBlock
     {
@@ -1056,8 +1063,11 @@ namespace UnityEngine
         public static Rendering.RenderPipelineAsset currentRenderPipeline => throw new NotImplementedException();
     }
 
-    public static class LayerMask
+    public struct LayerMask
     {
+        public int value;
+        public static implicit operator int(LayerMask mask) => mask.value;
+        public static implicit operator LayerMask(int intVal) => new LayerMask { value = intVal };
         public static int NameToLayer(string layerName) => throw new NotImplementedException();
         public static string LayerToName(int layer) => throw new NotImplementedException();
         public static int GetMask(params string[] layerNames) => throw new NotImplementedException();

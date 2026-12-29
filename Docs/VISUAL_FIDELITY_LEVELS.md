@@ -53,12 +53,12 @@ still unmeasured (KI-050).
 | 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage in WorldShell and PhysicsTestGround; near bevels / round pipes and lamp posts / thin wires / far silhouettes; per-instance tint through `Wayfinder/InstancedLit`; New/Continue forest slice gets 420 pines + 160 outcrops + 240 ground-detail pieces + 96 treeline silhouettes, all terrain-fitted, in four instanced groups clear of routes and POIs; instance/draw counts surface in `StatusLine()` | Placement/count/clearance/determinism/mesh-mapping **verified headless**; shader + Unity scene rendering need on-device visual confirmation |
 | 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus per-biome Wayfinder terrain surfaces and `[my car]` → `vehicle_paint_hero` with real shut lines, panel-to-panel tone variation, edge wear exposing **binary** metalness and lower-body dirt. Every greybox colour now resolves to a generated PBR surface (tinted, instancing on) instead of Simple Lit; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog + colour→material mapping **verified headless**; generated `.mat` inspection needs an editor run |
 | 4 One light that makes sense | 3 | `[dusk, just after sunset]` **not** adopted as a time-of-day change (see deviations). Warm key sun (existing direction kept) + cool sky ambient, procedural skybox assigned and `DynamicGI.UpdateEnvironment()` called so ambient/PMREM comes from the sky, 4-cascade-capable shadows, horizon-coloured distance fog plus an exponential **height** fog term exported as `_WayfinderHeightFog*` globals (see deviations) | Profile/height-fog curve **verified headless**; skybox/fog look unverified without editor |
-| 5 Ambient occlusion | 4 | Height-derived AO maps on generated PBR surfaces; GTAO radii 1 m + 15 cm, sky-light-only invariant, contact-shadow radius | Texture AO is assigned to URP Lit materials; screen-space GTAO pass remains **KI-055** (depth texture is enabled; renderer-feature wiring pending) |
-| 6 Planar reflections | 5 | `[it has just rained]` → wet-ground ladder puddle 0.05 / damp 0.4 / dry 0.9, Fresnel, wet darkening. Mobile path: realtime ReflectionProbe + wet roughness (mirrored-camera pass = KI-052) | Rules **verified**; probe path type-checked, look unverified |
-| 7 Emissive bloom | 6 | `[signs, windows, lamps, tail lights, engines]` → lit avenue windows/signs/lamps + vehicle lights; emissives 2 / 10 / 6; nearest-30 real lights with no-pop fade; ≤3 colours (warm amber, signal red, cyan) | Selection/palette **verified**; bloom volume wiring type-checked, look unverified |
+| 5 Ambient occlusion | 4 | Height-derived AO maps on generated PBR surfaces; GTAO radii 1 m + 15 cm, sky-light-only invariant, soft contact shadow under every rig | `AmbientOcclusionSettings` (12 samples/two radii High, 8/one radius Balanced, 0 BatteryLow) + `AmbientOcclusionController` drive URP's SSAO renderer feature with `DirectLightingStrength = 0`, attached from `ProjectSetup` by `UrpAmbientOcclusionSetup`; `VehicleGroundShadow` fades with chassis height and wheel articulation; AO-only B&W capture command exists. Rules **verified headless**; feature attach/look **Unity-unverified (KI-055/KI-057)** |
+| 6 Planar reflections | 5 | `[it has just rained]` → wet-ground ladder puddle 0.05 / damp 0.4 / dry 0.9, Fresnel, wet darkening. Mobile path: realtime ReflectionProbe + wet roughness (mirrored-camera pass = KI-052) | `WetGroundApplication` publishes `_WayfinderWetness`/`_WayfinderPuddleRoughness`/`_WayfinderDampRoughness`/`_WayfinderWetDarken`, `WetGroundMaterials` re-tunes the stock URP Lit ground (smoothness up, albedo down, original restored below LEVEL 5), and the probe now follows the vehicle, re-rendering only past 12 m (High) / 20 m (Balanced). Rules + material restore **verified headless**; wet look unverified (KI-052/KI-057) |
+| 7 Emissive bloom | 6 | `[signs, windows, lamps, tail lights, engines]` → lit avenue windows/signs/lamps + vehicle lights; emissives 2 / 10 / 6; nearest-30 real lights with no-pop fade; ≤3 colours (warm amber, signal red, cyan) | `DynamicLightPool` (30 High / 8 Balanced / 0 BatteryLow) is driven by the pooled `DynamicLightRig` over the avenue's lamp heads; `VehicleLightRig` adds HDR head/tail quads (6.5 / 6) plus two non-shadowing forward spots to the hero rig and the three parked fleet chassis. Selection/palette/pool **verified headless**; bloom + lamp look unverified (KI-057) |
 | 8 Volumetric light | 7 | Thin mist + lamp cones. 24–32-step half-res ray march is the reference profile; shipped mobile path is soft additive cones (`Wayfinder/SoftCone`) — ray march = KI-053 | Profile/cones type-checked, look unverified |
-| 9 Weather and speed | 8 | `[light rain, or dust, snow, leaves]` → rain streaks (3000 seeded instances wrapping a 44 m box around the camera, leaning with speed); motion-blur weight rule (car + far stay sharp); camera lag + tiny high-speed shake, honouring reduced-motion | Weight/shake rules **verified**; URP MotionBlur added by reflection when present, custom reprojection = KI-051 |
-| 10 Color grading | 9 | ACES, exposure −0.35 stops for the hero, teal shadows / amber highlights (approximated, KI-054), saturation ×0.92, vignette, per-frame grain seed, corner chromatic aberration — one final Volume pass | Profile **verified**; look unverified without editor captures |
+| 9 Weather and speed | 8 | `[light rain, or dust, snow, leaves]` → rain/dust/snow streaks (3000 High / 1400 Balanced, biome-matched), wheel spray per surface, motion-blur weight rule (car + far stay sharp), camera lag + tiny high-speed shake honouring reduced-motion | `WeatherRules` picks the mode from `WorldHydrology.NearestBiome`; `WeatherStreaks.shader` wraps each streak inside the camera-centred box **in the vertex shader** (instance matrices written once, drift/fall advance per frame — no ISS-008 teleport); `WheelSprayView` recycles 48/24 motes per wheel. Rules/emission/pool **verified headless**; shader + look unverified (KI-051/KI-057), custom motion-blur reprojection still open |
+| 10 Color grading | 9 | ACES, exposure −0.35 stops for the hero, teal shadows / amber highlights, saturation ×0.92, vignette, per-frame grain seed, corner chromatic aberration — one final Volume pass — plus a per-LEVEL frame-rate table | `SplitToneGrade` feeds URP's native `ShadowsMidtonesHighlights` (HDRP's `SplitToning` has no URP equivalent), so LEVEL 9 grades the three luminance bands separately; `FidelityBenchmark` + `VisualFidelityBenchmark` walk LEVEL 0-9 (120 frames, 20 warm-up discarded) and write JSON/CSV with average, 1% and 0.1% low. Rules/statistics **verified headless**; the rendered look and every FPS number are still unmeasured (KI-050/KI-057) |
 
 ## Deviations from the sheet (and why)
 
@@ -74,9 +74,11 @@ still unmeasured (KI-050).
    target remain to be measured (KI-050). Nothing here promises 60 fps.
 3. **Mobile equivalents where the desktop pass is unverifiable blind:**
    planar RT → realtime probe (KI-052), ray march → cones (KI-053),
-   custom GTAO → depth-texture + profile pending SSAO wiring (KI-055),
-   per-pixel reprojection blur → URP MotionBlur if present (KI-051),
-   split-tone grade → warm-neutral filter approximation (KI-054).
+   custom GTAO → URP's SSAO renderer feature, sky-light-only (KI-055),
+   per-pixel reprojection blur → URP MotionBlur if present (KI-051).
+   Split-toning is no longer an equivalent but the real pass: URP has no
+   `SplitToning`, and its native `ShadowsMidtonesHighlights` component
+   tints shadows/midtones/highlights separately (KI-054).
 4. **Per-instance tint / bevelled near geometry** now land in
    `Wayfinder/InstancedLit` (a small forward-lit surface with an instanced
    `_InstanceTint`) and in `VisualMeshFactory.RoundedUnitBox` /
@@ -154,6 +156,12 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 | `…/InstancedScatterView.cs` | Unity: plan → `DrawMeshInstanced` batches (no colliders) |
 | `…/ForestSceneryPlan.cs` + `…/ForestSceneryView.cs` | LEVEL 1: deterministic dressing for the actual New/Continue slice, clear of routes and gameplay sites |
 | `…/VolumetricConeView.cs` + `Assets/Wayfinder/Shaders/SoftCone.shader` | LEVEL 7 soft cones |
+| `…/AmbientOcclusionSettings.cs` + `…/AmbientOcclusionController.cs` + `.../VehicleGroundShadow.cs` | Prompt 5: tiered AO numbers, URP SSAO feature toggle, contact shadow |
+| `…/WetGroundApplication.cs` + `…/WetGroundMaterials.cs` | Prompt 6: wet-ground numbers, globals, stock-Lit ground re-tune with restore |
+| `…/DynamicLightPool.cs` + `…/DynamicLightRig.cs` + `.../VehicleLightRig.cs` | Prompt 7: pooled nearest-30 lights, HDR vehicle lamps |
+| `…/WeatherAndSprayRules.cs` + `…/WeatherStreaksView.cs` + `Assets/Wayfinder/Shaders/WeatherStreaks.shader` + `…/WheelSprayView.cs` | Prompt 9: biome weather, GPU streak field, pooled wheel spray |
+| `…/SplitToneGrade.cs` + `…/FidelityBenchmark.cs` + `…/VisualFidelityBenchmark.cs` | Prompt 10: split-tone grade numbers, FPS statistics, per-LEVEL benchmark harness |
+| `Scripts/Editor/UrpAmbientOcclusionSetup.cs` + `Scripts/Editor/VisualFidelityBenchmarkCommands.cs` | Prompt 5/10: attach SSAO to the renderer asset, benchmark menu items |
 | `Scripts/Editor/VisualCaptureCommands.cs` | Editor capture pairs + manifests |
 | `Scripts/Editor/PbrMaterialBuilder.cs` | Editor: builds LEVEL 2 textures/materials into `Generated/PbrMaterials/` before scene generation |
 | `Scripts/Platform/WorldStreamer.cs` | Assigns the matching generated PBR terrain material to each biome's streamed chunks |
@@ -163,7 +171,15 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
 
 ## Verification status
 
-- **Verified headlessly (this batch):** pure assemblies compile at warning
+- **Verified headlessly (Phase B2, 2026-12-27):** every prompt 5-10 rule is
+  engine-free and asserted — AO tier/sample/radius/contact-shadow falloff,
+  wet-ground monotonicity (never brightens, puddles glossier than damp),
+  light-pool budget and dense slot assignment, biome weather + spray
+  emission/lifetime, split-tone band values, and the benchmark statistics
+  (average, 1% and 0.1% low — the tail counting bug KI-058 was found by that
+  test). `headless_cs.py all` = 0 errors / 366 tests; `unity_type_check.py` =
+  12 assemblies, 0 errors/0 warnings. **Nothing rendered has been measured.**
+- **Verified headlessly (Phase A/B1 batch):** pure assemblies compile at warning
   level 4 / C# 9 with a .NET Standard 2.1 profile check; 28 new
   `VisualFidelityTests` pass (LEVEL 0 baseline contract, profile numbers
   and tier caps, avenue determinism/counts/clearance/LOD, PBR alignment +
