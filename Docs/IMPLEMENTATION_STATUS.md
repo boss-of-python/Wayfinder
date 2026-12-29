@@ -827,3 +827,18 @@ Gates for this batch: `headless_cs.py all` (0 errors, 366 tests),
 (7 gates). No frame rate or screenshot claim is made: KI-050 still gates those
 on the first real editor session, and KI-057 lists exactly what that session
 must confirm.
+
+## 2026-12-29 — cloud-build fix: split-tone band limits (KI-059)
+
+The first real Unity build after Phase B2 (`52529420845`, job `162518728387`)
+aborted with four `CS1503`s in `VisualFidelityDriver.cs`: the hand-written URP
+stubs had declared `ShadowsMidtonesHighlights`'s four band limits as
+`ClampedFloatParameter`, while URP 17 declares them as `MinFloatParameter`.
+Gate 6 type-checks against those stubs, so the mismatch was invisible headlessly
+— the cloud build is the only oracle for stub shape.
+
+Fix: stub corrected to `MinFloatParameter`, driver writes through
+`SetMin(MinFloatParameter)` with its own 0–1 clamp. Nothing else in the build
+failed: the other eight assemblies compiled, and there was no shader error and
+no `CreateImpl` exception, so the LEVEL 4–9 rendering questions of KI-057 are
+still open rather than answered.

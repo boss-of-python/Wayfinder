@@ -108,10 +108,12 @@ namespace UnityEngine.Rendering.Universal
         public UnityEngine.Rendering.Vector4Parameter shadows;
         public UnityEngine.Rendering.Vector4Parameter midtones;
         public UnityEngine.Rendering.Vector4Parameter highlights;
-        public UnityEngine.Rendering.ClampedFloatParameter shadowsStart;
-        public UnityEngine.Rendering.ClampedFloatParameter shadowsEnd;
-        public UnityEngine.Rendering.ClampedFloatParameter highlightsStart;
-        public UnityEngine.Rendering.ClampedFloatParameter highlightsEnd;
+        // Real URP 17 declares all four limits as MinFloatParameter (verified by the
+        // cloud build, KI-059); they were wrongly stubbed as ClampedFloatParameter.
+        public UnityEngine.Rendering.MinFloatParameter shadowsStart;
+        public UnityEngine.Rendering.MinFloatParameter shadowsEnd;
+        public UnityEngine.Rendering.MinFloatParameter highlightsStart;
+        public UnityEngine.Rendering.MinFloatParameter highlightsEnd;
     }
 
     public sealed class Vignette : UnityEngine.Rendering.VolumeComponent

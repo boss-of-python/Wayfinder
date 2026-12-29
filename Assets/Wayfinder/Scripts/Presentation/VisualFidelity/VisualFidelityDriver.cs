@@ -451,10 +451,10 @@ namespace Wayfinder.Presentation
                     SetVector4(_splitToning.shadows, new Vector4(_grade.ShadowR, _grade.ShadowG, _grade.ShadowB, 0f));
                     SetVector4(_splitToning.midtones, new Vector4(_grade.MidtoneR, _grade.MidtoneG, _grade.MidtoneB, 0f));
                     SetVector4(_splitToning.highlights, new Vector4(_grade.HighlightR, _grade.HighlightG, _grade.HighlightB, 0f));
-                    SetClamped(_splitToning.shadowsStart, SplitToneGrade.ShadowsStart, 0f, 1f);
-                    SetClamped(_splitToning.shadowsEnd, SplitToneGrade.ShadowsEnd, 0f, 1f);
-                    SetClamped(_splitToning.highlightsStart, SplitToneGrade.HighlightsStart, 0f, 1f);
-                    SetClamped(_splitToning.highlightsEnd, SplitToneGrade.HighlightsEnd, 0f, 1f);
+                    SetMin(_splitToning.shadowsStart, SplitToneGrade.ShadowsStart);
+                    SetMin(_splitToning.shadowsEnd, SplitToneGrade.ShadowsEnd);
+                    SetMin(_splitToning.highlightsStart, SplitToneGrade.HighlightsStart);
+                    SetMin(_splitToning.highlightsEnd, SplitToneGrade.HighlightsEnd);
                 }
             }
             if (_vignette != null)
@@ -492,11 +492,16 @@ namespace Wayfinder.Presentation
             parameter.value = value;
         }
 
-        static void SetClamped(ClampedFloatParameter parameter, float value, float min, float max)
+        /// <summary>
+        /// URP 17 declares the ShadowsMidtonesHighlights band limits as
+        /// <c>MinFloatParameter</c> (a lower bound only), not ClampedFloatParameter —
+        /// KI-059. Clamp to the luminance window before writing.
+        /// </summary>
+        static void SetMin(MinFloatParameter parameter, float value)
         {
             if (parameter == null) return;
             parameter.overrideState = true;
-            parameter.value = Mathf.Clamp(value, min, max);
+            parameter.value = Mathf.Clamp(value, 0f, 1f);
         }
 
         static Color ToColor(LinearRgb rgb) => new Color(rgb.R, rgb.G, rgb.B, 1f);
