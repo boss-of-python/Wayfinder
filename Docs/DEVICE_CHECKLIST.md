@@ -1,0 +1,153 @@
+# Owner/device checklist — what only a phone can answer
+
+Everything in this repository is verified on a Linux box without Unity: 397 headless C# tests, a
+12-assembly Unity API type-check against hand-written stubs, seven Python gates, and (in the cloud)
+a real Unity 6000.3.26f1 compile of all 12 assemblies that produces `Wayfinder-dev.apk`.
+
+**None of that is a device result.** No frame rate, thermal reading, screenshot, touch feel or audio
+impression exists for this project, and this document is the list of things that can only be closed
+by a person holding a phone. It is written so that a single sitting produces evidence that can be
+recorded honestly — including "it looked wrong".
+
+Prerequisites: an APK from a green run of `.github/workflows/android-dev-build.yml` (or a local
+Unity build), the phone, and about an hour. Nothing here needs root, USB debugging, or a paid service.
+
+---
+
+## 0. Before you install
+
+| Check | How | Record |
+|---|---|---|
+| APK identity | `sha256sum Wayfinder-dev.apk` on the machine that built it | hash, run URL |
+| Editor version | run page → "Unity 6000.3.26f1" (or the pinned patch) | version string |
+| Build kind | the workflow builds **development, unsigned** | "dev build, not release" |
+
+Write the hash down. Every observation below belongs to *that* APK; an older one answers a
+different question.
+
+## 1. Install and first launch
+
+- [ ] Copy the APK to the phone with an owner-controlled method, tap-install, then revoke the
+      temporary "install unknown apps" permission.
+- [ ] Launch. The title screen must appear within a few seconds, in landscape.
+- [ ] `adb logcat -s Unity` (USB debugging on) or an on-screen log viewer: record the first
+      20 lines. Expected: no `[Wayfinder] Campaign content failed to load`, no
+      `Shader … not found` warnings about `Wayfinder/`, no `MissingReferenceException`.
+- [ ] Record: Android version, device model, RAM variant, screen size/DPI.
+
+If content fails to load, stop here — the message names the missing file, and everything past this
+point would be testing a broken build.
+
+## 2. LEVEL 0 parity (the baseline contract)
+
+LEVEL 0 is the untouched look from before the visual ladder, and it must be pixel-identical to what
+it always was. The settings screen walks the quality tier; the visual driver maps it to the ladder.
+
+- [ ] Set the quality tier to its lowest setting, enter the slice, drive the same short loop twice.
+- [ ] Capture two screenshots ~5 s apart in the same spot.
+- [ ] Compare against the desktop reference capture in `Docs/evidence/` (same camera pose, same
+      time of day). Differences are a bug, not an improvement: write down what moved.
+
+## 3. LEVEL ladder, one step at a time
+
+For each step below, raise the tier **one notch**, return to the same spot, and capture one
+screenshot. Do not skip ahead: the point is to know which notch introduced a problem.
+
+| Notch | What should appear | Common failure to look for |
+|---|---|---|
+| 1 | instanced props/scatter, denser roadside detail | props missing entirely (a stripped instanced shader) |
+| 2 | PBR surfaces: mortar lines, gravel grain, tile scale | smeared/giant texture scale |
+| 3 | procedural skybox, sun direction clean at low angle | flat sky, or the sky lighting the scene wrongly |
+| 4 | ambient occlusion in crevices | AO in the wrong place (screen-space fog + depth) |
+| 5 | wet ground darkening and sheen after rain | surface that never dries, or a mirror-like road |
+| 6 | shadows with soft contact under the vehicle | shadow acne, peter-panning |
+| 7 | volumetric cones around lamps at dusk | missing cones (KI-060 class of bug) |
+| 8 | rain streaks, puddle ripples, wheel spray | streaks drawn but ground never ripples (KI-063 class) |
+| 9 | split-tone grading, filmic contrast | crushed blacks or banding |
+
+- [ ] Every notch: screenshot + a one-line verdict ("as expected" / "what I saw instead").
+- [ ] Note the tier at which the frame pacing first becomes visibly rough — **describe** it
+      ("stutters when turning"), never convert it into an FPS number.
+
+## 4. Audio (placeholder clips, KI-065)
+
+The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
+"good". The mixing rules are unit-tested; the sound is not.
+
+- [ ] Idle → accelerate → release: engine pitch follows rpm, no clicks or dropouts.
+- [ ] Drive over two different surfaces: the tyre tone changes character between them.
+- [ ] Drop off a ledge or hit a dip hard: an impact click, not a bang repeated every frame.
+- [ ] Attach the winch and pull: ratchet clicks accelerate with tension, then stop.
+- [ ] Stand still in the forest, then in the desert: the ambience bed changes.
+- [ ] Rain on: a rain bed fades in with the weather, and fades out again.
+- [ ] Settings → each bus to 0 % then back: **Master 0 must silence everything**, including the
+      one-shots. If a click still fires at master 0, that is a real bug — record it.
+- [ ] Settings → audio bus rows cycle 0 / 25 / 50 / 75 / 100 % and persist across a relaunch.
+
+## 5. Accessibility (KI-064 — labels are not spoken yet)
+
+The 48 dp hit areas, contrast maths and labels are real and unit-tested. **TalkBack and VoiceOver
+say nothing**: Unity has no native accessibility bridge, and that is a known, open issue. Do not
+record "screen reader works" — record what you actually hear.
+
+- [ ] UI scale 100 → 125 → 150 %: nothing overlaps or clips off-screen; the layout still fits.
+- [ ] High contrast on: text and boundaries stay legible; nothing becomes invisible.
+- [ ] Interact mode Hold vs Single Tap: both reach the same object; hold never latches.
+- [ ] Left-handed layout: the important buttons swap sides and stay reachable.
+- [ ] Reduced camera motion: the camera transitions stop swinging.
+- [ ] Tap a small button deliberately at its *corner*: the 48 dp hit area should still take it.
+- [ ] Turn TalkBack on and tap through the map and settings: **expected result is silence.** If
+      anything is spoken, that is news worth recording (it would mean a bridge exists somewhere).
+
+## 6. Localization (KI-066 — English only)
+
+- [ ] The map header reads like `Forest · 37% mapped` (region · percent), not a raw key.
+- [ ] Set a route: `Route to …: 2.4 km by road, driven before (solid)` variants appear, and a
+      straight-line estimate says `(dashed)`.
+- [ ] Select a marker: the panel describes it, no `map.`-prefixed keys anywhere on screen.
+- [ ] Delete the table from a scratch build (optional): every string must fall back to English —
+      identical wording, not a key. This is the test that proves `Loc` degrades safely.
+
+## 7. Lifecycle, pause and controls (regression guard)
+
+- [ ] Hold throttle + steer simultaneously; release one finger; nothing keeps actuating.
+- [ ] Notification shade down/up, app switch away/back: still paused until Resume.
+- [ ] Rotate through allowed landscape orientations: no cutouts over the controls.
+- [ ] Kill the app mid-drive and relaunch: the save loads, no duplicate rewards, no lost state.
+
+## 8. Offline, thermal and battery
+
+- [ ] Airplane mode on for the whole session: the game must be identical. Record any request the
+      app makes (there should be none).
+- [ ] 15–20 minutes of continuous driving: describe heat ("back noticeably warm after 12 min"),
+      battery drop in %, and whether pacing degrades over time.
+
+## 9. What to send back
+
+For each section, the useful artifact is a short, specific note plus a screenshot. This template
+keeps it honest:
+
+```
+APK sha256:   <hash>          Build run: <URL>
+Device:       <model>, Android <version>, <RAM>
+Section:      <3 · LEVEL ladder, notch 8>
+Expected:     rain streaks + puddle ripples + wheel spray
+Observed:     streaks and spray ok; puddles flat, no ripples
+Screenshot:   level8-puddles.png
+Repro:        drive the wetland track at dusk while raining, stop in a puddle
+Logs:         [paste any Unity warning lines]
+```
+
+"Not tested" is a valid, useful result. **Do not** convert an impression into a number: no FPS
+figures from feel, no "60 fps locked", no "looks like the reference" without both images side by
+side. Each of those has bitten this project before (KI-057, KI-058).
+
+## 10. When something fails
+
+- Content/save faults: the on-screen `ContentError`/toast names the file or reason — copy it verbatim.
+- Rendering faults: check the Developer Console for `[Wayfinder]` lines; a missing shader names
+  itself, and `Wayfinder/` names are pinned in `RuntimeShaderCatalog`, so a miss there is a real
+  build bug (KI-060).
+- Audio faults: `[Wayfinder][audio]` logs each state change with the reason.
+- Accessibility faults: the control's GameObject is named `A11y <control-id> · <label>`, so UI
+  inspection shows exactly which control was hit and what it was labelled.

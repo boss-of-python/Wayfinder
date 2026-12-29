@@ -199,8 +199,9 @@ Latest local checks (2026-12-27): **397/397** C# tests, 12/12 assemblies type-cl
 `monobehaviour_lifecycle_check.py`. The Android cloud build is green and uploads
 `Wayfinder-dev.apk`. What remains is owner/device work, not build plumbing: install the APK,
 read the Development Console, and capture the visual ladder — the steps in
-`Docs/IMPLEMENTATION_STATUS.md`. The APK has not been installed from this repository, so no
-device, screenshot or frame-rate result is claimed.
+`Docs/IMPLEMENTATION_STATUS.md` and the step-by-step **`Docs/DEVICE_CHECKLIST.md`** (LEVEL 0
+parity, one notch at a time, audio buses, accessibility, localization, thermal). The APK has not
+been installed from this repository, so no device, screenshot or frame-rate result is claimed.
 
 ## Quick start (owner machine)
 
