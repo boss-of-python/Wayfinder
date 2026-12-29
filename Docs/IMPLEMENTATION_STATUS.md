@@ -842,3 +842,17 @@ Fix: stub corrected to `MinFloatParameter`, driver writes through
 failed: the other eight assemblies compiled, and there was no shader error and
 no `CreateImpl` exception, so the LEVEL 4–9 rendering questions of KI-057 are
 still open rather than answered.
+
+## 2026-12-29 (2) — first green Unity build, and the shader-stripping fix (KI-060)
+
+Run `52532730155` on the fix branch compiled **all 12 assemblies**, ran `ProjectSetup.Setup`
+cleanly (`completedUtc 13:49:25Z`, which exercises the new SSAO attach) and produced
+`Wayfinder-dev.apk` at 55,882,493 bytes. Auditing what that build actually proves
+turned up KI-060: the LEVEL 7 and LEVEL 8 shaders are resolved by `Shader.Find` and
+had no material, scene or `Resources` reference, so a player build would strip them
+and both levels would silently run their fallbacks on the phone while looking correct
+in the editor. `ProjectSetup` now pins those shaders into
+`GraphicsSettings.m_AlwaysIncludedShaders`.
+
+What the green build still does not prove: that URP applies the reflection-written SSAO
+settings, how any LEVEL looks, and every frame rate (KI-050/KI-057).

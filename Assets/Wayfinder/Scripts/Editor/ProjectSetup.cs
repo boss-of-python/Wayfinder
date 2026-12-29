@@ -277,6 +277,7 @@ namespace Wayfinder.Editor
             // warning and LEVEL 4 keeps its contact shadow, but setup never fails.
             UrpAmbientOcclusionSetup.Ensure(renderer, out string ssaoSummary);
             Debug.Log("[Wayfinder] " + ssaoSummary + ".");
+            EnsureAlwaysIncludedWayfinderShaders();
             // Our generated pipeline asset (not an owner signing/identity asset):
             // keep the HDR master switch on so LEVEL >= 3 can render HDR. The
             // driver turns per-camera HDR/post off at LEVEL 0.
@@ -295,6 +296,79 @@ namespace Wayfinder.Editor
                 if (QualitySettings.renderPipeline == null) QualitySettings.renderPipeline = pipeline;
             }
             QualitySettings.SetQualityLevel(previous, true);
+        }
+
+        /// <summary>
+        /// Keeps the Wayfinder shaders that are resolved at RUN TIME by name in the
+        /// player build (KI-060).
+        ///
+        /// <c>Shader.Find("Wayfinder/WeatherStreaks")</c> works in the editor no
+        /// matter what, because the editor keeps every shader in memory. A player
+        /// build strips any shader no material or scene references — so the weather
+        /// shader (and the LEVEL 7 cone shader before it) would silently fall back
+        /// to URP Unlit on the phone while looking perfect in the editor. Adding them
+        /// to <c>GraphicsSettings</c>' always-included list is what makes the runtime
+        /// name lookup legal in a build.
+        /// </summary>
+        static void EnsureAlwaysIncludedWayfinderShaders()
+        {
+            string[] names =
+            {
+                "Wayfinder/WeatherStreaks",
+                "Wayfinder/SoftCone",
+                "Wayfinder/InstancedLit",
+            };
+            try
+            {
+                var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+                if (assets == null || assets.Length == 0)
+                {
+                    Debug.LogWarning("[Wayfinder] GraphicsSettings singleton unavailable; " +
+                                     "runtime-resolved Wayfinder shaders may be stripped from player builds (KI-060).");
+                    return;
+                }
+                var serialized = new SerializedObject(assets[0]);
+                var list = serialized.FindProperty("m_AlwaysIncludedShaders");
+                if (list == null)
+                {
+                    Debug.LogWarning("[Wayfinder] GraphicsSettings has no m_AlwaysIncludedShaders; " +
+                                     "runtime-resolved Wayfinder shaders may be stripped (KI-060).");
+                    return;
+                }
+
+                int added = 0;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var shader = Shader.Find(names[i]);
+                    if (shader == null)
+                    {
+                        Debug.LogWarning("[Wayfinder] Shader '" + names[i] + "' not found; cannot pin it into the build.");
+                        continue;
+                    }
+                    bool present = false;
+                    for (int e = 0; e < list.arraySize; e++)
+                    {
+                        if (list.GetArrayElementAtIndex(e).objectReferenceValue == shader) { present = true; break; }
+                    }
+                    if (present) continue;
+                    int index = list.arraySize;
+                    list.arraySize = index + 1;
+                    list.GetArrayElementAtIndex(index).objectReferenceValue = shader;
+                    added++;
+                }
+                if (added > 0)
+                {
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    AssetDatabase.SaveAssets();
+                }
+                Debug.Log($"[Wayfinder] Always-included shaders: {added} pinned ({list.arraySize} total).");
+            }
+            catch (Exception ex)
+            {
+                // A settings schema change must never fail setup; the runtime falls
+                // back and logs its own warning if a shader is missing.
+                Debug.LogWarning($"[Wayfinder] Could not pin the Wayfinder shaders into the build: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>
