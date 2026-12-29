@@ -1036,3 +1036,10 @@ table, unique keys, namespaced, consecutive `{n}` placeholders, every `Loc.*` ke
 `AccessibleControls` key present, unused keys warned). **Unverified:** that any of it sounds good, that a
 screen reader reads it, and every device-side behaviour (KI-057, KI-064, KI-065).
 
+**Owner/device checklist.** `Docs/DEVICE_CHECKLIST.md` now carries the part only a phone can
+answer: install and first-launch log expectations, LEVEL 0 pixel parity, the ladder one notch at a
+time with the specific failure to look for at each, audio bus behaviour (including "master 0 must
+silence one-shots"), the accessibility pass with the honest note that a screen reader stays silent
+(KI-064), localization fallback, lifecycle/pause regressions, offline/thermal observation, and a
+reporting template that refuses to convert impressions into frame rates.
+
