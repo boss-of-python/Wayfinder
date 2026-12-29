@@ -34,7 +34,13 @@ namespace Wayfinder.Presentation
         readonly Matrix4x4[] _matrices = new Matrix4x4[64];
         readonly Vector4[] _instanceColors = new Vector4[64];
         readonly float[] _instanceIntensities = new float[64];
-        readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
+        // Created on first use, NOT as a field initializer: Unity forbids
+        // CreateImpl (Material/Mesh/MaterialPropertyBlock…) from a MonoBehaviour
+        // constructor, and Unity logs "CreateImpl is not allowed to be called
+        // from a MonoBehaviour constructor" then leaves the field null, which
+        // NullReferenceExceptions every frame at LEVEL 7. Caught by the cloud
+        // build of PR #44 (Tools/Build/monobehaviour_lifecycle_check.py).
+        MaterialPropertyBlock _properties;
         Material _material;
         bool _warnedMissingShader;
         bool _warnedMissingInstancing;
@@ -143,11 +149,16 @@ namespace Wayfinder.Presentation
                 _instanceColors[i] = new Vector4(1f, 0.78f, 0.48f, 1f);
                 _instanceIntensities[i] = e.Intensity;
             }
-            _properties.SetVectorArray("_Color", _instanceColors);
-            _properties.SetFloatArray("_Intensity", _instanceIntensities);
+            var properties = Properties();
+            properties.SetVectorArray("_Color", _instanceColors);
+            properties.SetFloatArray("_Intensity", _instanceIntensities);
             Graphics.DrawMeshInstanced(VisualMeshFactory.UnitCone(), 0, material, _matrices, count,
-                _properties, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
+                properties, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
         }
+
+        /// <summary>Instance property block, allocated on first draw (never in the
+        /// constructor, see the field comment).</summary>
+        MaterialPropertyBlock Properties() => _properties ??= new MaterialPropertyBlock();
 
         void OnDestroy()
         {
