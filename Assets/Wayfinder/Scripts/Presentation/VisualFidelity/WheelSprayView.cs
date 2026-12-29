@@ -89,6 +89,11 @@ namespace Wayfinder.Presentation
         static Material SprayMaterial(Shader shader, string name, Color colour)
         {
             var material = new Material(shader) { name = name };
+            // Draw() batches every particle with Graphics.DrawMeshInstanced. A material
+            // without instancing enabled makes that call throw InvalidOperationException
+            // every frame the spray emits (LEVEL 8+), which is exactly what a stripped
+            // or re-created material would do on device.
+            material.enableInstancing = true;
             material.SetColor("_BaseColor", colour);
             material.SetFloat("_Surface", 1f);
             material.SetFloat("_Blend", 0f);
@@ -249,12 +254,28 @@ namespace Wayfinder.Presentation
                 }
             }
 
-            if (mudCount > 0)
+            // Defensive guard (same shape as WeatherStreaksView): a material that lost
+            // instancing must skip the batch and say so, never throw inside a frame.
+            if (mudCount > 0 && InstancingReady(_mudMaterial, "mud"))
                 Graphics.DrawMeshInstanced(_mesh, 0, _mudMaterial, _mudChunk, mudCount,
                     null, ShadowCastingMode.Off, false, gameObject.layer, cam);
-            if (snowCount > 0)
+            if (snowCount > 0 && InstancingReady(_snowMaterial, "snow"))
                 Graphics.DrawMeshInstanced(_mesh, 0, _snowMaterial, _snowChunk, snowCount,
                     null, ShadowCastingMode.Off, false, gameObject.layer, cam);
+        }
+
+        /// <summary>Last reason the spray batch could not be drawn (empty when it drew).</summary>
+        public string LastNote { get; private set; } = string.Empty;
+
+        bool InstancingReady(Material material, string which)
+        {
+            if (material != null && material.enableInstancing)
+            {
+                LastNote = string.Empty;
+                return true;
+            }
+            LastNote = which + " spray material lost instancing";
+            return false;
         }
 
         void OnDestroy()

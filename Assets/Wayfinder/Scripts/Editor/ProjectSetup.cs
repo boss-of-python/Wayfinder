@@ -322,12 +322,11 @@ namespace Wayfinder.Editor
         /// </summary>
         static void EnsureAlwaysIncludedWayfinderShaders()
         {
-            string[] names =
-            {
-                "Wayfinder/WeatherStreaks",
-                "Wayfinder/SoftCone",
-                "Wayfinder/InstancedLit",
-            };
+            // Single source of truth: every shader name resolved with Shader.Find at
+            // run time lives in RuntimeShaderCatalog (KI-060, and KI-060's extension for
+            // the skybox / URP Unlit surfaces behind contact shadows, lamp lenses and
+            // wheel spray, which were still strippable).
+            string[] names = Wayfinder.Core.RuntimeShaderCatalog.Pinned;
             try
             {
                 var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");

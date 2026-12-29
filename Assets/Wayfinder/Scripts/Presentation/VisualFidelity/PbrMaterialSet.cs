@@ -108,6 +108,17 @@ namespace Wayfinder.Presentation
                 edgeWearStrength: 0.35f, dirtAtBottomStrength: 0.7f, isHeroVehicleMaterial: true),
         };
 
+        /// <summary>
+        /// Surfaces the ground (terrain chunks, trails, roads, mud, sand, snow, ice).
+        /// These are the only materials <c>PbrMaterialBuilder</c> gives the Wayfinder
+        /// ground shader to; walls, props, glass and vehicle paint stay on URP Lit so a
+        /// ground-shader problem can never touch them. The rule itself lives in
+        /// <see cref="Wayfinder.Core.PbrGroundShaderRules"/> so headless tests can pin it.
+        /// </summary>
+        public static string[] GroundSurfaceIds => Wayfinder.Core.PbrGroundShaderRules.GroundSurfaceIds;
+
+        public static bool IsGroundSurface(string id) => Wayfinder.Core.PbrGroundShaderRules.IsGroundSurface(id);
+
         public static PbrMaterialDefinition ById(string id)
         {
             for (int i = 0; i < All.Length; i++)

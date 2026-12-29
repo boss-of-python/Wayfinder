@@ -264,6 +264,39 @@ namespace Wayfinder.Tests
             finally { EditorSceneManager.RestoreSceneManagerSetup(previous); }
         }
 
+        /// <summary>
+        /// KI-060 / KI-060 extension: every shader this project resolves by name at run
+        /// time must be in GraphicsSettings' always-included list, or the player build
+        /// strips it and the device silently loses the skybox, contact shadows, lamp
+        /// lenses, wheel spray, weather or the ground shader.
+        /// </summary>
+        [Test]
+        public void EveryRuntimeResolvedShaderIsAlwaysIncluded()
+        {
+            var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            Assert.IsNotNull(assets, "run Setup Project first");
+            Assert.IsNotEmpty(assets);
+            var serialized = new SerializedObject(assets[0]);
+            var list = serialized.FindProperty("m_AlwaysIncludedShaders");
+            Assert.IsNotNull(list, "GraphicsSettings has no always-included shader list");
+
+            var included = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                var shader = list.GetArrayElementAtIndex(i).objectReferenceValue as Shader;
+                if (shader != null) included.Add(shader.name);
+            }
+
+            var missing = new System.Collections.Generic.List<string>();
+            foreach (var name in Wayfinder.Core.RuntimeShaderCatalog.Pinned)
+            {
+                if (Wayfinder.Core.RuntimeShaderCatalog.Contains(name) && !included.Contains(name))
+                    missing.Add(name);
+            }
+            CollectionAssert.IsEmpty(missing,
+                "not always-included (run Tools → Wayfinder → Setup Project): " + string.Join(", ", missing));
+        }
+
         static int CountNamed(string prefix)
         {
             int n = 0;

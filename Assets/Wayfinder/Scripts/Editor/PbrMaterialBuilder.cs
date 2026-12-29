@@ -59,7 +59,13 @@ namespace Wayfinder.Editor
             MakeTexture(def.Id + "_roughness", set, TexelKind.Roughness, def.Metalness);
             var ao = MakeTexture(def.Id + "_ao", set, TexelKind.AmbientOcclusion, def.Metalness);
 
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            // Ground surfaces get the Wayfinder ground shader (height fog + LEVEL 8 rain
+            // ripples + LEVEL 5 wetness, all neutral at LEVEL 0) where it resolves; every
+            // other surface, and any build without it, stays on stock URP Lit.
+            Shader shader = null;
+            if (Wayfinder.Core.PbrGroundShaderRules.UseGroundShader(def.Id))
+                shader = Shader.Find(Wayfinder.Core.RuntimeShaderCatalog.GroundLit);
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
             {
                 Debug.LogWarning("[Wayfinder] URP Lit shader not found; textures for " + def.Id + " built but no material.");

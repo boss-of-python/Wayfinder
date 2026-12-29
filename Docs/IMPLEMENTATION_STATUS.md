@@ -955,3 +955,41 @@ lazily, and distant node pairs actually route over it). **Still unverified:** wh
 roads look like on a phone (KI-031), and whether the shipped `Resources` copy is present
 in the APK — the log that would show it is still not downloadable here (KI-060b).
 
+## 2026-12-29 (6) — post-hotfix batch: instancing, shader coverage, ground fog
+
+Five defects found by auditing what the green cloud build (`52532730155`) and the LEVEL ladder
+actually do, fixed without touching gameplay, physics, controls, camera or save formats.
+
+**KI-061 — `WheelSprayView` threw every frame.** The mud and snow materials were built without
+`enableInstancing` and then batched with `Graphics.DrawMeshInstanced`. The materials now enable
+instancing where they are created and `Draw()` goes through `InstancingReady(...)`, the same guard
+`WeatherStreaksView` already had, so a material that loses instancing skips the batch and says so.
+
+**KI-060 extension — three more strippable shaders.** `Skybox/Procedural`, `URP Unlit` (contact
+shadow, lamp lenses, wheel spray) and `Sprites/Default` were resolved only by name and never
+pinned, so a player build would strip them and the device would lose skybox lighting, contact
+shadows, light lenses and spray while the editor looked perfect. The pin list is now
+`Wayfinder.Core.RuntimeShaderCatalog` (single source of truth, `Standard` marked optional), and a
+source-scanning test fails if any non-editor `Shader.Find("…")` literal is not in it.
+
+**KI-062 — instanced normals.** Dropped `#pragma instancing_options assumeuniformscaling` from
+`WayfinderInstancedLit`: the scatter batches are explicitly non-uniformly scaled.
+
+**KI-063 — height fog and rain ripples never reached the ground.** New `Wayfinder/GroundLit`
+shader — the same small forward-lit model without instancing, plus the shared
+`WayfinderHeightFog.hlsl`, a procedural ripple gradient scaled by `_WayfinderRippleStrength`
+(zero below LEVEL 8) and wetness darkening/smoothness from the driver's globals (zero below
+LEVEL 5). `PbrGroundShaderRules` (engine-free) decides which PBR catalog ids are ground;
+`PbrMaterialBuilder` gives those materials the shader only when `Shader.Find` resolves it, and
+`WetGroundMaterials` stops double-darkening them. Stock URP Lit stays the fallback everywhere.
+
+**README sync.** The README still claimed 188 tests, "no APK exists yet" and a 19 Oct build
+status. It now states the measured facts: 380/380 C# tests, 12 assemblies type-checked, 7/7 gates,
+and a green cloud build producing `Wayfinder-dev.apk` (55,882,493 bytes, run `52532730155`) — with
+the honest limits kept: nobody has installed or played that APK here, and no LEVEL, frame rate or
+device reading is claimed.
+
+Tests: 380/380 (6 new shader/instancing coverage tests). **Unverified until the next cloud build:**
+that `WayfinderGroundLit.shader` compiles in URP 17.3 (it is the only genuinely new shader), that
+the pinned list is what ships in the APK (KI-060b), and every visual result (KI-057).
+

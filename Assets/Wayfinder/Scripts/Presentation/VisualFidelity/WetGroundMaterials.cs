@@ -50,6 +50,10 @@ namespace Wayfinder.Presentation
                 if (renderer == null) continue;
                 var material = renderer.sharedMaterial;
                 if (material == null || !material.HasProperty(SmoothnessProperty)) continue;
+                // A Wayfinder ground-shader surface reads _WayfinderWetness / _WayfinderWetDarken
+                // directly; retuning its material as well would darken it twice.
+                if (material.shader != null &&
+                    material.shader.name == Wayfinder.Core.RuntimeShaderCatalog.GroundLit) continue;
                 int id = material.GetInstanceID();
                 if (_indexByMaterial.ContainsKey(id)) continue;
                 _indexByMaterial[id] = _originals.Count;
