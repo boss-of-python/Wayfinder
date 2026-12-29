@@ -303,6 +303,7 @@ namespace Wayfinder.Tests
             Ok(s.EstablishCamp("camp.forest.a"), "establish");
             Ok(s.CollectCache("cache.forest.037"), "remote cache 234 + scrap + electronics");
             int wallet = s.Economy.BankedSalvage;
+            CampaignTestKit.StandAtCamp(s, "camp.forest.a");
             Ok(s.DepositAtCamp("camp.forest.a"), "deposit");
             Assert.AreEqual(wallet + 234, s.Economy.BankedSalvage, "camp deposit banks loose Salvage (§12.4)");
             var store = CampaignSession.CampStorageFor("camp.forest.a");

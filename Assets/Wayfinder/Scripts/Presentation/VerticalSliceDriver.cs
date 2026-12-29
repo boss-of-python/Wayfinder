@@ -50,6 +50,7 @@ namespace Wayfinder.Presentation
         string _armedSupply = string.Empty, _supplyMessage = string.Empty, _armedSellKey = string.Empty;
         MapOverlayView _mapView;
         bool _mapPausedField;
+        readonly ScreenFlowController _flow = new ScreenFlowController(new PauseTokenRegistry());
         int _mapClosedFrame = -1;
 
         void Start()
@@ -72,6 +73,12 @@ namespace Wayfinder.Presentation
             _lifecycle = gameObject.AddComponent<LifecycleHandler>();
             _lifecycle.OnSuspendRequested += OnSuspend;
             _field = new SliceFieldController(_session) { LineOfSight = HasLineOfSight };
+
+            // ISS-026: the map asks the session for routes, so give it the same authored
+            // network the world streams. Reflection-free and optional: the slice scene has
+            // no streamer, so the map keeps its honest dashed estimate there (KI-030).
+            var streamer = FindFirstObjectByType<WorldStreamer>();
+            if (streamer != null && streamer.Routes != null) _session.Routes = streamer.Routes;
             BuildDriveUi();
             _mapPresenter = new MapPresenter(_session);
             _minimap = MinimapView.Create(_drivePanel, _mapPresenter, new Vector2(.80f, .44f), new Vector2(.98f, .77f));
@@ -445,11 +452,13 @@ namespace Wayfinder.Presentation
             _mapPausedField = _session.Expedition.IsActive && _overlay == null;
             if (_mapPausedField)
             {
+                // ISS-027 / KI-031: the map's pause is the flow controller's, not an
+                // ad-hoc timeScale write. Every other modal that pauses goes through the
+                // same token, so nothing can leave the simulation frozen.
+                _flow.PushModal(ScreenFlowController.Screen.MapOverlay, pauseSimulation: true);
                 _left = _right = _gas = _brake = _interactTouch = false;
                 foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>()) hold.Release();
-                input.SuppressInputs(true);
-                vehicle.ZeroInputsAndHold();
-                Time.timeScale = 0f;
+                ApplyFlowPause();
             }
             _mapPresenter.RebuildMarkersNow();
             _mapView = MapOverlayView.Create(_root, _mapPresenter, _session, OnMapClosed, message => _toasts.Enqueue(message));
@@ -461,9 +470,28 @@ namespace Wayfinder.Presentation
             _mapClosedFrame = Time.frameCount;
             if (!_mapPausedField) return;
             _mapPausedField = false;
-            input.SuppressInputs(false);
-            Time.timeScale = 1f;
+            _flow.TryCancel();
+            ApplyFlowPause();
         }
+
+        /// <summary>
+        /// Applies the central pause state (§2.5, ISS-027): the simulation is frozen
+        /// while any screen holds a pause token, or while the player opened the pause
+        /// menu. This is the only place that writes <c>Time.timeScale</c> for overlays.
+        /// </summary>
+        void ApplyFlowPause()
+        {
+            bool paused = _flow.IsSimulationPaused || _paused;
+            input.SuppressInputs(paused);
+            vehicle.ZeroInputsAndHold();
+            Time.timeScale = paused ? 0f : 1f;
+        }
+
+        /// <summary>The §9 application state the screen flow is currently in.</summary>
+        public AppState FlowAppState => _paused ? AppState.MapPaused : _flow.AppStateForCurrentScreen;
+
+        /// <summary>True while the map overlay is holding the simulation paused.</summary>
+        public bool MapPausedByFlow => _flow.IsSimulationPaused;
 
         public void SetPaused(bool paused)
         {

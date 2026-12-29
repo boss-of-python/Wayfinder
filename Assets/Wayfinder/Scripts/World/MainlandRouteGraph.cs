@@ -184,18 +184,150 @@ namespace Wayfinder.World
                 {
                     string next = p.FromNodeId == best ? p.ToNodeId : (p.ToNodeId == best ? p.FromNodeId : null);
                     if (next == null || visited.Contains(next)) continue;
-                    if ((int)p.Band > (int)maxBand || !p.SingleTankSafe) continue;
-                    float depth = waterState == WetlandWaterState.HighWater ? p.HighWaterDepthMeters : p.LowWaterDepthMeters;
-                    if (depth > wadingCeilingMeters) continue;
-                    if (!string.IsNullOrEmpty(p.RequiredInfrastructureFlag) &&
-                        (unlockedInfrastructure == null || !unlockedInfrastructure.Contains(p.RequiredInfrastructureFlag)))
-                        continue;
+                    if (!Passable(p, maxBand, waterState, unlockedInfrastructure, wadingCeilingMeters)) continue;
 
                     float cand = bestD + p.RawLengthMeters;
                     if (cand < dist[next]) dist[next] = cand;
                 }
             }
             return dist[toId];
+        }
+
+        /// <summary>
+        /// The same shortest path, but returning the node ids it runs through (ISS-026).
+        /// The map draws these as a solid "known route"; an empty list means no legal
+        /// route exists for the band/tide/infrastructure the caller passed, so the map
+        /// falls back to its dashed off-road estimate.
+        /// </summary>
+        public List<string> ShortestPathNodes(
+            string fromId,
+            string toId,
+            CapabilityBand maxBand,
+            WetlandWaterState waterState = WetlandWaterState.LowWater,
+            ISet<string> unlockedInfrastructure = null,
+            float wadingCeilingMeters = 0.55f)
+        {
+            var path = new List<string>();
+            if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)) return path;
+            var dist = new Dictionary<string, float>(StringComparer.Ordinal);
+            var parent = new Dictionary<string, string>(StringComparer.Ordinal);
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (id, _, _) in _nodes) dist[id] = float.PositiveInfinity;
+            if (!dist.ContainsKey(fromId) || !dist.ContainsKey(toId)) return path;
+            dist[fromId] = 0f;
+
+            while (true)
+            {
+                string best = null;
+                float bestD = float.PositiveInfinity;
+                foreach (var kv in dist)
+                    if (!visited.Contains(kv.Key) && kv.Value < bestD) { bestD = kv.Value; best = kv.Key; }
+                if (best == null) break;
+                if (best == toId) break;
+                visited.Add(best);
+
+                foreach (var p in _polylines)
+                {
+                    string next = p.FromNodeId == best ? p.ToNodeId : (p.ToNodeId == best ? p.FromNodeId : null);
+                    if (next == null || visited.Contains(next)) continue;
+                    if (!Passable(p, maxBand, waterState, unlockedInfrastructure, wadingCeilingMeters)) continue;
+
+                    float cand = bestD + p.RawLengthMeters;
+                    if (cand < dist[next])
+                    {
+                        dist[next] = cand;
+                        parent[next] = best;
+                    }
+                }
+            }
+
+            if (float.IsPositiveInfinity(dist[toId])) return path;
+            for (string node = toId; node != null; node = parent.TryGetValue(node, out var prev) ? prev : null)
+            {
+                path.Add(node);
+                if (node == fromId) break;
+            }
+            path.Reverse();
+            return path;
+        }
+
+        /// <summary>
+        /// Waypoints of the shortest passable edge directly joining two nodes, ordered
+        /// <paramref name="fromId"/> → <paramref name="toId"/> (the authored polyline may
+        /// have been drawn the other way round). Null when no such edge is passable.
+        /// The route planner draws this geometry, so a road that wanders is drawn
+        /// wandering and its length is the length the vehicle actually drives.
+        /// </summary>
+        public List<(float x, float z)> EdgeGeometry(
+            string fromId,
+            string toId,
+            CapabilityBand maxBand,
+            WetlandWaterState waterState = WetlandWaterState.LowWater,
+            ISet<string> unlockedInfrastructure = null,
+            float wadingCeilingMeters = 0.55f)
+        {
+            AuthoredRoutePolyline best = null;
+            bool reversed = false;
+            foreach (var p in _polylines)
+            {
+                bool forward = p.FromNodeId == fromId && p.ToNodeId == toId;
+                bool backward = p.FromNodeId == toId && p.ToNodeId == fromId;
+                if (!forward && !backward) continue;
+                if (!Passable(p, maxBand, waterState, unlockedInfrastructure, wadingCeilingMeters)) continue;
+                if (best != null && p.RawLengthMeters >= best.RawLengthMeters) continue;
+                best = p;
+                reversed = backward;
+            }
+            if (best == null) return null;
+
+            var points = new List<(float x, float z)>();
+            var wps = best.Waypoints;
+            for (int i = 0; i < wps.Count; i++)
+            {
+                var wp = wps[reversed ? wps.Count - 1 - i : i];
+                points.Add((wp.x, wp.z));
+            }
+            if (points.Count == 0)
+            {
+                // Un-authored edge: fall back to the straight line between its nodes.
+                if (TryNodePosition(fromId, out float ax, out float az)) points.Add((ax, az));
+                if (TryNodePosition(toId, out float bx, out float bz)) points.Add((bx, bz));
+            }
+            return points;
+        }
+
+        /// <summary>Authored position of a node; false when the id is unknown.</summary>
+        public bool TryNodePosition(string id, out float x, out float z)
+        {
+            x = z = 0f;
+            foreach (var (nodeId, nx, nz) in _nodes)
+            {
+                if (!string.Equals(nodeId, id, StringComparison.Ordinal)) continue;
+                x = nx;
+                z = nz;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Whether a polyline may be driven at this band, tide and infrastructure state.</summary>
+        public static bool Passable(
+            AuthoredRoutePolyline polyline,
+            CapabilityBand maxBand,
+            WetlandWaterState waterState,
+            ISet<string> unlockedInfrastructure,
+            float wadingCeilingMeters)
+        {
+            if (polyline == null) return false;
+            if ((int)polyline.Band > (int)maxBand || !polyline.SingleTankSafe) return false;
+            float depth = waterState == WetlandWaterState.HighWater
+                ? polyline.HighWaterDepthMeters
+                : polyline.LowWaterDepthMeters;
+            if (depth > wadingCeilingMeters) return false;
+            if (!string.IsNullOrEmpty(polyline.RequiredInfrastructureFlag) &&
+                (unlockedInfrastructure == null || !unlockedInfrastructure.Contains(polyline.RequiredInfrastructureFlag)))
+                return false;
+            return true;
         }
 
         public float DistanceToRoadEdgeMeters(float x, float z, out RoadClass nearestClass)

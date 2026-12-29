@@ -190,6 +190,14 @@ namespace Wayfinder.Campaign
         public string RouteLine = string.Empty;
         public bool HasRoute;
         public float RouteTargetX, RouteTargetZ;
+        /// <summary>Polyline the map draws: a real authored route, or the straight estimate.</summary>
+        public readonly List<RoutePoint> RoutePoints = new List<RoutePoint>();
+        /// <summary>True when <see cref="RoutePoints"/> is a drivable authored route (solid).</summary>
+        public bool RouteIsRoad;
+        /// <summary>Distance the route actually covers (road length, or the off-road estimate).</summary>
+        public float RouteMeters;
+        /// <summary>True when the return estimate follows a road rather than the straight line.</summary>
+        public bool ReturnUsesRoad;
         public string SelectionTitle = string.Empty;
         public string SelectionBody = string.Empty;
         public string MarkerCountLine = string.Empty;
@@ -228,12 +236,21 @@ namespace Wayfinder.Campaign
             BuildReturnEstimate(s, px, pz, m);
 
             m.HasRoute = s.MapMarkers.TryGet(s.MapMarkers.RouteTargetId, out var target);
+            m.RoutePoints.Clear();
+            m.RouteIsRoad = false;
+            m.RouteMeters = 0f;
             if (m.HasRoute)
             {
                 m.RouteTargetX = target.X;
                 m.RouteTargetZ = target.Z;
+                var planned = s.EstimateRouteTo(target.X, target.Z);
+                m.RouteIsRoad = planned.HasRoad;
+                m.RouteMeters = planned.Meters;
+                foreach (var point in planned.Points) m.RoutePoints.Add(point);
                 m.RouteLine = $"Route to {target.Label}: {Distance(px, pz, target.X, target.Z)} {Bearing(px, pz, target.X, target.Z)}" +
-                              " · straight-line estimate (dashed)";
+                              (planned.HasRoad
+                                  ? $" · {planned.RoadMeters / 1000f:0.0} km by road (solid)"
+                                  : " · straight-line estimate (dashed)");
             }
             else m.RouteLine = "No route — long-press the map to place a marker, then set it as the route";
 
@@ -293,10 +310,16 @@ namespace Wayfinder.Campaign
             float perKm = stats.DistanceMeters >= MeasuredConsumptionMinMeters && stats.FuelUsedLiters > 0f
                 ? stats.FuelUsedLiters / (stats.DistanceMeters / 1000f)
                 : NominalLitersPerKm;
-            float liters = bestD / 1000f * RouteDetourFactor * perKm;
+            // ISS-026: when the authored network has a legal route, the fuel estimate uses
+            // the distance the vehicle will actually drive, not the straight line × detour.
+            var route = s.EstimateRouteTo(bestX, bestZ);
+            m.ReturnUsesRoad = route.HasRoad;
+            float meters = route.HasRoad ? route.Meters : bestD * RouteDetourFactor;
+            float liters = meters / 1000f * perKm;
             m.ReturnFuelWarning = liters > s.FuelLiters;
-            m.ReturnLine = string.Format(CultureInfo.InvariantCulture, "Return: {0} {1} {2} · ≈{3:0.0} L of {4:0.0} L{5}",
+            m.ReturnLine = string.Format(CultureInfo.InvariantCulture, "Return: {0} {1} {2} · ≈{3:0.0} L of {4:0.0} L ({5}){6}",
                 bestName, Distance(px, pz, bestX, bestZ), Bearing(px, pz, bestX, bestZ), liters, s.FuelLiters,
+                route.HasRoad ? "by road" : "off-road estimate",
                 m.ReturnFuelWarning ? " — not enough fuel, use a fuel can or call rescue" : string.Empty);
         }
 

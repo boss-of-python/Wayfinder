@@ -52,6 +52,19 @@ namespace Wayfinder.Tests
 #endif
         }
 
+        /// <summary>
+        /// Moves the expedition pose onto a camp (ISS-028: a deposit is a physical
+        /// action, so tests that exercise storage must stand at the camp first).
+        /// </summary>
+        public static void StandAtCamp(CampaignSession s, string campId)
+        {
+            if (s == null) throw new ArgumentNullException(nameof(s));
+            if (!s.TryCampPosition(campId, out float x, out float z, out _))
+                throw new InvalidOperationException($"camp '{campId}' has no position");
+            float y = s.Expedition.Pose.IsSet ? s.Expedition.Pose.Position.Y : 0f;
+            s.Expedition.Pose = new Pose(x, y, z, 0f);
+        }
+
         public static string NewTempRoot() =>
             Path.Combine(Path.GetTempPath(), "wayfinder-campaign-tests", Guid.NewGuid().ToString("N"));
 

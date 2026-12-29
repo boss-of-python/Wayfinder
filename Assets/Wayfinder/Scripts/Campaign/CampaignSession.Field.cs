@@ -327,6 +327,12 @@ namespace Wayfinder.Campaign
         {
             if (!Expedition.IsActive) return CommandResult.Fail(FailureReason.WrongState, "no active expedition");
             if (!Garage.IsCampActivated(campId)) return CommandResult.Fail(FailureReason.WrongState, "establish the camp first");
+            // ISS-028 / KI-028: a camp deposit is a physical action, not a radio call.
+            // Without this the UI could bank cargo from anywhere on the map; the field
+            // prompt already needs proximity, so this is the session-level guarantee.
+            if (!IsWithinDepositRange(campId, out float distance, out float allowed))
+                return CommandResult.Fail(FailureReason.TooFarAway,
+                    CampProximityRules.OutOfRangeDetail(campId, distance, allowed));
             return RunCritical(() =>
             {
                 // DEF-017 (part 1): the notice is built from the wallet the transaction actually
@@ -343,6 +349,55 @@ namespace Wayfinder.Campaign
                 }
                 return result;
             });
+        }
+
+        /// <summary>
+        /// The camp whose field prompt is currently offering an action (set by
+        /// <see cref="SliceFieldController"/>). Proximity was resolved to offer the
+        /// prompt, so an execution from that context is in range by construction.
+        /// </summary>
+        public string ActiveCampContextId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// True when the player may act on <paramref name="campId"/>: within the camp's
+        /// radius, inside the field-prompt context, or in a menu context with no pose
+        /// (garage, tests, resume before spawning). Unknown camp ids pass through so the
+        /// transaction reports the real invalid-target reason instead of a distance.
+        /// </summary>
+        public bool IsWithinDepositRange(string campId, out float distanceMeters, out float radiusMeters)
+        {
+            distanceMeters = 0f;
+            radiusMeters = CampProximityRules.DefaultRadiusMeters;
+            if (!TryCampPosition(campId, out float cx, out float cz, out float contentRadius)) return true;
+            radiusMeters = CampProximityRules.RadiusFor(contentRadius);
+            if (!Expedition.IsActive || !Expedition.Pose.IsSet) return true;
+            var p = Expedition.Pose.Position;
+            distanceMeters = CampProximityRules.Distance(p.X, p.Z, cx, cz);
+            if (CampProximityRules.IsWithin(p.X - cx, p.Z - cz, radiusMeters)) return true;
+            return string.Equals(ActiveCampContextId, campId, StringComparison.Ordinal);
+        }
+
+        /// <summary>Position + authored radius of a camp, from the slice socket or the mainland catalog.</summary>
+        public bool TryCampPosition(string campId, out float x, out float z, out float radiusMeters)
+        {
+            x = z = 0f;
+            radiusMeters = 0f;
+            if (string.IsNullOrEmpty(campId)) return false;
+            var socket = Content.Slice.FindSite(Content.Slice.CampSockets, campId);
+            if (socket != null)
+            {
+                x = socket.Position.X;
+                z = socket.Position.Z;
+                radiusMeters = socket.RadiusMeters;
+                return true;
+            }
+            if (Content.Camps.TryGetValue(campId, out var camp))
+            {
+                x = camp.Position.X;
+                z = camp.Position.Z;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Manual save (camp/garage "save" function).</summary>
