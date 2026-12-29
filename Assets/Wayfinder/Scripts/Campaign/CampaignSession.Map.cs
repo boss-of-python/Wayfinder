@@ -84,6 +84,21 @@ namespace Wayfinder.Campaign
         /// </summary>
         public Wayfinder.World.MainlandRouteGraph Routes { get; set; }
 
+        /// <summary>
+        /// The route network this session plans over: the streamed world's graph when one
+        /// was attached, otherwise the authored network shipped with the content
+        /// (KI-030). Null only when the content has no routes at all.
+        /// </summary>
+        public Wayfinder.World.MainlandRouteGraph EnsureRoutes()
+        {
+            if (Routes == null && !string.IsNullOrEmpty(Content.RoutesJson))
+            {
+                try { Routes = Wayfinder.World.MainlandRouteGraph.FromJson(Content.RoutesJson); }
+                catch (ArgumentException) { /* malformed network: stay off-road, never throw into the map */ }
+            }
+            return Routes;
+        }
+
         /// <summary>Which authored roads the player has driven (§13.4); saved with the world.</summary>
         public RouteKnowledge RouteKnowledge { get; } = new RouteKnowledge();
 
@@ -106,7 +121,7 @@ namespace Wayfinder.Campaign
             // The garage exposes a read-only collection; the graph queries a set.
             var unlocked = new HashSet<string>(StringComparer.Ordinal);
             foreach (var flag in Garage.InfrastructureFlags) unlocked.Add(flag);
-            return RoutePlanner.Plan(Routes, position.X, position.Z, targetX, targetZ,
+            return RoutePlanner.Plan(EnsureRoutes(), position.X, position.Z, targetX, targetZ,
                 RouteCapabilityBand, CurrentTideState, unlocked, WadingCeilingMeters, RouteKnowledge);
         }
 

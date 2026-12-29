@@ -115,11 +115,21 @@ namespace Wayfinder.Tests
             Assert.IsFalse(far.HasRoad, "case 3 (far endpoints): " + far.Note);
             StringAssert.Contains("beyond the road network", far.Note);
 
-            // 4. A road that detours wildly loses to the straight line.
+            // 4. A road that detours wildly loses to the straight line (a long trip, so the
+            //    short-trip rule below is not what rejects it).
             var detour = MainlandRouteGraph.FromJson(DetourNetwork);
-            var silly = RoutePlanner.Plan(detour, 1024f, 2400f, 1124f, 2400f);
+            var silly = RoutePlanner.Plan(detour, 1124f, 2400f, 3024f, 2400f);
             Assert.IsFalse(silly.HasRoad, "case 4 (detour): " + silly.Note);
             StringAssert.Contains("detours too far", silly.Note);
+
+            // 5. A short hop is never pinned to the network: walking distance is not a route.
+            var hop = RoutePlanner.Plan(network, 1024f, 2400f, 1124f, 2400f);
+            Assert.IsFalse(hop.HasRoad, "case 5 (short trip): " + hop.Note);
+            StringAssert.Contains("too short", hop.Note);
+
+            // 6. A genuine river-crossing detour still wins over open ground.
+            var crossing = RoutePlanner.Plan(network, 1034f, 2400f, 3014f, 2400f);
+            Assert.IsTrue(crossing.HasRoad, "case 6 (long trip on the network): " + crossing.Note);
         }
 
         [Test]
@@ -183,6 +193,40 @@ namespace Wayfinder.Tests
                 Assert.IsTrue(known.RouteIsRoad);
                 Assert.IsTrue(known.RouteIsKnown, "the edge under the wheels has been driven");
                 StringAssert.Contains("driven before (solid)", known.RouteLine);
+            }
+            finally
+            {
+                DeleteRoot(root);
+            }
+        }
+
+        [Test]
+        public void CanonicalContentShipsTheRouteNetwork_AndTheSessionParsesItLazily()
+        {
+            // KI-030: content, Resources copy and CampaignHost all carry routes.json, so a
+            // scene with no streamer still has a network to plan over.
+            CollectionAssert.Contains(CampaignContent.OptionalFiles, "routes.json");
+            Assert.IsTrue(Content.RoutesJson.Length > 0, "canonical content ships the route network");
+
+            string root = NewTempRoot();
+            try
+            {
+                var s = NewGame(new SaveService(root));
+                Assert.IsNull(s.Routes, "nothing attached yet");
+                var graph = s.EnsureRoutes();
+                Assert.IsNotNull(graph, "the session parses the content's routes on demand");
+                Assert.AreEqual(26, graph.Polylines.Count, "the authored network");
+                Assert.AreEqual(22, graph.Nodes.Count);
+
+                // Somewhere on that network a real journey plans as a road route.
+                int routable = 0;
+                foreach (var a in graph.Nodes)
+                    foreach (var b in graph.Nodes)
+                    {
+                        if (RoutePlanner.Distance(a.x, a.z, b.x, b.z) < 800f) continue;
+                        if (RoutePlanner.Plan(graph, a.x, a.z, b.x, b.z).HasRoad) routable++;
+                    }
+                Assert.Greater(routable, 0, "distant node pairs route over the authored network");
             }
             finally
             {
