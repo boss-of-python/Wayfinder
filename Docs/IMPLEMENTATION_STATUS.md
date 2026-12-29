@@ -856,3 +856,47 @@ in the editor. `ProjectSetup` now pins those shaders into
 
 What the green build still does not prove: that URP applies the reflection-written SSAO
 settings, how any LEVEL looks, and every frame rate (KI-050/KI-057).
+
+## 2026-12-29 (3) — Phase C: real map pathing, one pause owner, camp proximity
+
+Three engine-free gaps closed, no rendering touched.
+
+**ISS-026 / KI-030 — the map stops lying about routes.** The dashed straight line was
+the map's only route, even though `MainlandRouteGraph` already existed and the world
+streamer was already loading it. `RoutePlanner` (Campaign, no engine types) now plans
+over that network: nearest node within 400 m of each end, Dijkstra across the passable
+edges (capability band, tide depth against the 0.55 m wading ceiling, required
+infrastructure flags — the same filter `ShortestDistanceMeters` uses, extracted as
+`MainlandRouteGraph.Passable`), then the **authored edge geometry** rather than
+node-to-node chords, so a road that wanders is drawn wandering and its length is the
+length the vehicle drives. `MapScreenModel` draws that polyline solid and the return
+estimate uses the planned distance; when there is no graph, no legal path, or a road
+longer than 2.2 × the 1.3 × straight-line allowance, it keeps the dashed estimate and
+says which case it is in the legend. `VerticalSliceDriver` attaches
+`WorldStreamer.Routes` to the session at start-up; the slice scene has no streamer, so
+it still shows the dashed estimate, which is now honest rather than universal.
+
+**ISS-027 / KI-031 — one owner for the simulation pause.** `ScreenFlowController`
+gained the `AppState` mapping and `HeldPauseCount`, and the map overlay now pauses
+through `PushModal(..., pauseSimulation: true)` holding a real `PauseTokenRegistry`
+token instead of the driver writing `Time.timeScale = 0` itself. `ApplyFlowPause` is
+the single writer of the time scale for overlays and derives it from that token, so a
+modal that forgets to unpause can no longer freeze the game.
+
+**ISS-028 / KI-028 — a camp deposit is a physical action.** `CampProximityRules`
+(engine-free) defines the radius — the camp socket's own content radius + 2 m, or 12 m
+when the camp is unauthored — and `CampaignSession.DepositAtCamp` now refuses anything
+further away with `FailureReason.TooFarAway` and a plain-language detail. The field
+prompt's own context is accepted, because that prompt only appears inside the radius.
+The deposit is still the same critical save-and-rollback transaction.
+
+Tests: 372/372 (`MapPathingAndPauseTests`, 6 new: road route, four off-road fallback
+cases, session surface, map model, flow pause, camp proximity; the storage tests now
+stand at the camp they deposit into, as a player must). `unity_type_check.py` 12/12
+assemblies clean.
+
+**Still unverified:** every byte of map drawing and the pause behaviour in a real
+Unity session (KI-031), no driven-road tracking (a road you have not driven looks the
+same as one you have), and the route planner has no idea about cliffs or water bodies
+beyond what `routes.json` authors.
+

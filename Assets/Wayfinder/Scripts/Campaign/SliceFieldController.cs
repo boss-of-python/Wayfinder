@@ -484,7 +484,12 @@ namespace Wayfinder.Campaign
                 case FieldPromptKind.Inspect: return _session.InspectObject(prompt.TargetId);
                 case FieldPromptKind.DeliverQuestItem: return _session.DeliverQuestItem(prompt.TargetId);
                 case FieldPromptKind.EstablishCamp: return _session.EstablishCamp(prompt.TargetId);
-                case FieldPromptKind.DepositAtCamp: return _session.DepositAtCamp(prompt.TargetId);
+                case FieldPromptKind.DepositAtCamp:
+                    // The prompt only exists inside the camp radius, so tell the session
+                    // which camp context this action came from (ISS-028 / KI-028).
+                    _session.ActiveCampContextId = prompt.TargetId;
+                    try { return _session.DepositAtCamp(prompt.TargetId); }
+                    finally { _session.ActiveCampContextId = string.Empty; }
                 case FieldPromptKind.ActivateRelay: return _session.ActivateRelay(prompt.TargetId);
                 case FieldPromptKind.CompleteContractTarget:
                     return _session.InteractContractTarget(prompt.ContractId, prompt.TargetId);

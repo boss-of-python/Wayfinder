@@ -112,17 +112,75 @@ namespace Wayfinder.Presentation
         readonly Stack<Screen> _stack = new Stack<Screen>();
         readonly Stack<IDisposable> _pauseTokensHeld = new Stack<IDisposable>();
         readonly PauseTokenRegistry _pauseTokens;
+        int _heldPauseCount;
 
         public ScreenFlowController(PauseTokenRegistry pauseTokens) =>
             _pauseTokens = pauseTokens ?? throw new ArgumentNullException(nameof(pauseTokens));
 
         public Screen Current => _stack.Count > 0 ? _stack.Peek() : Screen.Title;
 
+        /// <summary>Simulation pauses the flow itself holds (ISS-027 / KI-031).</summary>
+        public int HeldPauseCount => _heldPauseCount;
+
+        /// <summary>
+        /// True while any screen pushed with <c>pauseSimulation</c> is still open. The
+        /// driver reads this instead of setting <c>Time.timeScale</c> from a dozen call
+        /// sites, so a screen that forgets to unpause can no longer freeze the game
+        /// (the DEF-029 failure mode).
+        /// </summary>
+        public bool IsSimulationPaused => _heldPauseCount > 0;
+
+        /// <summary>The §9 application state this screen represents.</summary>
+        public AppState AppStateForCurrentScreen => AppStateOf(Current);
+
+        public static AppState AppStateOf(Screen screen)
+        {
+            switch (screen)
+            {
+                case Screen.Title:
+                case Screen.SaveSlots:
+                    return AppState.Title;
+                case Screen.GarageOverview:
+                case Screen.GarageVehicle:
+                case Screen.GarageResearch:
+                case Screen.GarageCargoCraft:
+                case Screen.GarageMapContracts:
+                case Screen.GarageJournal:
+                case Screen.GarageCosmetics:
+                    return AppState.Garage;
+                case Screen.DrivingHud:
+                    return AppState.Driving;
+                case Screen.MapOverlay:
+                    return AppState.MapPaused;
+                case Screen.JournalOverlay:
+                case Screen.Settings:
+                case Screen.PauseMenu:
+                    return AppState.MapPaused;
+                case Screen.CampMenu:
+                    return AppState.Camp;
+                case Screen.RecoveryMenu:
+                    return AppState.Recovery;
+                case Screen.ExpeditionSummary:
+                    return AppState.ExpeditionSummary;
+                case Screen.Credits:
+                    return AppState.Credits;
+                case Screen.TapToResume:
+                    return AppState.Suspended;
+                default:
+                    return AppState.Driving;
+            }
+        }
+
         /// <summary>Opening a modal overlay acquires a pause token; closing releases only its own (§2.5, DEF-029).</summary>
         public void PushModal(Screen screen, bool pauseSimulation)
         {
             _stack.Push(screen);
-            _pauseTokensHeld.Push(pauseSimulation ? _pauseTokens.Acquire() : null);
+            if (pauseSimulation)
+            {
+                _pauseTokensHeld.Push(_pauseTokens.Acquire());
+                _heldPauseCount++;
+            }
+            else _pauseTokensHeld.Push(null);
         }
 
         /// <summary>Android system back / controller back / visible cancel all route here.</summary>
@@ -131,7 +189,14 @@ namespace Wayfinder.Presentation
             if (_stack.Count <= 1) return false; // root: no-op (title); system back must not exit app mid-game silently
             _stack.Pop();
             if (_pauseTokensHeld.Count > 0)
-                _pauseTokensHeld.Pop()?.Dispose();
+            {
+                var token = _pauseTokensHeld.Pop();
+                if (token != null)
+                {
+                    token.Dispose();
+                    _heldPauseCount = System.Math.Max(0, _heldPauseCount - 1);
+                }
+            }
             return true;
         }
 
@@ -139,7 +204,12 @@ namespace Wayfinder.Presentation
         {
             _stack.Clear();
             while (_pauseTokensHeld.Count > 0)
-                _pauseTokensHeld.Pop()?.Dispose();
+            {
+                var token = _pauseTokensHeld.Pop();
+                if (token == null) continue;
+                token.Dispose();
+                _heldPauseCount = System.Math.Max(0, _heldPauseCount - 1);
+            }
             _stack.Push(screen);
             _pauseTokensHeld.Push(null);
         }

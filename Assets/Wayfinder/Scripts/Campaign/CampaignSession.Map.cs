@@ -76,6 +76,37 @@ namespace Wayfinder.Campaign
             return result;
         }
 
+        /// <summary>
+        /// The authored mainland road network, when the host has one (§13.4, ISS-026).
+        /// Runtime dependency only — never saved, exactly like <see cref="MapTerrain"/>.
+        /// Left null in tests and in scenes without the baked routes, in which case the
+        /// map falls back to its straight-line estimate (KI-030).
+        /// </summary>
+        public Wayfinder.World.MainlandRouteGraph Routes { get; set; }
+
+        /// <summary>Capability band the vehicle can drive (defaults to the light-4×4 band).</summary>
+        public Wayfinder.World.CapabilityBand RouteCapabilityBand { get; set; } = Wayfinder.World.CapabilityBand.Technical;
+
+        /// <summary>Depth the rig will wade before a flooded edge is closed to it (§7.3, 0.55 m).</summary>
+        public const float WadingCeilingMeters = 0.55f;
+
+        /// <summary>
+        /// Plans a route from the player's current pose to a world point. With a road
+        /// network this is a real authored route (drawn solid); without one it is the
+        /// straight-line off-road estimate (drawn dashed) — the map never draws a road
+        /// the vehicle cannot drive.
+        /// </summary>
+        public RouteEstimate EstimateRouteTo(float targetX, float targetZ)
+        {
+            var pose = Expedition.IsActive && Expedition.Pose.IsSet ? Expedition.Pose : ResumePose;
+            var position = pose.Position;
+            // The garage exposes a read-only collection; the graph queries a set.
+            var unlocked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var flag in Garage.InfrastructureFlags) unlocked.Add(flag);
+            return RoutePlanner.Plan(Routes, position.X, position.Z, targetX, targetZ,
+                RouteCapabilityBand, CurrentTideState, unlocked, WadingCeilingMeters);
+        }
+
         /// <summary>Points the dashed route line at a marker; empty clears it (§13.4 [Clear route]).</summary>
         public CommandResult SetRouteTarget(string markerId)
         {

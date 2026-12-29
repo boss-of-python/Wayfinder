@@ -67,6 +67,7 @@ namespace Wayfinder.Tests
             LoadFromGarage(s, ("camp_kit", 1), ("scrap_metal", 5), ("polymer", 3));
             Ok(s.Depart(), "depart");
 
+            CampaignTestKit.StandAtCamp(s, CampA);
             Ok(s.DepositAtCamp(CampA), "deposit at camp A");
             Assert.AreEqual(5, s.Inventory.QuantityOf(Store(CampA), "scrap_metal"), "camp A owns its scrap");
             Assert.AreEqual(3, s.Inventory.QuantityOf(Store(CampA), "polymer"));
@@ -81,6 +82,7 @@ namespace Wayfinder.Tests
 
             // A field pickup, modelled directly (as CampaignFieldTests does).
             Ok(s.Inventory.Add(CampaignSession.Cargo, new ItemStack(new ContentId("electronics"), 2)), "pick up electronics");
+            CampaignTestKit.StandAtCamp(s, CampB);
             Ok(s.DepositAtCamp(CampB), "deposit at camp B");
             Assert.AreEqual(2, s.Inventory.QuantityOf(Store(CampB), "electronics"), "camp B owns its electronics");
             Assert.AreEqual(0, s.Inventory.QuantityOf(Store(CampA), "electronics"), "camp A never sees camp B's deposit");
@@ -115,6 +117,7 @@ namespace Wayfinder.Tests
             Ok(s.Depart(), "depart again");
             Ok(s.Inventory.Add(CampaignSession.Cargo, new ItemStack(new ContentId("scrap_metal"), 8)),
                 "pick up 8 kg of scrap (1 kg per unit)");
+            CampaignTestKit.StandAtCamp(s, CampA);
             Ok(s.DepositAtCamp(CampA), "deposit into the 5 kg store");
 
             Assert.AreEqual(5, s.Inventory.QuantityOf(Store(CampA), "scrap_metal"), "only what fits is stored");
@@ -129,9 +132,11 @@ namespace Wayfinder.Tests
             var s = WithCampA(out _);
             LoadFromGarage(s, ("camp_kit", 1), ("scrap_metal", 5), ("electronics", 2));
             Ok(s.Depart(), "depart");
+            CampaignTestKit.StandAtCamp(s, CampA);
             Ok(s.DepositAtCamp(CampA), "deposit at camp A");
             Ok(s.EstablishCamp(CampB), "establish camp B");
             Ok(s.Inventory.Add(CampaignSession.Cargo, new ItemStack(new ContentId("polymer"), 4)), "pick up polymer");
+            CampaignTestKit.StandAtCamp(s, CampB);
             Ok(s.DepositAtCamp(CampB), "deposit at camp B");
 
             string before = Canonical(s);
@@ -152,9 +157,11 @@ namespace Wayfinder.Tests
             var s = WithCampA(out _);
             LoadFromGarage(s, ("camp_kit", 1), ("scrap_metal", 5));
             Ok(s.Depart(), "depart");
+            CampaignTestKit.StandAtCamp(s, CampA);
             Ok(s.DepositAtCamp(CampA), "deposit at camp A");
             Ok(s.EstablishCamp(CampB), "establish camp B");
             Ok(s.Inventory.Add(CampaignSession.Cargo, new ItemStack(new ContentId("polymer"), 4)), "pick up polymer");
+            CampaignTestKit.StandAtCamp(s, CampB);
             Ok(s.DepositAtCamp(CampB), "deposit at camp B");
             Return(s);
 
@@ -176,6 +183,7 @@ namespace Wayfinder.Tests
             Ok(s.Inventory.Add(CampaignSession.Cargo, new ItemStack(new ContentId("scrap_metal"), 6)), "pick up scrap");
 
             saves.StepHook = step => { if (step == SaveStep.TempVerified) throw new IOException("simulated write failure"); };
+            CampaignTestKit.StandAtCamp(s, CampA);
             var failed = s.DepositAtCamp(CampA);
             Assert.AreEqual(FailureReason.SaveIoFailure, failed.Reason);
             Assert.AreEqual(6, s.Inventory.QuantityOf(CampaignSession.Cargo, "scrap_metal"),
@@ -183,6 +191,7 @@ namespace Wayfinder.Tests
             Assert.AreEqual(0, s.Inventory.QuantityOf(Store(CampA), "scrap_metal"), "the camp store rolled back too");
 
             saves.StepHook = null;
+            CampaignTestKit.StandAtCamp(s, CampA);
             Ok(s.DepositAtCamp(CampA), "the retry commits");
             Assert.AreEqual(6, s.Inventory.QuantityOf(Store(CampA), "scrap_metal"));
             Assert.AreEqual(0, s.Inventory.QuantityOf(CampaignSession.Cargo, "scrap_metal"));

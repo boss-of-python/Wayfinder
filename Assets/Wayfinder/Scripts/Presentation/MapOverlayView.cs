@@ -26,6 +26,9 @@ namespace Wayfinder.Presentation
     {
         const float TapRadius = 28f;
         const float DotSpacing = 14f;
+        /// <summary>Spacing for a road route: tight enough to read as one solid line (§13.4).</summary>
+        const float SolidDotSpacing = 4f;
+        static readonly Color SolidRouteColour = new Color(0.86f, 0.92f, 1f, 0.95f);
         const int MaxRouteDots = 160;
 
         MapPresenter _presenter;
@@ -225,24 +228,62 @@ namespace Wayfinder.Presentation
             int used = 0;
             if (_model.HasRoute)
             {
-                var markers = _presenter.Map.Markers;
-                var player = markers[markers.Count - 1]; // the player arrow is always last
-                var (ax, ay) = _viewport.WorldToScreen(player.X, player.Z);
-                var (bx, by) = _viewport.WorldToScreen(_model.RouteTargetX, _model.RouteTargetZ);
-                float length = Mathf.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
-                int count = Mathf.Min(MaxRouteDots, Mathf.FloorToInt(length / DotSpacing));
-                for (int i = 1; i < count; i++)
+                // ISS-026: a legal authored route is drawn solid (tight dots), the
+                // fallback off-road line stays dashed (wide dots), and both follow the
+                // planned polyline rather than a straight line between the endpoints.
+                float spacing = _model.RouteIsRoad ? SolidDotSpacing : DotSpacing;
+                Color colour = _model.RouteIsRoad
+                    ? SolidRouteColour
+                    : MapGlyphs.ColorOf(MapMarkerKind.Waypoint);
+                int count = _dots.Count;
+                var path = RouteScreenPoints();
+                float carry = 0f;
+                for (int seg = 1; seg < path.Count && used < MaxRouteDots; seg++)
                 {
-                    float t = i / (float)count;
-                    float x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
-                    if (!_viewport.IsOnScreen(x, y, 4f)) continue;
-                    if (used == _dots.Count) _dots.Add(NewIcon(_routeLayer, MapGlyphs.Disc, MapGlyphs.ColorOf(MapMarkerKind.Waypoint), 6f));
-                    _dots[used].gameObject.SetActive(true);
-                    _dots[used].anchoredPosition = new Vector2(x, y);
-                    used++;
+                    Vector2 a = path[seg - 1], b = path[seg];
+                    float length = Vector2.Distance(a, b);
+                    if (length <= 0.001f) continue;
+                    float t = carry;
+                    while (t <= length && used < MaxRouteDots)
+                    {
+                        Vector2 p = Vector2.Lerp(a, b, t / length);
+                        if (_viewport.IsOnScreen(p.x, p.y, 4f))
+                        {
+                            if (used == _dots.Count)
+                                _dots.Add(NewIcon(_routeLayer, MapGlyphs.Disc, colour, _model.RouteIsRoad ? 7f : 6f));
+                            _dots[used].gameObject.SetActive(true);
+                            _dots[used].anchoredPosition = p;
+                            used++;
+                        }
+                        t += spacing;
+                    }
+                    carry = t - length;
                 }
             }
             for (int i = used; i < _dots.Count; i++) _dots[i].gameObject.SetActive(false);
+        }
+
+        /// <summary>The planned route in screen space, with the straight fallback when the
+        /// model carries no polyline (older save or a route placed before a rebuild).</summary>
+        List<Vector2> RouteScreenPoints()
+        {
+            var points = new List<Vector2>();
+            if (_model.RoutePoints.Count >= 2)
+            {
+                for (int i = 0; i < _model.RoutePoints.Count; i++)
+                {
+                    var (x, y) = _viewport.WorldToScreen(_model.RoutePoints[i].X, _model.RoutePoints[i].Z);
+                    points.Add(new Vector2(x, y));
+                }
+                return points;
+            }
+            var markers = _presenter.Map.Markers;
+            var player = markers[markers.Count - 1]; // the player arrow is always last
+            var (ax, ay) = _viewport.WorldToScreen(player.X, player.Z);
+            var (bx, by) = _viewport.WorldToScreen(_model.RouteTargetX, _model.RouteTargetZ);
+            points.Add(new Vector2(ax, ay));
+            points.Add(new Vector2(bx, by));
+            return points;
         }
 
         void UpdateTexts(int selected)
