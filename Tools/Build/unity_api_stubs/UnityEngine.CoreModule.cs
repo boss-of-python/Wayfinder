@@ -804,6 +804,8 @@ namespace UnityEngine
         public Vector2 mainTextureScale { get; set; }
         public int renderQueue { get; set; }
         public bool enableInstancing { get; set; }
+        public bool HasProperty(string name) => throw new NotImplementedException();
+        public bool HasProperty(int nameID) => throw new NotImplementedException();
         public void SetOverrideTag(string tag, string val) => throw new NotImplementedException();
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetColor(int nameID, Color value) => throw new NotImplementedException();
@@ -825,7 +827,19 @@ namespace UnityEngine
     {
         public static Shader Find(string name) => throw new NotImplementedException();
         public static int PropertyToID(string name) => throw new NotImplementedException();
+        public static void SetGlobalColor(string name, Color value) => throw new NotImplementedException();
+        public static void SetGlobalColor(int nameID, Color value) => throw new NotImplementedException();
+        public static void SetGlobalFloat(string name, float value) => throw new NotImplementedException();
+        public static void SetGlobalFloat(int nameID, float value) => throw new NotImplementedException();
+        public static void SetGlobalVector(string name, Vector4 value) => throw new NotImplementedException();
+        public static void SetGlobalVector(int nameID, Vector4 value) => throw new NotImplementedException();
         public int passCount => throw new NotImplementedException();
+    }
+
+    /// <summary>Runtime environment lighting update (prompt 4: PMREM sky irradiance).</summary>
+    public static class DynamicGI
+    {
+        public static void UpdateEnvironment() => throw new NotImplementedException();
     }
 
     public class Mesh : Object
@@ -875,6 +889,7 @@ namespace UnityEngine
 
     public class MaterialPropertyBlock
     {
+        public void Clear() => throw new NotImplementedException();
         public void SetColor(string name, Color value) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
         public void SetFloatArray(string name, float[] values) => throw new NotImplementedException();

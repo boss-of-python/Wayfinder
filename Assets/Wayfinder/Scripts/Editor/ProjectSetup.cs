@@ -292,11 +292,14 @@ namespace Wayfinder.Editor
             QualitySettings.SetQualityLevel(previous, true);
         }
 
-        /// <summary>Connects URP's populated package resources to the generated renderer.</summary>
+        /// <summary>
+        /// Connects URP's populated package resources to the generated renderer.
+        /// Resolution is defensive: the documented package path first, then any
+        /// imported <c>PostProcessData</c> asset, so a URP 17.3 patch that moves
+        /// or renames the file cannot fail the cloud build (PR #42 watch item).
+        /// </summary>
         static void EnsurePostProcessData(UniversalRendererData renderer)
         {
-            const string packageAssetPath =
-                "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
             const System.Reflection.BindingFlags flags =
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
                 System.Reflection.BindingFlags.Instance;
@@ -305,13 +308,7 @@ namespace Wayfinder.Editor
             if (dataType == null)
                 throw new BuildFailedException("URP PostProcessData type is unavailable.");
 
-            var packageData = AssetDatabase.LoadAssetAtPath(packageAssetPath, dataType);
-            if (packageData == null)
-                throw new BuildFailedException("URP PostProcessData asset is missing: " + packageAssetPath);
-            var shaders = ReadMember(packageData, "shaders", flags);
-            if (ReadMember(shaders, "uberPostPS", flags) == null ||
-                ReadMember(shaders, "bloomPS", flags) == null)
-                throw new BuildFailedException("URP PostProcessData is missing uber-post or bloom shaders.");
+            var packageData = ResolvePostProcessData(dataType, flags);
 
             var dataMember = FindMember(typeof(UniversalRendererData), dataType, flags);
             if (dataMember == null)
@@ -326,6 +323,69 @@ namespace Wayfinder.Editor
                 EditorUtility.SetDirty(renderer);
             }
             Debug.Log("[Wayfinder] Populated URP PostProcessData wired to the renderer.");
+        }
+
+        /// <summary>
+        /// Finds one populated URP <c>PostProcessData</c>: the documented package
+        /// path, then any imported asset of that type (packages first, then the
+        /// project). A candidate only wins if its uber-post and bloom shaders are
+        /// non-null, which is exactly the state that makes URP skip the passes.
+        /// </summary>
+        static object ResolvePostProcessData(Type dataType, System.Reflection.BindingFlags flags)
+        {
+            const string packageAssetPath =
+                "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
+            var direct = AssetDatabase.LoadAssetAtPath(packageAssetPath, dataType);
+            if (HasPostProcessShaders(direct, flags)) return direct;
+            if (direct != null)
+                Debug.LogWarning("[Wayfinder] URP PostProcessData at " + packageAssetPath +
+                                 " has null shader slots; searching for another copy.");
+
+            string[] guids;
+            try
+            {
+                guids = AssetDatabase.FindAssets("t:PostProcessData");
+            }
+            catch (Exception ex)
+            {
+                throw new BuildFailedException("URP PostProcessData is missing at " + packageAssetPath +
+                                               " and could not be searched: " + ex.Message);
+            }
+
+            string firstIncomplete = null;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    if (string.IsNullOrEmpty(path)) continue;
+                    bool inPackages = path.StartsWith("Packages/", StringComparison.Ordinal);
+                    // Pass 0 prefers package copies, pass 1 accepts project copies.
+                    if ((pass == 0) != inPackages) continue;
+                    var candidate = AssetDatabase.LoadAssetAtPath(path, dataType);
+                    if (HasPostProcessShaders(candidate, flags))
+                    {
+                        Debug.Log("[Wayfinder] Using URP PostProcessData found at " + path +
+                                  " (the documented package path was not usable).");
+                        return candidate;
+                    }
+                    if (candidate != null && firstIncomplete == null) firstIncomplete = path;
+                }
+            }
+
+            string detail = firstIncomplete == null
+                ? "no PostProcessData asset was found in Packages/ or Assets/"
+                : "the only PostProcessData found (" + firstIncomplete + ") has null uber-post/bloom shaders";
+            throw new BuildFailedException(
+                "URP PostProcessData is unusable: " + packageAssetPath + " was not populated and " + detail + ".");
+        }
+
+        static bool HasPostProcessShaders(object data, System.Reflection.BindingFlags flags)
+        {
+            if (data == null) return false;
+            var shaders = ReadMember(data, "shaders", flags);
+            return ReadMember(shaders, "uberPostPS", flags) != null &&
+                   ReadMember(shaders, "bloomPS", flags) != null;
         }
 
         static System.Reflection.MemberInfo FindMember(Type type, Type memberType,

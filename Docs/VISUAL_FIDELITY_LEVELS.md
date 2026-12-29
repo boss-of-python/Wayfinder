@@ -49,10 +49,10 @@ still unmeasured (KI-050).
 
 | Prompt | LEVEL | Wayfinder substitution | Status |
 |---|---|---|---|
-| 1 Set it up so nothing breaks | 0 setup | LEVEL 0 = baseline contract (HDR/post/fog/lights restored to captured originals); URP pipeline HDR switch on, per-camera off at LEVEL 0; screenshot capture commands + pair comparer | Core **verified headless**; capture/render **Unity-unverified (KI-050)** |
-| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage in WorldShell and PhysicsTestGround; actual New/Continue forest slice also gets 420 seeded pines + 160 granite outcrops in two instanced groups, clear of routes and POIs | Placement/count/clearance/determinism **verified headless**; Unity scene rendering still needs on-device visual confirmation |
-| 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus per-biome Wayfinder terrain surfaces (dirt, gravel, granite, mud, sand, snow, ice) and `[my car]` → `vehicle_paint_hero`. Maps are generated from one heightfield; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog **verified headless** (incl. JSON ⇄ C# field parity); scene setup now generates and assigns terrain/vehicle materials |
-| 4 One light that makes sense | 3 | `[dusk, just after sunset]` **not** adopted as a time-of-day change (see deviations). Warm key sun (existing direction kept) + cool sky ambient, 4-cascade-capable shadows, Linear height fog in the horizon colour | Profile/driver **verified headless / type-checked**; look unverified without editor |
+| 1 Set it up so nothing breaks | 0 setup | LEVEL 0 = baseline contract (HDR/post/fog/lights/ambient/skybox restored to captured originals); URP pipeline HDR switch on, per-camera off at LEVEL 0; dev builds listen for keys 0–9; capture commands + batchmode scene/level flags for PhysicsTestGround, VerticalSlice and WorldShell | Core **verified headless**; capture/render **Unity-unverified (KI-050)** |
+| 2 Procedural instancing | 1 | `[a big city avenue]` → Meridian Ruins frontage in WorldShell and PhysicsTestGround; near bevels / round pipes and lamp posts / thin wires / far silhouettes; per-instance tint through `Wayfinder/InstancedLit`; New/Continue forest slice gets 420 pines + 160 outcrops + 240 ground-detail pieces + 96 treeline silhouettes, all terrain-fitted, in four instanced groups clear of routes and POIs; instance/draw counts surface in `StatusLine()` | Placement/count/clearance/determinism/mesh-mapping **verified headless**; shader + Unity scene rendering need on-device visual confirmation |
+| 3 PBR textures | 2 | `[brick, concrete, painted metal, asphalt, glass]` kept, plus per-biome Wayfinder terrain surfaces and `[my car]` → `vehicle_paint_hero` with real shut lines, panel-to-panel tone variation, edge wear exposing **binary** metalness and lower-body dirt. Every greybox colour now resolves to a generated PBR surface (tinted, instancing on) instead of Simple Lit; brick 21 cm / paving 40 cm checked against a 2.04×0.92 m door | Generator + catalog + colour→material mapping **verified headless**; generated `.mat` inspection needs an editor run |
+| 4 One light that makes sense | 3 | `[dusk, just after sunset]` **not** adopted as a time-of-day change (see deviations). Warm key sun (existing direction kept) + cool sky ambient, procedural skybox assigned and `DynamicGI.UpdateEnvironment()` called so ambient/PMREM comes from the sky, 4-cascade-capable shadows, horizon-coloured distance fog plus an exponential **height** fog term exported as `_WayfinderHeightFog*` globals (see deviations) | Profile/height-fog curve **verified headless**; skybox/fog look unverified without editor |
 | 5 Ambient occlusion | 4 | Height-derived AO maps on generated PBR surfaces; GTAO radii 1 m + 15 cm, sky-light-only invariant, contact-shadow radius | Texture AO is assigned to URP Lit materials; screen-space GTAO pass remains **KI-055** (depth texture is enabled; renderer-feature wiring pending) |
 | 6 Planar reflections | 5 | `[it has just rained]` → wet-ground ladder puddle 0.05 / damp 0.4 / dry 0.9, Fresnel, wet darkening. Mobile path: realtime ReflectionProbe + wet roughness (mirrored-camera pass = KI-052) | Rules **verified**; probe path type-checked, look unverified |
 | 7 Emissive bloom | 6 | `[signs, windows, lamps, tail lights, engines]` → lit avenue windows/signs/lamps + vehicle lights; emissives 2 / 10 / 6; nearest-30 real lights with no-pop fade; ≤3 colours (warm amber, signal red, cyan) | Selection/palette **verified**; bloom volume wiring type-checked, look unverified |
@@ -77,10 +77,21 @@ still unmeasured (KI-050).
    custom GTAO → depth-texture + profile pending SSAO wiring (KI-055),
    per-pixel reprojection blur → URP MotionBlur if present (KI-051),
    split-tone grade → warm-neutral filter approximation (KI-054).
-4. **Per-instance tint / bevelled near geometry** are carried in the plan
-   (tints, `RoundedEdges`) but the stock Lit material + unit-box fallback
-   cannot consume per-instance colour or bevels; authored part meshes and
-   an instancing-aware shader variant are the follow-up.
+4. **Per-instance tint / bevelled near geometry** now land in
+   `Wayfinder/InstancedLit` (a small forward-lit surface with an instanced
+   `_InstanceTint`) and in `VisualMeshFactory.RoundedUnitBox` /
+   `UnitCylinder` / `UnitStrip`. If that shader is missing, the view falls
+   back to stock URP Lit, logs once, and drops the tint instead of failing.
+6. **Height fog is per-shader, not per-screen.** URP's `RenderSettings` fog
+   is one homogeneous medium, so valleys cannot haze differently from ridges.
+   `HeightFogParams` (engine-free, unit-tested) is exported as global shader
+   properties and applied by Wayfinder's own shaders; generated PBR surfaces
+   (stock URP Lit) keep the distance fog only. The full-screen height-haze
+   pass ships with the LEVEL 7 volumetric renderer feature (KI-053).
+7. **Panel shut lines are drawn at texel resolution.** A 2 m tile at 256
+   texels is 7.8 mm per texel, so a real 4 mm panel gap becomes one texel of
+   grime — honest about the mobile budget instead of fake-thin lines that
+   alias.
 5. **Rotation variance:** avenue parts align to the street (that is how
    real streets are built — the sheet's own rule), with a seeded ±0.4°
    per-building jitter. Free scatter (trees/rocks) already varies yaw
@@ -97,6 +108,13 @@ second, fix anything else that changed, show both. Here that is:
 #    Setup generates PBR maps/materials and includes them in the built scenes.
 # 2. Tools > Wayfinder > Capture > LEVEL 0 vs LEVEL 9   (also 0v1 / 0v3 / 0v6)
 #    -> Docs/evidence/visual-captures/physics-ground-level{0,9}.png + .json
+#    Same menu has VerticalSlice and WorldShell pairs, because New/Continue
+#    loads VerticalSlice — the desktop proving ground is not the game.
+#    Batchmode equivalent (no -nographics; needs a graphics device):
+#    Unity -batchmode -executeMethod \
+#      Wayfinder.Editor.VisualCaptureCommands.CaptureComparisonBatch \
+#      -wayfinderCaptureScene VerticalSlice -wayfinderCaptureLevels 0,9 \
+#      -wayfinderCaptureOut Docs/evidence/visual-captures
 #    (nothing is moved; the gameplay fingerprint must match before/after)
 # 3. Compare + side-by-side:
 python3 Tools/Build/compare_screenshots.py \
@@ -160,6 +178,17 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
   Capture rendering also forces the instanced scenery/weather draw hooks
   before rendering. These changes are headless/type-checked only; they have
   not yet been exercised by a Unity Editor or device build.
+- **Phase B1 (PR #43):** prompt 1's capture tooling now covers all three
+  scenes and reads batchmode scene/level/output flags; prompt 2's LOD meshes,
+  per-instance tint and 3-layer forest (with terrain height queries) are in;
+  prompt 3 replaces every flat colour in the generated scenes with a tinted
+  generated PBR material and gives the hero body real panel gaps, panel tone
+  variation and binary-metalness edge wear; prompt 4 assigns a procedural
+  skybox + `DynamicGI.UpdateEnvironment()` and exports the height-fog medium.
+  New headless evidence: `InstanceMeshCatalog` mapping (every part/LOD/bevel
+  combination), batch-key round trip, forest height-fit + layer counts, hero
+  seam/wear/metalness binarity, and the height-fog curve (levels off below 3,
+  monotonic in distance, valley hazier than ridge, hero-contrast clamp).
 - **Implemented, syntax/type-checked only:** everything that needs the
   Unity editor — default tier-capped LEVEL 9 request, `VisualFidelityDriver`,
   gameplay city instancing, cones/shader, capture rendering, generated PBR

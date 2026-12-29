@@ -586,6 +586,169 @@ namespace Wayfinder.Tests
             Assert.Less(bottomMean, centerMean, "lower UV edge dirt accumulation remains visible and tile-safe");
         }
 
+        // ---------------------------------------------------------------- Prompt 2: LOD meshes, tint, ground fit
+
+        [Test]
+        public void InstanceMeshCatalog_BevelsNearRoundsPipesAndSilhouettesFar()
+        {
+            // Every combination the plan can emit resolves to a real mesh family.
+            foreach (InstanceMeshKind kind in InstanceMeshCatalog.SelectAll())
+                Assert.IsTrue(Enum.IsDefined(typeof(InstanceMeshKind), kind), "unknown mesh family " + kind);
+
+            Assert.AreEqual(InstanceMeshKind.Silhouette,
+                InstanceMeshCatalog.Select(InstancePart.WallPanel, InstanceLod.Far, true),
+                "far layer is one plain silhouette even when the plan stamped a bevel");
+
+            Assert.AreEqual(InstanceMeshKind.Cylinder,
+                InstanceMeshCatalog.Select(InstancePart.Pipe, InstanceLod.Near, false), "pipes stay round");
+            Assert.AreEqual(InstanceMeshKind.Cylinder,
+                InstanceMeshCatalog.Select(InstancePart.LampPole, InstanceLod.Mid, false), "lamp posts stay round");
+            Assert.AreEqual(InstanceMeshKind.Strip,
+                InstanceMeshCatalog.Select(InstancePart.WireSegment, InstanceLod.Near, false), "wires stay strips");
+            Assert.AreEqual(InstanceMeshKind.RoundedBox,
+                InstanceMeshCatalog.Select(InstancePart.DoorPanel, InstanceLod.Near, true), "near doors are bevelled");
+            Assert.AreEqual(InstanceMeshKind.RoundedBox,
+                InstanceMeshCatalog.Select(InstancePart.WindowFrame, InstanceLod.Near, false),
+                "close detail keeps a bevel even without the flag");
+            Assert.AreEqual(InstanceMeshKind.UnitBox,
+                InstanceMeshCatalog.Select(InstancePart.WallPanel, InstanceLod.Mid, false), "mid stays a plain box");
+            Assert.AreEqual(InstanceMeshKind.UnitBox,
+                InstanceMeshCatalog.Select(InstancePart.Cornice, InstanceLod.Mid, true), "bevels only exist near");
+        }
+
+        [Test]
+        public void InstanceBatchKey_RoundTripsPartLodLitAndBevel()
+        {
+            var seen = new HashSet<int>();
+            foreach (InstancePart part in Enum.GetValues(typeof(InstancePart)))
+            foreach (InstanceLod lod in Enum.GetValues(typeof(InstanceLod)))
+            foreach (bool lit in new[] { false, true })
+            foreach (bool rounded in new[] { false, true })
+            {
+                int key = InstanceBatchKey.Pack(part, lod, lit, rounded);
+                Assert.IsTrue(seen.Add(key), "batch keys must be unique");
+                InstanceBatchKey.Unpack(key, out var part2, out var lod2, out bool lit2, out bool rounded2);
+                Assert.AreEqual(part, part2);
+                Assert.AreEqual(lod, lod2);
+                Assert.AreEqual(lit, lit2);
+                Assert.AreEqual(rounded, rounded2);
+                Assert.AreEqual(InstanceMeshCatalog.Select(part, lod, rounded), InstanceBatchKey.MeshFor(key));
+            }
+        }
+
+        [Test]
+        public void ForestPlan_SitsOnSampledTerrainAndAddsNearAndFarLayers()
+        {
+            var routes = new[] { new ForestSceneryRoute(1024f, 2288f, 985f, 2333f, 18f) };
+            var keepouts = new[] { new ForestSceneryKeepout(1024f, 2288f, 42f) };
+
+            // Terrain query: a simple ridge that rises toward +x.
+            Func<float, float, float> height = (x, z) => 0.02f * (x - 1024f) + 0.01f * (z - 2288f);
+
+            var flat = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed, 420, 160, routes, keepouts);
+            var hilly = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed, 420, 160, routes, keepouts, height);
+            Assert.AreEqual(flat.Count, hilly.Count, "sampling height must not change which instances fit");
+            for (int i = 0; i < flat.Count; i++)
+            {
+                Assert.AreEqual(0f, flat[i].Y, 0.0001f, "default plan keeps the flat-ground contract");
+                Assert.AreEqual(flat[i].X, hilly[i].X, 0.0001f, "x must not move");
+                Assert.AreEqual(flat[i].Z, hilly[i].Z, 0.0001f, "z must not move");
+                Assert.AreEqual(height(hilly[i].X, hilly[i].Z), hilly[i].Y, 0.0001f,
+                    "every instance sits flush on the sampled terrain (ISS-014)");
+            }
+
+            var layered = ForestSceneryPlanner.Plan(512f, 1792f, 1536f, 2816f,
+                VisualFidelity.CanonicalVisualSeed, 420, 160, routes, keepouts, height,
+                groundDetailCount: 240, treelineCount: 96);
+            Assert.AreEqual(flat.Count + 240 + 96, layered.Count, "all requested dressing fits the slice");
+            var detail = layered.Where(p => p.Kind == ForestSceneryKind.GroundLog).ToList();
+            var treeline = layered.Where(p => p.Kind == ForestSceneryKind.TreelineSilhouette).ToList();
+            Assert.AreEqual(240, detail.Count);
+            Assert.AreEqual(96, treeline.Count);
+            foreach (var p in detail.Concat(treeline))
+            {
+                Assert.That(p.X, Is.InRange(512f, 1536f));
+                Assert.That(p.Z, Is.InRange(1792f, 2816f));
+                foreach (var keepout in keepouts)
+                    Assert.GreaterOrEqual(
+                        Math.Sqrt(SquaredDistance(p.X, p.Z, keepout.X, keepout.Z)), keepout.RadiusMeters - 0.001f);
+                Assert.AreEqual(height(p.X, p.Z), p.Y, 0.0001f);
+            }
+        }
+
+        // ---------------------------------------------------------------- Prompt 3: hero panels + scratch metal
+
+        [Test]
+        public void PbrGenerator_HeroPanelsAreSeamedAndScratchMetalnessIsBinary()
+        {
+            var material = PbrCatalog.ById("vehicle_paint_hero");
+            ulong seed = StableHash.Hash64(material.Id);
+            int pixels = 256;
+            var height = PbrSetGenerator.BuildHeightfield(material, pixels, seed);
+            var set = PbrSetGenerator.Generate(material, height, pixels, pixels,
+                PbrSetGenerator.TexelWorldMeters(material, pixels), seed);
+
+            int metal = 0, paint = 0;
+            for (int i = 0; i < set.Metalness.Length; i++)
+            {
+                Assert.IsTrue(set.Metalness[i] == 0f || set.Metalness[i] == 1f,
+                    "metalness must stay binary on the hero body (prompt 3)");
+                if (set.Metalness[i] > 0.5f) metal++;
+                else paint++;
+            }
+            Assert.Greater(metal, 0, "exposed scratches must reveal bare metal");
+            Assert.Greater(paint, 0, "most of the body is painted");
+            Assert.Less(metal / (float)set.Metalness.Length, 0.25f, "scratches stay localised, not a wash");
+
+            // A shut line is a real groove: the heightfield drops to zero on the
+            // seam and the albedo darkens there.
+            int seamY = pixels / 2;
+            int seamX = -1;
+            float groove = float.MaxValue;
+            for (int x = 1; x < pixels - 1; x++)
+            {
+                float h = height[seamY * pixels + x];
+                if (h < groove) { groove = h; seamX = x; }
+            }
+            Assert.GreaterOrEqual(seamX, 0);
+            Assert.AreEqual(0f, groove, 0.0000001f, "shut line is a groove, not a 1 m grid crease");
+            Assert.AreEqual(0f, set.Metalness[seamY * pixels + seamX], "shut lines are painted, not bare metal");
+            float seamAlbedo = set.AlbedoR[seamY * pixels + seamX];
+            float panelAlbedo = set.AlbedoR[seamY * pixels + seamX + 8];
+            Assert.Less(seamAlbedo, panelAlbedo, "shut lines read darker than the panel beside them");
+
+            // Panels do not match each other exactly (kills the flat-body look).
+            var panelTones = new HashSet<float>();
+            for (int x = 4; x < pixels; x += 16)
+                panelTones.Add((float)Math.Round(set.AlbedoG[(pixels / 2) * pixels + x], 3));
+            Assert.Greater(panelTones.Count, 3, "panels vary in tone");
+        }
+
+        // ---------------------------------------------------------------- Prompt 4: height fog
+
+        [Test]
+        public void HeightFog_IsHeightAwareMonotonicAndHeroProtected()
+        {
+            var level2 = VisualFidelityProfile.ForLevel(2);
+            var level3 = VisualFidelityProfile.ForLevel(3);
+            Assert.IsFalse(HeightFogParams.FromProfile(level2).Enabled, "LEVEL 2 has no height fog");
+            var fog = HeightFogParams.FromProfile(level3);
+            Assert.IsTrue(fog.Enabled, "LEVEL 3 enables height fog");
+            CollectionAssert.IsEmpty(HeightFogParams.Validate(fog, level3));
+
+            Assert.AreEqual(0f, fog.Factor(0f, 0f), 0.000001f, "no haze at zero distance");
+            float near = fog.Factor(0f, 50f);
+            float far = fog.Factor(0f, 400f);
+            Assert.Greater(far, near, "haze grows with distance");
+            Assert.LessOrEqual(far, HeightFogParams.MaxOpacity + 0.0001f, "haze never swallows the hero");
+            Assert.Greater(fog.Factor(0f, 400f), fog.Factor(120f, 400f),
+                "a valley floor hazes more than a ridge at the same distance");
+            Assert.IsNotEmpty(HeightFogParams.Validate(new HeightFogParams(true, fog.Color, 0.01f), level2),
+                "haze on a LEVEL that has no height fog is rejected");
+        }
+
         // ---------------------------------------------------------------- Prompts 6–7: lights & wet ground
 
         [Test]

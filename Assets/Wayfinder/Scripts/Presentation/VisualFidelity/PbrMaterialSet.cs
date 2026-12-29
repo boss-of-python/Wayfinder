@@ -171,6 +171,10 @@ namespace Wayfinder.Presentation
         public float[] NormalZ { get; }
         public float[] Roughness { get; }
         public float[] AmbientOcclusion { get; }
+        /// <summary>Per-texel metalness, always exactly 0 or 1 (prompt 3: metalness is
+        /// binary, never a blend). The hero vehicle writes 1 only on exposed
+        /// scratches/edge wear, so bare metal shows through the paint.</summary>
+        public float[] Metalness { get; }
 
         public PbrMapSet(int width, int height, float[] heightMeters)
         {
@@ -186,6 +190,7 @@ namespace Wayfinder.Presentation
             NormalZ = new float[n];
             Roughness = new float[n];
             AmbientOcclusion = new float[n];
+            Metalness = new float[n];
         }
 
         public int Index(int x, int y) => y * Width + x;
@@ -195,6 +200,59 @@ namespace Wayfinder.Presentation
     {
         /// <summary>Metalness is 0 or 1, not in between (prompt 3).</summary>
         public static float SnapMetalness(float value) => value >= 0.5f ? 1f : 0f;
+
+        /// <summary>
+        /// Hero-vehicle panel layout (prompt 3: "[my car] gets the most detail").
+        /// Positions are fractions of the 2 m tile: hood/fender shut lines, the
+        /// door cut, the tailgate seam and the wheel-arch crease. A 256-texel
+        /// 2 m tile is 7.8 mm per texel, so a real 4 mm shut line is drawn at
+        /// the closest the mobile texel budget allows.
+        /// </summary>
+        public static readonly float[] HeroVerticalSeams = { 0.055f, 0.205f, 0.465f, 0.715f, 0.945f };
+
+        /// <summary>Horizontal shut lines: door top, belt line, rocker panel, arch crease.</summary>
+        public static readonly float[] HeroHorizontalSeams = { 0.115f, 0.445f, 0.635f, 0.865f };
+
+        /// <summary>Half widths (in tile fractions) of a shut line's groove and of its
+        /// visual darkening — the groove is one texel, the line reads a little wider.</summary>
+        public const float HeroSeamGrooveWidth = 0.0015f;
+        public const float HeroSeamLineWidth = 0.010f;
+
+        /// <summary>
+        /// True when (u, v) sits on a hero panel shut line. Reports which panel
+        /// the texel belongs to, so panels can vary subtly in tone.
+        /// </summary>
+        public static bool HeroPanelSeam(float u, float v, float halfWidth, out int panelU, out int panelV)
+        {
+            panelU = NearestPanelIndex(HeroVerticalSeams, u);
+            panelV = NearestPanelIndex(HeroHorizontalSeams, v);
+            return DistanceToSeam(HeroVerticalSeams, u) <= halfWidth ||
+                   DistanceToSeam(HeroHorizontalSeams, v) <= halfWidth;
+        }
+
+        /// <summary>Periodic panel index: the last panel wraps around the tile
+        /// edge, so u≈0 and u≈1 belong to the SAME panel and their tone matches
+        /// (otherwise the tile would show a colour seam where it repeats).</summary>
+        static int NearestPanelIndex(float[] seams, float value)
+        {
+            int index = 0;
+            for (int i = 0; i < seams.Length; i++)
+                if (value >= seams[i]) index = i + 1;
+            return index == 0 ? seams.Length : index;
+        }
+
+        /// <summary>Periodic distance (tile fractions) to the closest seam line.</summary>
+        static float DistanceToSeam(float[] seams, float value)
+        {
+            float best = 1f;
+            for (int i = 0; i < seams.Length; i++)
+            {
+                float delta = Math.Abs(value - seams[i]);
+                delta = Math.Min(delta, 1f - delta); // wrap: the tile repeats
+                if (delta < best) best = delta;
+            }
+            return best;
+        }
 
         /// <summary>Builds a deterministic periodic heightfield for a catalog surface.</summary>
         public static float[] BuildHeightfield(PbrMaterialDefinition def, int pixels, ulong seed)
@@ -247,8 +305,22 @@ namespace Wayfinder.Presentation
                         value = joint ? relief * 0.25f : relief * (0.45f + 0.55f * ripple);
                         break;
                     }
-                    case "painted_metal":
                     case "vehicle_paint_hero":
+                    {
+                        // Real panel shut lines, not a uniform 1 m grid: each
+                        // panel also gets a shallow crown so the normals catch a
+                        // highlight and the bodywork reads as pressed steel.
+                        if (HeroPanelSeam(u, v, HeroSeamGrooveWidth, out _, out _))
+                        {
+                            value = 0f;
+                            break;
+                        }
+                        float crown = 1f - MathUtil.Clamp01(
+                            Math.Min(DistanceToSeam(HeroVerticalSeams, u), DistanceToSeam(HeroHorizontalSeams, v)) * 9f);
+                        value = relief * (0.35f + 0.65f * crown);
+                        break;
+                    }
+                    case "painted_metal":
                     case "glass_dark":
                     {
                         float fx = u * featureCount;
@@ -341,18 +413,77 @@ namespace Wayfinder.Presentation
                 // --- Edge wear: rust under metal edges / scratches on paint ---
                 float edgeMask = MathUtil.Clamp01((slope - 0.6f) / 2.4f) * material.EdgeWearStrength;
 
+                float metalness = material.Metalness;
+                float panelDarken = 0f;
+                // Two views of the same wear: a continuous mask for colour and
+                // roughness (so the tile edges stay seamless) and the binary
+                // 0/1 metalness the sheet requires.
+                float scratchMask = 0f;
+                float bareMetal = 0f;
+                if (material.IsHeroVehicleMaterial)
+                {
+                    float u01 = (float)x / width;
+                    float v01 = (float)y / height;
+                    bool seam = HeroPanelSeam(u01, v01, HeroSeamLineWidth, out int panelU, out int panelV);
+                    // Each panel carries its own tone: pressed panels never match
+                    // exactly after paint, and this is what kills the "one flat
+                    // colour" look on a plain body side.
+                    float panelTone = 1f + (StableRandom.Hash01(seed ^ 0x50414E4CUL, panelU, panelV) - 0.5f) * 0.09f;
+                    shade *= panelTone;
+                    panelDarken = seam ? 0.72f : 0f;
+
+                    // Scratches: exposed bare metal along shut lines and where the
+                    // surface slope says an edge is worn. Seeded streaks, never a
+                    // uniform wash.
+                    // Low-frequency streaks keep the wear readable at 7.8 mm per
+                    // texel and, crucially, keep the tile edge gradient smooth.
+                    float streak = PeriodicNoise01(seed ^ 0x53435241UL, u01 * 2f, v01, 6, 6);
+                    float nearSeam = 1f - MathUtil.Clamp01(
+                        Math.Min(DistanceToSeam(HeroVerticalSeams, u01),
+                                 DistanceToSeam(HeroHorizontalSeams, v01)) / 0.05f);
+                    float candidate = MathUtil.Clamp01(edgeMask * 1.6f + nearSeam * streak * 0.9f);
+                    scratchMask = MathUtil.Clamp01((candidate - 0.2f) / 0.8f);
+                    bareMetal = candidate > 0.55f ? 1f : 0f; // binary: scratched or painted
+                    // A shut line is a gap (grime and shadow), never bare metal:
+                    // the wear that gathers beside it does not brighten the groove.
+                    if (seam)
+                    {
+                        bareMetal = 0f;
+                        scratchMask *= 0.3f;
+                    }
+                    metalness = bareMetal;
+                }
+
                 float r = baseColor.R * shade;
                 float g = baseColor.G * shade;
                 float b = baseColor.B * shade;
                 r = r + (edgeColorR - r) * edgeMask * 0.6f;
                 g = g + (edgeColorG - g) * edgeMask * 0.6f;
                 b = b + (edgeColorB - b) * edgeMask * 0.6f;
+                if (panelDarken > 0f)
+                {
+                    r *= (1f - panelDarken);
+                    g *= (1f - panelDarken);
+                    b *= (1f - panelDarken);
+                }
+                if (scratchMask > 0f)
+                {
+                    // Bare metal under the paint: bright, slightly blue steel,
+                    // blended continuously so no tile edge shows a step.
+                    float wear = scratchMask * 0.45f;
+                    r = r + (0.42f - r) * wear;
+                    g = g + (0.44f - g) * wear;
+                    b = b + (0.46f - b) * wear;
+                }
                 set.AlbedoR[i] = MathUtil.Clamp01(r);
                 set.AlbedoG[i] = MathUtil.Clamp01(g);
                 set.AlbedoB[i] = MathUtil.Clamp01(b);
+                set.Metalness[i] = metalness >= 0.5f ? 1f : 0f;
 
                 // --- Roughness: crevices and rust are rougher, worn edges smoother ---
                 float rough = material.RoughnessDry + depth * 0.15f + stain * 0.05f + edgeMask * 0.35f;
+                if (panelDarken > 0f) rough += 0.12f;   // shut lines hold grime
+                rough -= 0.20f * scratchMask;           // bare metal polishes up
                 set.Roughness[i] = MathUtil.Clamp01(rough);
             }
             return set;
