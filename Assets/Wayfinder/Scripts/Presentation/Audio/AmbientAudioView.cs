@@ -27,6 +27,13 @@ namespace Wayfinder.Presentation
         AmbientBed _currentBed = AmbientBed.Silence;
 
         public AmbientBed CurrentBed => _currentBed;
+
+        /// <summary>The bed and rain clips currently held (lifetime test / debug overlay, REM-001).</summary>
+        public AudioClip[] Clips => new[]
+        {
+            _bed != null ? _bed.clip : null,
+            _rain != null ? _rain.clip : null,
+        };
         public string LastNote { get; private set; } = string.Empty;
 
         void Awake()
@@ -100,6 +107,16 @@ namespace Wayfinder.Presentation
                 _rain.volume = AudioTelemetryRules.RainBedVolume(rain01) * bus;
             if (muted && _currentBed != AmbientBed.Silence) LastNote = "ambience muted";
             else LastNote = string.Empty;
+        }
+
+        void OnDestroy()
+        {
+            // REM-001: both beds hold runtime-created clips; ReplaceClip() only frees the bed it
+            // replaces, so the two still playing at teardown must be released here.
+            ProceduralAudio.ReleaseSource(_bed);
+            ProceduralAudio.ReleaseSource(_rain);
+            _bed = null;
+            _rain = null;
         }
 
         void OnValidate()
