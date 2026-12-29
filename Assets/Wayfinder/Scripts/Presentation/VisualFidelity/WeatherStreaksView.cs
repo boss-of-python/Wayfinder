@@ -40,6 +40,10 @@ namespace Wayfinder.Presentation
         public bool publishRippleGlobals = true;
 
         public WeatherMode ActiveMode { get; private set; }
+
+        /// <summary>0..1 rain strength for the audio bed: 1 when rain is actually falling.</summary>
+        public float RainIntensity =>
+            ActiveMode == WeatherMode.Rain && ActiveCount > 0 ? 1f : 0f;
         public int ActiveCount { get; private set; }
         public string LastNote { get; private set; } = "weather idle";
 

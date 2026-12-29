@@ -6,6 +6,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Wayfinder.Campaign;
+using Wayfinder.Core;
 // UnityEngine also defines a Pose struct; keep every campaign Pose unambiguous.
 using Pose = Wayfinder.Campaign.Pose;
 
@@ -92,10 +93,13 @@ namespace Wayfinder.Presentation
             _return = Left(PrototypeUi.Label(root, "", new Vector2(.72f, .80f), new Vector2(.98f, .89f), 13));
             _route = Left(PrototypeUi.Label(root, "", new Vector2(.72f, .72f), new Vector2(.98f, .80f), 12));
             _selectionTitle = Left(PrototypeUi.Label(root, "", new Vector2(.72f, .665f), new Vector2(.98f, .72f), 17));
-            _selectionBody = Left(PrototypeUi.Label(root, "Tap a marker for details. Long-press to place your own.",
+            _selectionBody = Left(PrototypeUi.Label(root, Loc.Get("map.hint.idle",
+                    "Tap a marker for details. Long-press to place your own."),
                 new Vector2(.72f, .535f), new Vector2(.98f, .665f), 13));
-            _routeButton = PrototypeUi.Button(root, "Route here", new Vector2(.72f, .475f), new Vector2(.845f, .53f));
+            _routeButton = PrototypeUi.Button(root, Loc.Get("map.button.route", "Route here"),
+                new Vector2(.72f, .475f), new Vector2(.845f, .53f));
             _routeButton.onClick.AddListener(OnRouteHere);
+            AccessibleControl.Apply(_routeButton, "map.route", root.GetComponentInParent<Canvas>());
             _removeButton = PrototypeUi.Button(root, "Remove", new Vector2(.855f, .475f), new Vector2(.98f, .53f));
             _removeButton.onClick.AddListener(OnRemove);
             Left(PrototypeUi.Label(root, LegendText(), new Vector2(.72f, .225f), new Vector2(.98f, .465f), 12));
@@ -105,16 +109,27 @@ namespace Wayfinder.Presentation
             Filter(root, "Sites", MapLayers.Landmarks | MapLayers.Caches | MapLayers.Infrastructure, .787f);
             Filter(root, "Tasks", MapLayers.Objectives, .854f);
             Filter(root, "Marks", MapLayers.Waypoints, .921f);
-            PrototypeUi.Button(root, "Center on car", new Vector2(.72f, .10f), new Vector2(.845f, .155f)).onClick.AddListener(CenterOnCar);
-            PrototypeUi.Button(root, "Mark centre", new Vector2(.855f, .10f), new Vector2(.98f, .155f)).onClick.AddListener(
+            var canvas = root.GetComponentInParent<Canvas>();
+            var centerButton = PrototypeUi.Button(root, Loc.Get("map.button.center", "Center on car"),
+                new Vector2(.72f, .10f), new Vector2(.845f, .155f));
+            centerButton.onClick.AddListener(CenterOnCar);
+            AccessibleControl.Apply(centerButton, "map.center", canvas);
+            var markButton = PrototypeUi.Button(root, Loc.Get("map.button.mark_centre", "Mark centre"),
+                new Vector2(.855f, .10f), new Vector2(.98f, .155f));
+            markButton.onClick.AddListener(
                 () => AskPlace(_viewport != null ? _viewport.WidthPixels * .5f : 0f, _viewport != null ? _viewport.HeightPixels * .5f : 0f));
-            PrototypeUi.Button(root, "Clear route", new Vector2(.72f, .04f), new Vector2(.845f, .095f)).onClick.AddListener(
-                () => Report(_session.SetRouteTarget(string.Empty)));
-            PrototypeUi.Button(root, "Close (M)", new Vector2(.855f, .04f), new Vector2(.98f, .095f)).onClick.AddListener(Close);
+            var clearButton = PrototypeUi.Button(root, Loc.Get("map.button.clear_route", "Clear route"),
+                new Vector2(.72f, .04f), new Vector2(.845f, .095f));
+            clearButton.onClick.AddListener(() => Report(_session.SetRouteTarget(string.Empty)));
+            AccessibleControl.Apply(clearButton, "map.clear_route", canvas);
+            var closeButton = PrototypeUi.Button(root, Loc.Get("map.button.close", "Close (M)"),
+                new Vector2(.855f, .04f), new Vector2(.98f, .095f));
+            closeButton.onClick.AddListener(Close);
+            AccessibleControl.Apply(closeButton, "map.close", canvas);
 
             _confirm = PrototypeUi.Rect("Confirm marker", root, new Vector2(.20f, .40f), new Vector2(.52f, .58f));
             _confirm.gameObject.AddComponent<Image>().color = new Color(.03f, .06f, .07f, .95f);
-            _confirmText = PrototypeUi.Label(_confirm, "Place a marker here?", new Vector2(.05f, .5f), new Vector2(.95f, .95f), 16);
+            _confirmText = PrototypeUi.Label(_confirm, Loc.Get("map.confirm.place", "Place a marker here?"), new Vector2(.05f, .5f), new Vector2(.95f, .95f), 16);
             PrototypeUi.Button(_confirm, "Place", new Vector2(.08f, .08f), new Vector2(.46f, .42f)).onClick.AddListener(ConfirmPlace);
             PrototypeUi.Button(_confirm, "Cancel", new Vector2(.54f, .08f), new Vector2(.92f, .42f)).onClick.AddListener(CancelPlace);
             _confirm.gameObject.SetActive(false);
@@ -352,7 +367,7 @@ namespace Wayfinder.Presentation
                     if (hit < 0)
                     {
                         _selectionTitle.text = string.Empty;
-                        _selectionBody.text = "Tap a marker for details. Long-press to place your own.";
+                        _selectionBody.text = Loc.Get("map.hint.idle", "Tap a marker for details. Long-press to place your own.");
                     }
                     _nextText = 0f;
                     break;
@@ -392,7 +407,8 @@ namespace Wayfinder.Presentation
             var (x, z) = _viewport.ScreenToWorld(sx, sy);
             if (!_presenter.Map.Raster.ContainsWorld(x, z))
             {
-                Report(Wayfinder.Core.CommandResult.Fail(Wayfinder.Core.FailureReason.InvalidTarget, "Markers must be on the survey sheet"));
+                Report(Wayfinder.Core.CommandResult.Fail(Wayfinder.Core.FailureReason.InvalidTarget,
+                    Loc.Get("map.error.off_sheet", "Markers must be on the survey sheet")));
                 return;
             }
             _pendingX = x;
@@ -400,8 +416,9 @@ namespace Wayfinder.Presentation
             _pendingPin.gameObject.SetActive(true);
             var markers = _presenter.Map.Markers;
             var player = markers[markers.Count - 1];
-            _confirmText.text = $"Place a marker {MapScreenModel.Distance(player.X, player.Z, x, z)} " +
-                                $"{MapScreenModel.Bearing(player.X, player.Z, x, z)} of you? ({_model.MarkerCountLine})";
+            _confirmText.text = Loc.Format("map.confirm.place_at", "Place a marker {0} {1} of you? ({2})",
+                MapScreenModel.Distance(player.X, player.Z, x, z),
+                MapScreenModel.Bearing(player.X, player.Z, x, z), _model.MarkerCountLine);
             _confirm.gameObject.SetActive(true);
             _confirm.SetAsLastSibling();
         }
@@ -438,7 +455,7 @@ namespace Wayfinder.Presentation
             Report(_session.RemoveMapMarker(_presenter.Map.Markers[selected].Id));
             _selectedId = string.Empty;
             _selectionTitle.text = string.Empty;
-            _selectionBody.text = "Marker removed.";
+            _selectionBody.text = Loc.Get("map.selection.removed", "Marker removed.");
         }
 
         void CenterOnCar()
@@ -457,7 +474,7 @@ namespace Wayfinder.Presentation
                 string message = string.IsNullOrEmpty(result.Detail) ? result.Reason.ToString() : result.Detail;
                 _toast?.Invoke(message);           // HUD toast (visible after closing)
                 _selectedId = string.Empty;        // and right here, since the map covers the HUD
-                _selectionTitle.text = "Can't do that";
+                _selectionTitle.text = Loc.Get("map.error.title", "Can't do that");
                 _selectionBody.text = message;
             }
             _presenter.RebuildMarkersNow();
@@ -529,7 +546,7 @@ namespace Wayfinder.Presentation
             foreach (var entry in MapScreenModel.Legend)
                 sb.Append("<color=#").Append(MapGlyphs.Hex(entry.Kind)).Append('>').Append(Shape(entry.Kind))
                     .Append("</color> ").Append(entry.Label).Append('\n');
-            sb.Append("Fog = not yet explored · contours = surveyed from a vista");
+            sb.Append(Loc.Get("map.legend", "Fog = not yet explored · contours = surveyed from a vista"));
             return sb.ToString();
         }
 

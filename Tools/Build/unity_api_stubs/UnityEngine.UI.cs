@@ -301,6 +301,7 @@ namespace UnityEngine.UI
 
     public class Button : Selectable
     {
+        public bool IsInteractable() => throw new NotImplementedException();
         public class ButtonClickedEvent : UnityEngine.Events.UnityEvent { }
         public ButtonClickedEvent onClick => throw new NotImplementedException();
         public void OnPointerClick(UnityEngine.EventSystems.PointerEventData eventData) => throw new NotImplementedException();

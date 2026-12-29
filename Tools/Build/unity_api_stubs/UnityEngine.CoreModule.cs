@@ -978,11 +978,25 @@ namespace UnityEngine
         public void Stop() => throw new NotImplementedException();
         public bool loop { get; set; }
         public float volume { get; set; }
+        // Real UnityEngine.AudioSource surface used by the ISS-030 audio views.
+        public bool playOnAwake { get; set; }
+        public bool mute { get; set; }
+        public float pitch { get; set; }
+        public float spatialBlend { get; set; }
+        public float dopplerLevel { get; set; }
+        public bool isPlaying => throw new NotImplementedException();
+        public void PlayOneShot(AudioClip clip, float volumeScale) => throw new NotImplementedException();
     }
 
     public class AudioClip : Object
     {
         public float length => throw new NotImplementedException();
+        public int samples => throw new NotImplementedException();
+        public int channels => throw new NotImplementedException();
+        public int frequency => throw new NotImplementedException();
+        public static AudioClip Create(string name, int lengthSamples, int channels, int frequency, bool stream)
+            => throw new NotImplementedException();
+        public bool SetData(float[] data, int offsetSamples) => throw new NotImplementedException();
     }
 
     public static class RenderSettings

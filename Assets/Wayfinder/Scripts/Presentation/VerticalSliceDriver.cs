@@ -51,6 +51,9 @@ namespace Wayfinder.Presentation
         MapOverlayView _mapView;
         bool _mapPausedField;
         readonly ScreenFlowController _flow = new ScreenFlowController(new PauseTokenRegistry());
+        VehicleAudioView _vehicleAudio;
+        AmbientAudioView _ambientAudio;
+        string _lastAudioNote = string.Empty;
         int _mapClosedFrame = -1;
 
         void Start()
@@ -65,7 +68,7 @@ namespace Wayfinder.Presentation
                         ? "No campaign loaded — start or continue a save slot from the title screen."
                         : "Scene references missing — rebuild scenes with Tools → Wayfinder → Build Scenes.",
                     new Vector2(.1f, .45f), new Vector2(.9f, .65f));
-                PrototypeUi.Button(_root, "Title", new Vector2(.4f, .3f), new Vector2(.6f, .4f)).onClick.AddListener(GoToTitle);
+                PrototypeUi.Button(_root, Loc.Get("hud.title", "Title"), new Vector2(.4f, .3f), new Vector2(.6f, .4f)).onClick.AddListener(GoToTitle);
                 if (vehicle != null) vehicle.ZeroInputsAndHold();
                 enabled = false;
                 return;
@@ -80,6 +83,7 @@ namespace Wayfinder.Presentation
             var streamer = FindFirstObjectByType<WorldStreamer>();
             if (streamer != null && streamer.Routes != null) _session.Routes = streamer.Routes;
             BuildDriveUi();
+            BuildAudio();
             _mapPresenter = new MapPresenter(_session);
             _minimap = MinimapView.Create(_drivePanel, _mapPresenter, new Vector2(.80f, .44f), new Vector2(.98f, .77f));
             _minimap.Clicked += OpenMap;
@@ -260,6 +264,64 @@ namespace Wayfinder.Presentation
                 var label = _interactButton.GetComponentInChildren<Text>();
                 if (label != null) label.text = _session.Settings.holdToInteract ? "HOLD\nINTERACT" : "TAP\nINTERACT";
             }
+            ApplyAudioSettings();
+        }
+
+        /// <summary>
+        /// ISS-030: the audio views in the scene, fed from the session's own telemetry. The
+        /// view objects are created in <see cref="BuildAudio"/> (never in a field
+        /// initializer — KI-056) and are optional: a scene without a vehicle simply has no
+        /// engine note, which is the same as before this batch.
+        /// </summary>
+        void BuildAudio()
+        {
+            if (vehicle != null && _vehicleAudio == null)
+            {
+                var go = new GameObject("Vehicle Audio");
+                go.transform.SetParent(vehicle.transform, false);
+                _vehicleAudio = go.AddComponent<VehicleAudioView>();
+                _vehicleAudio.controller = vehicle;
+            }
+            if (_ambientAudio == null)
+            {
+                var go = new GameObject("Ambient Audio");
+                go.transform.SetParent(transform, false);
+                _ambientAudio = go.AddComponent<AmbientAudioView>();
+                _ambientAudio.ApplyBiome(HomeBiome());
+            }
+        }
+
+        /// <summary>
+        /// The biome the slice is played from (the slice garage's home biome), so the bed
+        /// matches the ground under the tyres. Falls back to forest when content is absent.
+        /// </summary>
+        string HomeBiome()
+        {
+            var content = _session != null ? _session.Content : null;
+            if (content == null || content.Slice == null) return "forest";
+            if (content.Garages.TryGetValue(content.Slice.GarageId, out var garage) &&
+                !string.IsNullOrEmpty(garage.Biome)) return garage.Biome;
+            return "forest";
+        }
+
+        void ApplyAudioSettings()
+        {
+            var settings = _session?.Settings;
+            if (settings == null) return;
+            if (_vehicleAudio != null) _vehicleAudio.ApplySettings(settings.masterVolume, settings.sfxVolume);
+            if (_ambientAudio != null)
+            {
+                // The visual driver owns the weather; reuse its rain/wind when it exists.
+                float rain = _visualFidelity != null ? _visualFidelity.CurrentRainIntensity : 0f;
+                float wind = _visualFidelity != null ? _visualFidelity.CurrentWindIntensity : 0f;
+                _ambientAudio.ApplySettings(settings.masterVolume, settings.ambientVolume, rain, wind);
+            }
+            string note = _vehicleAudio != null ? _vehicleAudio.LastNote : string.Empty;
+            if (note != _lastAudioNote)
+            {
+                _lastAudioNote = note;
+                if (!string.IsNullOrEmpty(note)) Debug.Log("[Wayfinder][audio] " + note);
+            }
         }
 
         void ApplyVisualSettings()
@@ -290,7 +352,7 @@ namespace Wayfinder.Presentation
             _status.alignment = TextAnchor.UpperLeft;
             _toast = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .56f), new Vector2(.75f, .66f), 20);
             _prompt = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .27f), new Vector2(.75f, .36f), 20);
-            _pauseButton = PrototypeUi.Button(_drivePanel, "Pause", new Vector2(.84f, .89f), new Vector2(.98f, .98f));
+            _pauseButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.pause", "Pause"), new Vector2(.84f, .89f), new Vector2(.98f, .98f));
             _pauseButton.onClick.AddListener(() => SetPaused(!_paused));
             _rescueButton = PrototypeUi.Button(_drivePanel, "Rescue", new Vector2(.84f, .79f), new Vector2(.98f, .88f));
             _rescueButton.onClick.AddListener(OnRescue);
@@ -302,6 +364,7 @@ namespace Wayfinder.Presentation
             });
 
             var winchButton = PrototypeUi.Button(_drivePanel, "Winch", new Vector2(.02f, .47f), new Vector2(.16f, .55f));
+            AccessibleControl.Apply(winchButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
             winchButton.onClick.AddListener(() =>
             {
                 if (vehicle.Winch == null) return;
@@ -321,6 +384,8 @@ namespace Wayfinder.Presentation
 
             _interactButton = PrototypeUi.Button(_drivePanel, "HOLD\nINTERACT", new Vector2(.42f, .14f), new Vector2(.58f, .26f));
             _interactButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            // ISS-033: every interactive control carries a localized label and the 48 dp floor.
+            AccessibleControl.Apply(_interactButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
             var interactHold = _interactButton.gameObject.AddComponent<TouchHoldButton>();
             interactHold.Changed += value => _interactTouch = value && !_paused;
 
@@ -508,7 +573,7 @@ namespace Wayfinder.Presentation
                 _drivePanel.gameObject.SetActive(false);
                 var overlay = OpenOverlay("Paused");
                 PrototypeUi.Label(overlay, "Paused — the simulation is frozen; autosave continues.", new Vector2(.1f, .6f), new Vector2(.9f, .8f));
-                PrototypeUi.Button(overlay, "Resume", new Vector2(.35f, .42f), new Vector2(.65f, .54f)).onClick.AddListener(() => SetPaused(false));
+                PrototypeUi.Button(overlay, Loc.Get("hud.resume", "Resume"), new Vector2(.35f, .42f), new Vector2(.65f, .54f)).onClick.AddListener(() => SetPaused(false));
                 PrototypeUi.Button(overlay, "Save & quit to title", new Vector2(.35f, .26f), new Vector2(.65f, .38f)).onClick.AddListener(GoToTitle);
             }
             else
@@ -709,7 +774,7 @@ namespace Wayfinder.Presentation
             PrototypeUi.Button(overlay, "Craft camp kit (80 + materials)", new Vector2(.52f, .10f), new Vector2(.74f, .18f))
                 .onClick.AddListener(() => Act(_session.Craft("recipe.camp_kit")));
             PrototypeUi.Button(overlay, "Depart", new Vector2(.76f, .10f), new Vector2(.98f, .18f)).onClick.AddListener(OnDepart);
-            PrototypeUi.Button(overlay, "Map (M)", new Vector2(.52f, .02f), new Vector2(.66f, .08f)).onClick.AddListener(OpenMap);
+            PrototypeUi.Button(overlay, Loc.Get("hud.map", "Map (M)"), new Vector2(.52f, .02f), new Vector2(.66f, .08f)).onClick.AddListener(OpenMap);
             PrototypeUi.Button(overlay, "Fleet & Jobs", new Vector2(.67f, .02f), new Vector2(.82f, .08f)).onClick.AddListener(ShowFleetAndContracts);
             PrototypeUi.Button(overlay, "Settings & Time", new Vector2(.83f, .02f), new Vector2(.98f, .08f)).onClick.AddListener(ShowSettingsOverlay);
             PrototypeUi.Button(overlay, "Save & quit to title", new Vector2(.02f, .02f), new Vector2(.24f, .08f)).onClick.AddListener(GoToTitle);
@@ -794,58 +859,79 @@ namespace Wayfinder.Presentation
         {
             var overlay = OpenOverlay("Settings");
             var s = _session.Settings;
-            PrototypeUi.Label(overlay, "Settings, Accessibility & Calm Time (§3.5, §12.2, §17.3)",
+            PrototypeUi.Label(overlay, Loc.Get("settings.title", "Settings, Accessibility & Calm Time (§3.5, §12.2, §17.3)"),
                 new Vector2(.02f, .90f), new Vector2(.98f, .98f), 22).alignment = TextAnchor.MiddleLeft;
 
-            PrototypeUi.Button(overlay, $"Interact Mode: {(s.holdToInteract ? "Hold" : "Single Tap")}",
-                new Vector2(.04f, .76f), new Vector2(.46f, .84f)).onClick.AddListener(() =>
-            {
-                _session.UpdateSettings(cfg => cfg.holdToInteract = !cfg.holdToInteract);
-                ApplySettingsToUi();
-                ShowSettingsOverlay();
-            });
+            // Two columns of cycle buttons. Every toggle writes the same SettingsFile the
+            // rest of the slice reads, so a change is live and persists (§17.3). ISS-030/032.
+            Toggle(overlay, "interact", .03f, .78f, .48f, .84f,
+                s.holdToInteract ? Loc.Get("settings.interact.hold", "Interact Mode: Hold") : Loc.Get("settings.interact.tap", "Interact Mode: Single Tap"),
+                () => _session.UpdateSettings(cfg => cfg.holdToInteract = !cfg.holdToInteract));
+            Toggle(overlay, "ui_scale", .52f, .78f, .97f, .84f,
+                Loc.Format("settings.ui_scale", "UI Scale: {0:0.00}× (cycle 1.0–1.5×)", AccessibilityRules.ClampUiScale(s.uiScale)),
+                () => _session.UpdateSettings(cfg => cfg.uiScale = cfg.uiScale >= 1.45f ? 1.0f : cfg.uiScale + 0.25f));
+            Toggle(overlay, "left_handed", .03f, .70f, .48f, .76f,
+                Loc.Format("settings.left_handed", "Left-Handed Controls: {0}", OnOff(s.leftHandedLayout)),
+                () => _session.UpdateSettings(cfg => cfg.leftHandedLayout = !cfg.leftHandedLayout));
+            Toggle(overlay, "quality", .52f, .70f, .97f, .76f,
+                Loc.Format("settings.quality", "Quality Tier: {0}", s.qualityTier),
+                () => _session.UpdateSettings(cfg => cfg.qualityTier = cfg.qualityTier == "Low" ? "Balanced" : cfg.qualityTier == "Balanced" ? "High" : "Low"));
+            Toggle(overlay, "reduced_motion", .03f, .62f, .48f, .68f,
+                Loc.Format("settings.accessibility.motion", "Reduce camera motion: {0}", OnOff(s.reducedCameraMotion)),
+                () => _session.UpdateSettings(cfg => cfg.reducedCameraMotion = !cfg.reducedCameraMotion));
+            Toggle(overlay, "contrast", .52f, .62f, .97f, .68f,
+                Loc.Format("settings.accessibility.contrast", "High contrast: {0}", OnOff(s.highContrast)),
+                () => _session.UpdateSettings(cfg => cfg.highContrast = !cfg.highContrast), a11yId: "settings.contrast");
 
-            PrototypeUi.Button(overlay, $"UI Scale: {s.uiScale:0.00}× (cycle 1.0–1.5×)",
-                new Vector2(.52f, .76f), new Vector2(.96f, .84f)).onClick.AddListener(() =>
-            {
-                _session.UpdateSettings(cfg => cfg.uiScale = cfg.uiScale >= 1.45f ? 1.0f : cfg.uiScale + 0.25f);
-                ApplySettingsToUi();
-                ShowSettingsOverlay();
-            });
+            // Audio buses (ISS-030): master scales everything, the three buses scale themselves.
+            Toggle(overlay, "volume_master", .03f, .54f, .48f, .60f,
+                Loc.Format("settings.audio.master", "Master volume: {0:0}%", s.masterVolume * 100f),
+                () => _session.UpdateSettings(cfg => cfg.masterVolume = NextStep(cfg.masterVolume)));
+            Toggle(overlay, "volume_sfx", .52f, .54f, .97f, .60f,
+                Loc.Format("settings.audio.sfx", "Effects: {0:0}%", s.sfxVolume * 100f),
+                () => _session.UpdateSettings(cfg => cfg.sfxVolume = NextStep(cfg.sfxVolume)));
+            Toggle(overlay, "volume_ambient", .03f, .46f, .48f, .52f,
+                Loc.Format("settings.audio.ambient", "Ambience: {0:0}%", s.ambientVolume * 100f),
+                () => _session.UpdateSettings(cfg => cfg.ambientVolume = NextStep(cfg.ambientVolume)));
+            Toggle(overlay, "volume_ui", .52f, .46f, .97f, .52f,
+                Loc.Format("settings.audio.ui", "Interface: {0:0}%", s.uiVolume * 100f),
+                () => _session.UpdateSettings(cfg => cfg.uiVolume = NextStep(cfg.uiVolume)), a11yId: "settings.audio");
 
-            PrototypeUi.Button(overlay, $"Left-Handed Controls: {(s.leftHandedLayout ? "On" : "Off")}",
-                new Vector2(.04f, .64f), new Vector2(.46f, .72f)).onClick.AddListener(() =>
-            {
-                _session.UpdateSettings(cfg => cfg.leftHandedLayout = !cfg.leftHandedLayout);
-                ShowSettingsOverlay();
-            });
-
-            PrototypeUi.Button(overlay, $"Quality Tier: {s.qualityTier}",
-                new Vector2(.52f, .64f), new Vector2(.96f, .72f)).onClick.AddListener(() =>
-            {
-                _session.UpdateSettings(cfg => cfg.qualityTier = cfg.qualityTier == "Low" ? "Balanced" : cfg.qualityTier == "Balanced" ? "High" : "Low");
-                ApplySettingsToUi();
-                ShowSettingsOverlay();
-            });
-
-            PrototypeUi.Button(overlay, $"Reduced Camera Motion: {(s.reducedCameraMotion ? "On" : "Off")}",
-                new Vector2(.04f, .52f), new Vector2(.46f, .60f)).onClick.AddListener(() =>
-            {
-                _session.UpdateSettings(cfg => cfg.reducedCameraMotion = !cfg.reducedCameraMotion);
-                ApplySettingsToUi();
-                ShowSettingsOverlay();
-            });
-
-            PrototypeUi.Label(overlay, $"Current Wetlands Tide: {_session.CurrentTideState}",
-                new Vector2(.04f, .42f), new Vector2(.96f, .50f), 18).alignment = TextAnchor.MiddleLeft;
-            PrototypeUi.Button(overlay, "Rest → Low Tide", new Vector2(.04f, .32f), new Vector2(.46f, .40f))
+            PrototypeUi.Label(overlay, Loc.Format("settings.tide", "Current Wetlands Tide: {0}", _session.CurrentTideState),
+                new Vector2(.03f, .36f), new Vector2(.97f, .44f), 18).alignment = TextAnchor.MiddleLeft;
+            PrototypeUi.Button(overlay, Loc.Get("settings.tide.low", "Rest → Low Tide"), new Vector2(.03f, .26f), new Vector2(.48f, .33f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
-            PrototypeUi.Button(overlay, "Rest → High Tide", new Vector2(.52f, .32f), new Vector2(.96f, .40f))
+            PrototypeUi.Button(overlay, Loc.Get("settings.tide.high", "Rest → High Tide"), new Vector2(.52f, .26f), new Vector2(.97f, .33f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.HighWater); ShowSettingsOverlay(); });
 
-            PrototypeUi.Button(overlay, "Back to Garage", new Vector2(.76f, .04f), new Vector2(.96f, .12f))
+            PrototypeUi.Button(overlay, Loc.Get("settings.back", "Back to Garage"), new Vector2(.76f, .05f), new Vector2(.97f, .12f))
                 .onClick.AddListener(ShowGarage);
         }
+
+        /// <summary>
+        /// One settings row: rebuilds the overlay after the change so every label stays in
+        /// sync (the overlay is cheap and never mid-animation).
+        /// </summary>
+        void Toggle(RectTransform overlay, string id, float x0, float y0, float x1, float y1, string label,
+            UnityEngine.Events.UnityAction change, string a11yId = null)
+        {
+            var button = PrototypeUi.Button(overlay, label, new Vector2(x0, y0), new Vector2(x1, y1));
+            button.onClick.AddListener(() =>
+            {
+                change();
+                ApplySettingsToUi();
+                ShowSettingsOverlay();
+            });
+            if (a11yId != null) AccessibleControl.Apply(button, a11yId, overlay.GetComponentInParent<Canvas>());
+            else button.gameObject.name = "Settings · " + id;
+        }
+
+        static string OnOff(bool value) =>
+            value ? Loc.Get("settings.on", "On") : Loc.Get("settings.off", "Off");
+
+        /// <summary>0 → 25 → 50 → 75 → 100 → 0 %, the same stepping the UI scale button uses.</summary>
+        static float NextStep(float volume) =>
+            Mathf.Clamp01(volume + 0.25f) > volume + 0.001f ? Mathf.Clamp01(volume + 0.25f) : 1f;
 
         /// <summary>§10.4 sell-back (40 %, rounded down): first tap arms, second tap sells one unit (critical save).</summary>
         void SellButton(RectTransform overlay, GarageModel.StackRow stack, bool fromCargo, float y)

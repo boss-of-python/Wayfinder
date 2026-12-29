@@ -170,6 +170,48 @@ namespace Wayfinder.Simulation
         /// <summary>True when the fitted winch can anchor at the given distance.</summary>
         public bool WinchCanReach(float distanceMeters) => _rigSettings.WinchCanReach(distanceMeters);
 
+        // ---- audio telemetry (ISS-030) ------------------------------------------------
+        // Read-only mirrors of numbers the controller already computes, so the audio view
+        // never reaches into physics internals and the driving behaviour is untouched.
+
+        /// <summary>The surface most wheels are on — what the tyres should sound like.</summary>
+        public SurfaceType CurrentSurface => DominantSurface();
+
+        /// <summary>Last commanded throttle (0..1) this frame, for the engine note.</summary>
+        public float LastThrottle => _throttleCommand;
+
+        /// <summary>Deepest suspension compression across the four wheels, normalised 0..1.</summary>
+        public float SuspensionCompression01
+        {
+            get
+            {
+                float deepest = 0f;
+                deepest = Mathf.Max(deepest, NormalisedCompression(wheelFrontLeft));
+                deepest = Mathf.Max(deepest, NormalisedCompression(wheelFrontRight));
+                deepest = Mathf.Max(deepest, NormalisedCompression(wheelRearLeft));
+                deepest = Mathf.Max(deepest, NormalisedCompression(wheelRearRight));
+                return Mathf.Clamp01(deepest);
+            }
+        }
+
+        /// <summary>Winch load as a fraction of the rig's force cap (0 when slack or unattached).</summary>
+        public float WinchTension01
+        {
+            get
+            {
+                if (_rigSettings.WinchForceCapN <= 0.001f) return 0f;
+                if (_winch.State != WinchState.Attached && _winch.State != WinchState.OverloadPaused) return 0f;
+                return Mathf.Clamp01(Mathf.Abs(_winch.CurrentPullForceN) / _rigSettings.WinchForceCapN);
+            }
+        }
+
+        static float NormalisedCompression(WheelCollider wheel)
+        {
+            if (wheel == null) return 0f;
+            float travel = Mathf.Max(0.001f, wheel.suspensionDistance);
+            return Mathf.Clamp01(SuspensionCompression(wheel) / travel);
+        }
+
         /// <summary>
         /// The seam researched stats enter the physics rig through (KI-025, D-044). Translates the
         /// stats with the engine-free <see cref="WheelRigMath"/> and writes suspension travel,
