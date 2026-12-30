@@ -185,6 +185,52 @@ namespace Wayfinder.World
             return false;
         }
 
+        /// <summary>
+        /// A cheap, allocation-free "did anything change" token for the two fact lists (§hotfix, PR #57
+        /// BUG 4). <see cref="Capture"/> sorts and copies, which is fine once per transition but not once
+        /// per frame, so the streamer polls this instead: any added or removed infrastructure flag or
+        /// completed mission changes the token, and an unchanged poll returns exactly the same value.
+        /// <para>
+        /// Order-independent by construction (XOR of rotated per-entry hashes), so a different iteration
+        /// order of the same set is not a change. Not cryptographic — a collision would only cost one
+        /// skipped rebuild poll, and the next change would still be seen.
+        /// </para>
+        /// </summary>
+        public static int ChangeToken(IEnumerable<string> infrastructureFlags, IEnumerable<string> completedMissions)
+        {
+            int flagXor = 0, flagSum = 0, flagCount = 0;
+            int missionXor = 0, missionSum = 0, missionCount = 0;
+            if (infrastructureFlags != null)
+            {
+                foreach (string flag in infrastructureFlags)
+                {
+                    if (string.IsNullOrEmpty(flag)) continue;
+                    int h = flag.GetHashCode();
+                    flagXor ^= h;
+                    flagSum += h;
+                    flagCount++;
+                }
+            }
+            if (completedMissions != null)
+            {
+                foreach (string code in completedMissions)
+                {
+                    if (string.IsNullOrEmpty(code)) continue;
+                    int h = code.GetHashCode();
+                    missionXor ^= h;
+                    missionSum += h;
+                    missionCount++;
+                }
+            }
+            unchecked
+            {
+                // XOR and sum are both order-independent, so two equivalent sets always agree; the counts
+                // keep "add one, remove another" from colliding.
+                return ((flagXor * 486187739) + (flagSum * 31) + flagCount) * 16777619 +
+                       (missionXor * 7) + (missionSum * 131) + missionCount * 8191;
+            }
+        }
+
         /// <summary>Human-readable summary of what the world currently shows — used in docs and test failures.</summary>
         public static string Describe(WorldRebuildState state) =>
             $"bridges={BridgeState(state, CanyonBridgeFlag)}; relays={ActiveRelayCount(state)}/{RegionalRelayIds.Length}; " +

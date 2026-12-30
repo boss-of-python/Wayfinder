@@ -1294,3 +1294,46 @@ Spanish strings are unreviewed machine-quality text and fall under KI-066 exactl
 entries, but their in-world props/anchors are not placed yet — the journal names them and the payout path is
 tested, yet a player cannot reach one in the world. Only the Frontier Trials are playable end to end.
 
+## 2026-12-30 (13) — PR #57 runtime hotfix: four bugs the headless suite could not see
+
+None of these were caught by 433 green tests, because headless NUnit never serializes a scene and never
+renders a shared material. All four are now covered by source-contract tests.
+
+**BUG 1 — dead registration API (`Platform/WorldRebuildView.cs`, `Editor/SceneBuilder.cs`).**
+`RegisterBlocker` / `RegisterRepairedSpan` / `RegisterRelayBeacon` had zero callers, and the registrations
+lived in `readonly Dictionary<…>` fields, which Unity never serializes into a `.unity` scene: every built
+scene loaded with an empty view and nothing in the world ever rebuilt. The bindings are now
+`[Serializable]` structs (`GameObjectBinding`, `RendererBinding`) in plain `List<>` fields, registered at
+build time by a new `SceneBuilder.BuildRebuildables`: five relay towers at their authored sites, the Q07
+bridge barrier plus its intact span, and a forest rockfall pile 25 m off the road. `Register*` is an upsert,
+and `WorldStreamer.ApplyRebuildStateNow()` (called from `VerticalSliceDriver.Start`) forces the save's state
+onto the freshly loaded scene instead of trusting the scene's authored default.
+
+**BUG 2 — shared-material corruption.** `Apply` wrote `renderer.sharedMaterial.color` and `_EmissionColor`,
+and `SceneBuilder.Material(color)` returns one project asset per colour — so restoring one relay lit every
+tower sharing that material and dirtied the asset in the Editor. The view now clones exactly one material
+instance per beacon (lazily, with `_EMISSION` enabled and black default emission) and destroys the clones in
+`OnDestroy`. Nothing in the class touches `sharedMaterial`'s properties anymore.
+
+**BUG 3 — garage anchors lost on load (`Platform/WorldStreamer.cs`).** `readonly List<(float x, float z)>`
+is serialized by neither rule (no `readonly`, and Unity does not serialize `ValueTuple`), so
+`GarageAnchors.Count == 0` in a built scene and the 40 m `BiomeSetPiecePlan` keep-out was silently off. It is
+now `public List<Vector2> GarageAnchors` (x, z in `.x/.y`), with a runtime refill from
+`session.Content.Garages` when a scene built by an older pipeline loads empty.
+
+**BUG 4 — per-frame allocations (`WorldStreamer.LateUpdate`).** The driver's `RebuildStateProvider`
+allocated two sorted arrays per frame inside `WorldRebuildRules.Capture`. `WorldRebuildRules.ChangeToken`
+now hashes the two fact lists without allocating (order-independent XOR + sum + counts), `MissionService`
+exposes `CompletedCodeSet` (the set itself, no copy and no sort), and `WorldStreamer` only builds a state
+when the token changes. Steady state costs one int per frame.
+
+Tests: 438/438 (+5 `PhaseE2SetPieceAndRebuildTests` hotfix contracts): no `sharedMaterial` mutation and
+cloned instances destroyed in `OnDestroy`; serializable bindings rather than dictionaries with upsert
+semantics; `SceneBuilder` actually registers all five relays, the bridge and the rockfall; `GarageAnchors`
+is a serializable `List<Vector2>`; and the change token is stable, order-independent and changes on any
+added/removed flag or mission (including one that `RequiresVisualUpdate` also reports).
+`run_all_checks.py` 7/7, `validate_content.py` 0/0, `formula_checks.py` 0 failures, `unity_type_check` OK.
+**Unverified:** still nobody has seen the beacons glow, the bridge swap, or a boulder pile disappear, and the
+allocation fix is reasoned from the code, not measured — no profiler trace exists yet
+(`Docs/DEVICE_CHECKLIST.md` §3c, REM-003/REM-005).
+

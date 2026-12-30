@@ -100,7 +100,22 @@ namespace Wayfinder.Presentation
                 // the world's visuals on an actual transition.
                 var session = _session;
                 streamer.RebuildStateProvider = () => WorldRebuildRules.Capture(
-                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodes);
+                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodeSet);
+
+                // PR #57 hotfix BUG 4: the state above sorts and copies, so poll a change token first —
+                // an unchanged world then costs one allocation-free int per frame instead of two arrays.
+                streamer.RebuildTokenProvider = () => WorldRebuildRules.ChangeToken(
+                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodeSet);
+
+                // BUG 3: a scene built before garage anchors were serializable loads with none. Refill from
+                // the save's garages so the 40 m set-piece keep-out is never silently disabled.
+                if (streamer.GarageAnchors == null) streamer.GarageAnchors = new List<Vector2>();
+                if (streamer.GarageAnchors.Count == 0 && session.Content != null)
+                    foreach (var garage in session.Content.Garages.Values)
+                        streamer.GarageAnchors.Add(new Vector2(garage.Position.X, garage.Position.Z));
+
+                // BUG 1.3: draw the save's repaired bridge and lit relays before the first frame.
+                streamer.ApplyRebuildStateNow();
             }
             BuildDriveUi();
             BuildAudio();
