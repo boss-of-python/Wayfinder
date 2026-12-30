@@ -115,5 +115,20 @@
   "a11y.settings.haptics.hint": "Respuesta por vibración para impactos y avisos",
   "settings.drivetrain.auto": "Tracción automática: {0}",
   "a11y.settings.drivetrain.auto": "Tracción automática",
-  "a11y.settings.drivetrain.auto.hint": "Activa la tracción total cuando el vehículo se atasca"
+  "a11y.settings.drivetrain.auto.hint": "Activa la tracción total cuando el vehículo se atasca",
+  "hud.cruise": "Crucero: {0}",
+  "a11y.hud.cruise": "Control de crucero",
+  "a11y.hud.cruise.hint": "Mantiene el acelerador hasta que frenas o te detienes",
+  "settings.steering": "Dirección: {0}",
+  "settings.steering.buttons": "Botones",
+  "settings.steering.wheel": "Volante virtual",
+  "settings.steering.tilt": "Inclinación",
+  "a11y.settings.steering": "Modo de dirección",
+  "a11y.settings.steering.hint": "Botones, volante virtual o inclinación",
+  "hint.first_drive": "Conduce hacia la marca de la cresta para empezar a cartografiar.",
+  "hint.map_reveal": "Aparece terreno nuevo en tu mapa: ábrelo cuando quieras.",
+  "hint.drivetrain": "Terreno suelto: prueba 4H, o 4L en una subida.",
+  "hint.winch": "¿Atascado? Un anclaje de cabrestante a tu alcance te sacará.",
+  "hint.fuel_camp": "Combustible bajo: un campamento o garaje puede llenarte el depósito.",
+  "hint.bank_salvage": "El hallazgo suelto está en riesgo hasta que lo ingreses."
 }

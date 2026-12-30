@@ -90,6 +90,22 @@ namespace Wayfinder.Presentation
         float _lastVerticalSpeed;
         ChaseCameraBehaviour _chaseCamera;
         Rigidbody _vehicleBody;
+
+        // ---- Phase F2: compass ribbon, steering modes, cruise, edge warnings, onboarding ---------
+        CompassRibbonView _compass;
+        DiegeticWarningView _edges;
+        VirtualWheelSteerPad _wheelPad;
+        Button _cruiseButton;
+        Button _steerLeft, _steerRight;
+        Text _cruiseLabel;
+        string _cruiseText = string.Empty;
+        bool _cruise;
+        readonly OnboardingPromptRules _onboarding = new OnboardingPromptRules();
+        readonly List<CompassCandidate> _compassCandidates = new List<CompassCandidate>(32);
+        float _onboardingMetres;
+        float _nextCompassRefresh;
+        float _nextOnboardingCheck;
+        bool _onboardingOpenedMap;
         readonly Queue<string> _captions = new Queue<string>();
         string _lastCaptionedEventId = string.Empty;
 
@@ -162,6 +178,13 @@ namespace Wayfinder.Presentation
 
             BuildDriveUi();
             BuildAudio();
+
+            // Phase F2: the compass ribbon sits just above the road view, the edge warnings live on top of
+            // everything (but never take a touch), and the onboarding rules start from whatever this save
+            // has already been told.
+            _compass = CompassRibbonView.Create(_drivePanel, new Vector2(.46f, .78f), new Vector2(.80f, .86f));
+            _edges = DiegeticWarningView.Create(_root);
+            if (_session.OnboardingHintIds.Count > 0) _onboarding.Restore(_session.OnboardingHintIds);
             _mapPresenter = new MapPresenter(_session);
             _minimap = MinimapView.Create(_drivePanel, _mapPresenter, new Vector2(.80f, .44f), new Vector2(.98f, .77f));
             _minimap.Clicked += OpenMap;
@@ -207,6 +230,9 @@ namespace Wayfinder.Presentation
             TickTrialRun();
             TickCaptions();
             TickHaptics();
+            TickCompass();
+            TickEdgeWarnings();
+            if (_session.Expedition.IsActive) TickOnboarding(Time.deltaTime);
             TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
@@ -230,7 +256,16 @@ namespace Wayfinder.Presentation
                 return;
             }
             var command = input.Current;
-            vehicle.SetDriveCommand(command.Steer, command.Throttle, command.Brake, command.Handbrake, command.Crawl);
+            // Phase F2: the steering mode decides where the wheel angle comes from, and cruise may hold a
+            // throttle the pedals are not asking for. Both are resolved here, once, before the rig sees them.
+            TickCruise(command, vehicle.WaterDepthMeters > 0.05f && vehicle.SpeedMetersPerSecond < 0.4f);
+            float steer = CurrentSteeringMode == SteeringMode.Wheel && _wheelPad != null
+                ? _wheelPad.Steering
+                : command.Steer;
+            float throttle = command.Throttle;
+            if (_cruise && command.Brake <= 0.05f)
+                throttle = Mathf.Max(throttle, SteeringInputRules.CruiseThrottleFor(true));
+            vehicle.SetDriveCommand(steer, throttle, command.Brake, command.Handbrake, command.Crawl);
             if (chaseCamera != null)
             {
                 var delta = input.CameraLookDelta;
@@ -375,6 +410,13 @@ namespace Wayfinder.Presentation
             }
             ApplyAudioSettings();
             ApplyDrivetrainSettings();
+            ApplySteeringMode();
+            if (_cruiseLabel != null)
+            {
+                string cruise = Loc.Format("hud.cruise", "Cruise: {0}", OnOff(_cruise));
+                _cruiseText = cruise;
+                _cruiseLabel.text = cruise;
+            }
         }
 
         /// <summary>
@@ -545,13 +587,37 @@ namespace Wayfinder.Presentation
             _diffButton = DrivetrainPill("diff", .84f, .52f, .98f, .60f, vehicle.ToggleDiffLock);
             _diffLabel = _diffButton.GetComponentInChildren<Text>(true);
 
-            Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
-            Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
+            _steerLeft = Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
+            _steerRight = Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
+
+            // Phase F2: the virtual-wheel pad occupies the same thumb zone as the two buttons and is only
+            // shown when the player picked that mode.
+            var padRect = PrototypeUi.Rect("SteerWheel", _drivePanel, new Vector2(.02f, .04f), new Vector2(.36f, .24f));
+            var padImage = padRect.gameObject.AddComponent<Image>();
+            padImage.color = new Color(1f, 1f, 1f, .06f);
+            padImage.raycastTarget = true;
+            var fillRect = PrototypeUi.Rect("Fill", padRect, new Vector2(.5f, 0f), new Vector2(.5f, 1f));
+            var fillImage = fillRect.gameObject.AddComponent<Image>();
+            fillImage.color = new Color(1f, 1f, 1f, .22f);
+            fillImage.raycastTarget = false;
+            _wheelPad = padRect.gameObject.AddComponent<VirtualWheelSteerPad>();
+            _wheelPad.zone = padRect;
+            _wheelPad.fill = fillImage;
+            padRect.gameObject.SetActive(false);
+
+            // Cruise sits between the steering thumb and the brake, and is the only control that holds a
+            // throttle the player is not touching — so it announces its own state.
+            _cruiseButton = PrototypeUi.Button(_drivePanel, Loc.Format("hud.cruise", "Cruise: {0}", OnOff(false)),
+                new Vector2(.38f, .04f), new Vector2(.62f, .12f));
+            AccessibleControl.Apply(_cruiseButton, "hud.cruise", _drivePanel.GetComponentInParent<Canvas>());
+            _cruiseButton.onClick.AddListener(ToggleCruise);
+            _cruiseLabel = _cruiseButton.GetComponentInChildren<Text>(true);
+            if (_cruiseLabel != null) _cruiseText = _cruiseLabel.text;
             Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value);
             Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f), value => _gas = value);
         }
 
-        void Hold(string label, Vector2 min, Vector2 max, Action<bool> assign)
+        Button Hold(string label, Vector2 min, Vector2 max, Action<bool> assign)
         {
             var button = PrototypeUi.Button(_drivePanel, label, min, max);
             button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -562,6 +628,7 @@ namespace Wayfinder.Presentation
                 input.SetTouchSteer((_right ? 1f : 0f) - (_left ? 1f : 0f));
                 input.SetTouchPedal(_gas ? 1f : 0f, _brake ? 1f : 0f);
             };
+            return button;
         }
 
         Button DrivetrainPill(string id, float x0, float y0, float x1, float y1, Action onClick)
@@ -680,6 +747,172 @@ namespace Wayfinder.Presentation
             MobileHapticsAdapter.Pulse(cue, HapticCueRules.Amplitude(cue), HapticCueRules.PulseMilliseconds(cue));
         }
 
+        // ------------------------------------------------------------------ UX: steering, cruise, hints
+
+        SteeringMode CurrentSteeringMode =>
+            SteeringInputRules.TryParse(_session?.Settings?.steeringMode, out var mode) ? mode : SteeringMode.Buttons;
+
+        /// <summary>
+        /// Applies the persisted steering mode (Phase F2). Buttons keep the original held HUD controls; the
+        /// wheel swaps them for a drag pad; tilt hands the accelerometer to the input router, which already
+        /// falls back to buttons on a device without one.
+        /// </summary>
+        void ApplySteeringMode()
+        {
+            if (input == null) return;
+            var mode = CurrentSteeringMode;
+            input.tiltSteeringEnabled = mode == SteeringMode.Tilt;
+            if (_wheelPad != null) _wheelPad.SetVisible(mode == SteeringMode.Wheel);
+            if (_steerLeft != null) _steerLeft.gameObject.SetActive(mode == SteeringMode.Buttons);
+            if (_steerRight != null) _steerRight.gameObject.SetActive(mode == SteeringMode.Buttons);
+            if (mode != SteeringMode.Wheel && _wheelPad != null) _wheelPad.ResetPad();
+        }
+
+        /// <summary>
+        /// Cruise (§F2): holds a partial throttle so a long climb does not need a thumb clamped on the gas.
+        /// It cancels the moment the player disagrees — brake, pause, a water stall, or the rig stopping.
+        /// </summary>
+        void TickCruise(in InputRouter.DriveCommand command, bool waterStall)
+        {
+            if (_cruise && SteeringInputRules.CruiseShouldCancel(
+                    command.Brake > 0.05f, _paused || _overlay != null || _mapView != null, waterStall,
+                    vehicle.SpeedMetersPerSecond))
+            {
+                SetCruise(false);
+            }
+        }
+
+        void SetCruise(bool engaged)
+        {
+            if (_cruise == engaged) return;
+            _cruise = engaged;
+            string text = Loc.Format("hud.cruise", "Cruise: {0}", OnOff(engaged));
+            if (_cruiseLabel != null && _cruiseText != text)
+            {
+                _cruiseText = text;
+                _cruiseLabel.text = text;
+            }
+        }
+
+        void ToggleCruise()
+        {
+            SetCruise(!_cruise);
+        }
+
+        /// <summary>
+        /// The onboarding flow, ticked twice a second: one line, once, the first time the player meets the
+        /// moment. Nothing here pauses the game or blocks a control.
+        /// </summary>
+        void TickOnboarding(float deltaSeconds)
+        {
+            if (_session?.Settings == null || vehicle == null) return;
+            _onboardingMetres += vehicle.SpeedMetersPerSecond * deltaSeconds;
+            if (Time.unscaledTime < _nextOnboardingCheck) return;
+            _nextOnboardingCheck = Time.unscaledTime + 0.5f;
+
+            var signals = new OnboardingSignals
+            {
+                MetresDriven = _onboardingMetres,
+                HasRevealedMap = _onboardingOpenedMap,
+                HasMetLooseGround = vehicle.MudDepthMeters > 0.1f ||
+                                    DrivetrainModeRules.IsLooseGround(vehicle.CurrentSurface),
+                HasBeenStuck = vehicle.BoggedSeconds >= DrivetrainModeRules.AutoEngageSeconds,
+                FuelFraction = _hud != null ? _hud.FuelFraction : 1f,
+                EscrowedSalvage = _session.Economy.EscrowedSalvage,
+                IsVeteranSave = _session.IsVeteranSave
+            };
+            if (!_onboarding.TryAdvance(signals, out var hint)) return;
+            _session.MarkOnboardingHintSeen(hint);
+            string text = HintText(hint);
+            _toasts.Enqueue(text);
+            // A hint is speech, so it rides the same caption channel a subtitles reader uses.
+            Caption(text);
+        }
+
+        /// <summary>
+        /// One line per hint. The keys are spelled out literally here on purpose: the localization linter
+        /// only credits a key it can see at the call site, and a hint that silently falls back to English is
+        /// exactly the kind of bug that never shows up in testing.
+        /// </summary>
+        static string HintText(OnboardingHint hint)
+        {
+            switch (hint)
+            {
+                case OnboardingHint.FirstDrive:
+                    return Loc.Get("hint.first_drive", "Drive toward the ridge marker to start mapping.");
+                case OnboardingHint.MapReveal:
+                    return Loc.Get("hint.map_reveal", "New ground is appearing on your map — open it any time.");
+                case OnboardingHint.Drivetrain:
+                    return Loc.Get("hint.drivetrain", "Loose ground: try 4H, or 4L on a climb.");
+                case OnboardingHint.Winch:
+                    return Loc.Get("hint.winch", "Stuck? A winch anchor within reach will pull you out.");
+                case OnboardingHint.FuelCamp:
+                    return Loc.Get("hint.fuel_camp", "Fuel is low — a camp or garage can top you up.");
+                default:
+                    return Loc.Get("hint.bank_salvage", "Loose Salvage is at risk until you bank it.");
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the compass from the map's own marker set, so the ribbon can never disagree with the map
+        /// about where anything is (§13.2). Six times a second is plenty for a bearing strip.
+        /// </summary>
+        void TickCompass()
+        {
+            if (_compass == null || _mapPresenter == null || vehicle == null) return;
+            if (Time.unscaledTime < _nextCompassRefresh) return;
+            _nextCompassRefresh = Time.unscaledTime + CompassRibbonView.RefreshIntervalSeconds;
+
+            _compassCandidates.Clear();
+            var markers = _mapPresenter.Map.Markers;
+            for (int i = 0; i < markers.Count; i++)
+            {
+                var marker = markers[i];
+                CompassTargetKind kind;
+                switch (marker.Kind)
+                {
+                    case MapMarkerKind.Objective:
+                    case MapMarkerKind.ObjectiveArea:
+                        kind = CompassTargetKind.Objective;
+                        break;
+                    case MapMarkerKind.Waypoint:
+                        kind = CompassTargetKind.Waypoint;
+                        break;
+                    case MapMarkerKind.Relay:
+                        kind = CompassTargetKind.Relay;
+                        break;
+                    case MapMarkerKind.FieldEvent:
+                        kind = CompassTargetKind.FieldEvent;
+                        break;
+                    default:
+                        continue;
+                }
+                _compassCandidates.Add(new CompassCandidate(kind, marker.Label, marker.X, marker.Z));
+            }
+
+            var t = vehicle.transform;
+            // Unity yaw is clockwise from +Z, which is exactly the compass convention used here.
+            _compass.Refresh(t.eulerAngles.y, t.position.x, t.position.z, _compassCandidates);
+            bool show = !_paused && _overlay == null && _mapView == null && _session.Expedition.IsActive;
+            _compass.SetVisible(show);
+            _compass.SetHighContrast(_session.Settings.highContrast);
+        }
+
+        /// <summary>Edge warnings for fuel, water and chassis damage (§F2).</summary>
+        void TickEdgeWarnings()
+        {
+            if (_edges == null || vehicle == null) return;
+            float fuel = _hud != null ? _hud.FuelFraction : 1f;
+            float condition = Mathf.Min(vehicle.Damage.EngineCondition, vehicle.Damage.BodyCondition);
+            var kind = DiegeticWarningRules.Strongest(fuel, vehicle.WaterDepthMeters, vehicle.SafeWadingDepthM, condition);
+            float severity = DiegeticWarningRules.Severity(kind, fuel, vehicle.WaterDepthMeters,
+                vehicle.SafeWadingDepthM, condition);
+            bool suppressed = _paused || _overlay != null || _mapView != null ||
+                              (_chaseCamera != null && _chaseCamera.PhotoMode);
+            _edges.Apply(suppressed ? EdgeWarning.None : kind, severity, Time.unscaledTime,
+                _session.Settings.reducedCameraMotion);
+        }
+
         void ShowDrive()
         {
             CloseOverlay();
@@ -785,6 +1018,7 @@ namespace Wayfinder.Presentation
         /// <summary>Opens the full map. During an expedition it freezes the simulation (AppState MapPaused, §9).</summary>
         void OpenMap()
         {
+            _onboardingOpenedMap = true;
             if (_mapView != null || _paused || _mapPresenter == null) return;
             _mapPausedField = _session.Expedition.IsActive && _overlay == null;
             if (_mapPausedField)
@@ -1528,7 +1762,7 @@ namespace Wayfinder.Presentation
             // single-language build shows a label that reads "English" and nothing to mis-tap.
             var language = PrototypeUi.Button(overlay,
                 Loc.Format("settings.language", "Language: {0}", Loc.DisplayName(s.language)),
-                new Vector2(.03f, .38f), new Vector2(.97f, .44f));
+                new Vector2(.03f, .38f), new Vector2(.48f, .44f));
             language.onClick.AddListener(() =>
             {
                 _session.UpdateSettings(cfg => cfg.language = NextLanguage(cfg.language));
@@ -1537,6 +1771,20 @@ namespace Wayfinder.Presentation
             });
             language.interactable = Loc.Languages.Count > 1;
             AccessibleControl.Apply(language, "settings.language", overlay.GetComponentInParent<Canvas>());
+
+            // Phase F2: the steering mode is a cycle, not three switches — one row, one thumb.
+            var steering = PrototypeUi.Button(overlay,
+                Loc.Format("settings.steering", "Steering: {0}", SteeringModeName(CurrentSteeringMode)),
+                new Vector2(.52f, .38f), new Vector2(.97f, .44f));
+            steering.onClick.AddListener(() =>
+            {
+                var next = SteeringInputRules.Next(CurrentSteeringMode);
+                _session.UpdateSettings(cfg => cfg.steeringMode = SteeringInputRules.ToSetting(next));
+                ApplySteeringMode();
+                ApplySettingsToUi();
+                ShowSettingsOverlay();
+            });
+            AccessibleControl.Apply(steering, "settings.steering", overlay.GetComponentInParent<Canvas>());
 
             // Phase E4 (KI-066): captions for audio cues, persisted in SettingsFile.subtitlesEnabled.
             Toggle(overlay, "subtitles", .03f, .30f, .48f, .36f,
@@ -1600,6 +1848,16 @@ namespace Wayfinder.Presentation
                 break;
             }
             return languages[(index + 1) % languages.Count];
+        }
+
+        static string SteeringModeName(SteeringMode mode)
+        {
+            switch (mode)
+            {
+                case SteeringMode.Wheel: return Loc.Get("settings.steering.wheel", "Virtual wheel");
+                case SteeringMode.Tilt: return Loc.Get("settings.steering.tilt", "Tilt");
+                default: return Loc.Get("settings.steering.buttons", "Buttons");
+            }
         }
 
         static string OnOff(bool value) =>

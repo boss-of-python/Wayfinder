@@ -196,6 +196,27 @@ correct, not a bug.
 
 ---
 
+### 3g. Compass ribbon, steering modes, edge warnings, onboarding (Phase F2)
+
+- [ ] The compass strip sits top-centre-right while driving. Turn in a full circle: the **N/E/S/W** ticks
+      should sweep past, and the objective tick should stay on the marker's true bearing. Nothing should
+      wrap the wrong way across north (drive 359° → 1° and watch for a jump).
+- [ ] A relay or field event more than ~260 m away must **not** appear on the ribbon; an objective should
+      appear at any distance, with "300 m" / "1.2 km" reading honestly as you close in.
+- [ ] Settings → **Steering**: cycle Buttons → Virtual wheel → Tilt. The two steer buttons swap for the
+      drag pad in wheel mode; the pad must return to centre when you lift your thumb, and must never latch.
+      Tilt should steer from device roll with a dead zone you can rest your hands in — with no accelerometer
+      it must fall back to buttons and say nothing about it.
+- [ ] **Cruise**: tap it, and the rig should hold a steady partial throttle up a climb. It must cancel the
+      instant you touch the brake, pause, or stall in water — never leave the throttle held while you are
+      not looking.
+- [ ] Edge warnings: run the tank below 20 % (amber rim), wade past ~75 % of the safe depth (blue rim), and
+      damage the chassis past 70 % (red rim). The rim is thin and never blocks a touch. With
+      **Reduce camera motion** on, the rim must be **still** — if it pulses, that is a bug.
+- [ ] First ten minutes of a fresh save: the six hints should appear one at a time, in the order you meet
+      each moment, as a single line of text. They must never repeat after a reload, and a save that already
+      has a completed mission must show none of them.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
