@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Wayfinder.Campaign;
 using Wayfinder.Core;
 using Wayfinder.Simulation;
 using Wayfinder.World;
@@ -48,6 +50,29 @@ namespace Wayfinder.Platform
         /// silently disabled the keep-out (BUG 3).
         /// </summary>
         public List<Vector2> GarageAnchors = new List<Vector2>();
+
+        /// <summary>
+        /// Phase E4 (A3): distance to the nearest authored road edge, or +inf when there is no route graph.
+        /// One implementation lives here because the streamer already owns the scatter surface that answers it.
+        /// </summary>
+        public float DistanceToRoadEdgeMeters(float x, float z) =>
+            ScatterSurface != null ? ScatterSurface.DistanceToRoadEdgeMeters(x, z) : float.PositiveInfinity;
+
+        /// <summary>
+        /// The grip a contact point deserves (Phase E4, A3): road surface inside the authored corridor, the
+        /// biome's off-road surface outside it. Allocation-free and safe to call from the physics step.
+        /// </summary>
+        public SurfaceType SurfaceAt(float x, float z)
+        {
+            var biome = WorldHydrology.NearestBiome(x, z);
+            return RoadSurfaceResolver.Resolve(DistanceToRoadEdgeMeters(x, z), biome);
+        }
+
+        /// <summary>
+        /// Phase E4 (KI-069): where the field events the world should build props for come from. Optional:
+        /// with no provider (the slice scene, tests) no event props are ever placed.
+        /// </summary>
+        public Func<IReadOnlyList<WorldEventDefinition>> FieldEventsProvider;
 
         WorldRebuildState _rebuildState;
         WorldRebuildView _rebuildView;
@@ -226,7 +251,45 @@ namespace Wayfinder.Platform
                 }
             }
 
+            SpawnFieldEventProps(cx, cz, root);
+
             _activeObjects[(cx, cz)] = root;
+        }
+
+        /// <summary>
+        /// Phase E4 (KI-069): one prop per placed, unresolved field event anchored in this chunk, with the
+        /// component the player interacts with. Everything is parented to the chunk, so chunk unload removes it
+        /// with no extra bookkeeping (and no material is ever mutated — the shared prop material is read-only).
+        /// </summary>
+        void SpawnFieldEventProps(int cx, int cz, GameObject root)
+        {
+            if (FieldEventsProvider == null || _catalog == null) return;
+            var events = FieldEventsProvider();
+            if (events == null) return;
+
+            float minX = cx * WorldConstants.ChunkSizeMeters, minZ = cz * WorldConstants.ChunkSizeMeters;
+            float maxX = minX + WorldConstants.ChunkSizeMeters, maxZ = minZ + WorldConstants.ChunkSizeMeters;
+
+            for (int i = 0; i < events.Count; i++)
+            {
+                var def = events[i];
+                if (def == null || !def.HasPosition) continue;
+                if (def.X < minX || def.X >= maxX || def.Z < minZ || def.Z >= maxZ) continue;
+
+                string assetId = WorldEventInteractionRules.PropAssetId(def);
+                if (string.IsNullOrEmpty(assetId) || !_catalog.TryGetValue(assetId, out var asset)) continue;
+
+                bool solid = WorldEventInteractionRules.PropIsSolid(def) &&
+                             ScatterColliderRules.ShouldAttachCollider(asset, _solidCollidersInChunk);
+                if (solid) _solidCollidersInChunk++;
+
+                var prop = StreamingMeshRuntime.InstantiateModel(asset, PropMaterial, root.transform, addBoxCollider: solid);
+                prop.name = $"FieldEvent_{def.Id}";
+                prop.transform.position = new Vector3(def.X, HeightField.Quantize(_noise.BaseHeight(def.X, def.Z)), def.Z);
+
+                // A winch obstacle offers an anchor, so the cable can be attached to it like any bollard.
+                if (def.Type == WorldEventType.WinchObstacle) prop.AddComponent<WinchAnchor>();
+            }
         }
 
         /// <summary>Distance to the nearest garage apron centre; +∞ when no garages are registered.</summary>
@@ -359,7 +422,7 @@ namespace Wayfinder.Platform
             else DestroyImmediate(go);
         }
 
-        static void DestroyObject(Object target)
+        static void DestroyObject(UnityEngine.Object target)
         {
             if (target == null) return;
             if (Application.isPlaying) Destroy(target);

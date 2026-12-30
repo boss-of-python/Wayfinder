@@ -72,6 +72,11 @@ namespace Wayfinder.Presentation
         bool _hasTrialPosition;
         WorldBiome _trialBiome;
 
+        // Phase E4 (KI-069 / subtitles): the field-event prompt and the caption queue.
+        Button _eventButton;
+        readonly Queue<string> _captions = new Queue<string>();
+        string _lastCaptionedEventId = string.Empty;
+
         void Start()
         {
             _root = PrototypeUi.CreateRoot("Slice UI");
@@ -121,6 +126,15 @@ namespace Wayfinder.Presentation
 
                 // BUG 1.3: draw the save's repaired bridge and lit relays before the first frame.
                 streamer.ApplyRebuildStateNow();
+
+                // Phase E4 (KI-069): the streamer builds one prop per placed, unresolved field event and
+                // drops it again once the event is resolved (the provider only returns unresolved ones).
+                streamer.FieldEventsProvider = () => session.PlacedWorldEvents();
+
+                // Phase E4 (A3): road-vs-offroad grip, only when the world actually has an authored route
+                // graph. Without a streamer the rig keeps its labelled surfaces unchanged.
+                if (streamer.Routes != null && streamer.Routes.Polylines.Count > 0)
+                    vehicle.SurfaceOverride = streamer.SurfaceAt;
             }
             BuildDriveUi();
             BuildAudio();
@@ -160,6 +174,7 @@ namespace Wayfinder.Presentation
                 _toastTimer = _toast.text.Length > 0 ? 3f : 0f;
             }
             TickTrialRun();
+            TickCaptions();
             TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
@@ -169,6 +184,7 @@ namespace Wayfinder.Presentation
                 _status.text = $"{_hud.FuelLine}{(_hud.FuelWarning ? " ⚠" : "")}\n{_hud.CargoLine}{(_hud.CargoWarning ? " ⚠" : "")}\n" +
                                $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h";
                 RefreshTrialButton();
+                RefreshEventButton();
             }
         }
 
@@ -312,6 +328,7 @@ namespace Wayfinder.Presentation
             }
             // REM-010: a language change has to reach the controls the HUD built once, not just
             // the panel that was rebuild. Anything stored in a field is re-labelled here.
+            if (_session.Settings == null || !_session.Settings.subtitlesEnabled) _captions.Clear();
             if (_journalButton != null)
             {
                 var journalLabel = _journalButton.GetComponentInChildren<Text>();
@@ -429,6 +446,12 @@ namespace Wayfinder.Presentation
             AccessibleControl.Apply(_journalButton, "hud.journal", _drivePanel.GetComponentInParent<Canvas>());
             _journalButton.onClick.AddListener(ShowJournal);
 
+            _eventButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.event.winch", "Winch obstacle"),
+                new Vector2(.02f, .20f), new Vector2(.16f, .28f));
+            AccessibleControl.Apply(_eventButton, "hud.event", _drivePanel.GetComponentInParent<Canvas>());
+            _eventButton.onClick.AddListener(OnEventButton);
+            _eventButton.gameObject.SetActive(false);
+
             _trialButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.trial", "Start trial"),
                 new Vector2(.80f, .29f), new Vector2(.98f, .43f));
             AccessibleControl.Apply(_trialButton, "hud.trial", _drivePanel.GetComponentInParent<Canvas>());
@@ -454,10 +477,15 @@ namespace Wayfinder.Presentation
                 if (vehicle.Winch.State == WinchState.Attached || vehicle.Winch.State == WinchState.OverloadPaused)
                 {
                     vehicle.DetachWinch();
+                    Caption(Loc.Get("caption.winch.detached", "Winch released"));
                 }
                 else if (!vehicle.EngageWinchAim(out var aimReason) || !vehicle.AttachSelectedWinchAnchor(out aimReason))
                 {
                     _toasts.Enqueue($"Winch unavailable: {aimReason}");
+                }
+                else
+                {
+                    Caption(Loc.Get("caption.winch.attached", "Winch attached"));
                 }
             });
             var reelButton = PrototypeUi.Button(_drivePanel, "Reel", new Vector2(.02f, .38f), new Vector2(.16f, .46f));
@@ -665,6 +693,91 @@ namespace Wayfinder.Presentation
                 CloseOverlay();
                 _drivePanel.gameObject.SetActive(true);
             }
+        }
+
+        // ------------------------------------------------------------------ UI: field events (Phase E4)
+
+        /// <summary>
+        /// Shows the field-event action button only when the rig is close enough to act — and says "winch
+        /// required" instead of offering an action this rig cannot perform (KI-069).
+        /// </summary>
+        void RefreshEventButton()
+        {
+            if (_eventButton == null || _session == null) return;
+            var position = vehicle.transform.position;
+            var def = _session.NearestFieldEvent(position.x, position.z, out var availability);
+            bool show = def != null &&
+                        (availability == FieldEventAvailability.Ready || availability == FieldEventAvailability.NeedsWinch) &&
+                        _session.Expedition.IsActive;
+            if (_eventButton.gameObject.activeSelf != show) _eventButton.gameObject.SetActive(show);
+            if (!show) return;
+
+            var label = _eventButton.GetComponentInChildren<Text>();
+            if (label != null) label.text = EventActionLabel(def, availability);
+            _eventButton.interactable = availability == FieldEventAvailability.Ready;
+
+            // A hazard surge is an audio warning first; a subtitles reader gets it as a caption too.
+            if (availability == FieldEventAvailability.Ready && def.Type == WorldEventType.HazardSurge &&
+                _lastCaptionedEventId != def.Id)
+            {
+                _lastCaptionedEventId = def.Id;
+                Caption(Loc.Get("caption.hazard.surge", "Hazard surge warning: water is rising"));
+            }
+        }
+
+        static string EventActionLabel(WorldEventDefinition def, FieldEventAvailability availability)
+        {
+            if (availability == FieldEventAvailability.NeedsWinch)
+                return Loc.Get("hud.event.needs_winch", "Winch required");
+            switch (def.Type)
+            {
+                case WorldEventType.WinchObstacle: return Loc.Get("hud.event.winch", "Winch obstacle");
+                case WorldEventType.SupplyDrone: return Loc.Get("hud.event.drone", "Recover drone");
+                case WorldEventType.HazardSurge: return Loc.Get("hud.event.surge", "Read gauge");
+                default: return def.Title;
+            }
+        }
+
+        /// <summary>Resolves the field event the rig is standing next to (pay-once through the ledger).</summary>
+        void OnEventButton()
+        {
+            if (_session == null || _eventButton == null) return;
+            var position = vehicle.transform.position;
+            var def = _session.NearestFieldEvent(position.x, position.z, out var availability);
+            if (def == null) return;
+            if (availability != FieldEventAvailability.Ready)
+            {
+                RefreshEventButton();
+                return;
+            }
+
+            var result = _session.CompleteWorldEvent(def.Id);
+            if (!result.Success) _toasts.Enqueue(result.Detail);
+            else _toasts.Enqueue(Loc.Format("hud.event.resolved", "{0} resolved", def.Title));
+            RefreshEventButton();
+        }
+
+        /// <summary>
+        /// A caption for an audio cue (Phase E4, KI-066). Off by default: a hearing player does not need the
+        /// screen narrating itself, and the journal keeps every radio log either way.
+        /// </summary>
+        void Caption(string text)
+        {
+            if (_session?.Settings == null || !_session.Settings.subtitlesEnabled) return;
+            if (!string.IsNullOrEmpty(text)) _captions.Enqueue(text);
+        }
+
+        /// <summary>Drains queued captions into the toast line, one at a time.</summary>
+        void TickCaptions()
+        {
+            if (_session?.Settings == null) return;
+            if (!_session.Settings.subtitlesEnabled)
+            {
+                _captions.Clear();
+                return;
+            }
+            if (_captions.Count == 0 || _toasts.Count > 2) return;   // never stack on gameplay messages
+            _toasts.Enqueue(_captions.Dequeue());
         }
 
         // ------------------------------------------------------------------ UI: Frontier Trials (Phase E3)
@@ -1261,8 +1374,14 @@ namespace Wayfinder.Presentation
             language.interactable = Loc.Languages.Count > 1;
             AccessibleControl.Apply(language, "settings.language", overlay.GetComponentInParent<Canvas>());
 
+            // Phase E4 (KI-066): captions for audio cues, persisted in SettingsFile.subtitlesEnabled.
+            Toggle(overlay, "subtitles", .03f, .30f, .48f, .36f,
+                Loc.Format("settings.subtitles", "Subtitles & captions: {0}", OnOff(s.subtitlesEnabled)),
+                () => _session.UpdateSettings(cfg => cfg.subtitlesEnabled = !cfg.subtitlesEnabled),
+                a11yId: "settings.subtitles");
+
             PrototypeUi.Label(overlay, Loc.Format("settings.tide", "Current Wetlands Tide: {0}", _session.CurrentTideState),
-                new Vector2(.03f, .29f), new Vector2(.97f, .35f), 18).alignment = TextAnchor.MiddleLeft;
+                new Vector2(.52f, .30f), new Vector2(.97f, .36f), 18).alignment = TextAnchor.MiddleLeft;
             PrototypeUi.Button(overlay, Loc.Get("settings.tide.low", "Rest → Low Tide"), new Vector2(.03f, .19f), new Vector2(.48f, .26f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
             PrototypeUi.Button(overlay, Loc.Get("settings.tide.high", "Rest → High Tide"), new Vector2(.52f, .19f), new Vector2(.97f, .26f))

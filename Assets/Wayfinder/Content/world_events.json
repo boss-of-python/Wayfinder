@@ -58,6 +58,10 @@
     "id": "event.winch.forest_timber_fall",
     "type": "winchObstacle",
     "biome": "forest",
+    "position": {
+      "x": 1525.2,
+      "z": 2585.5
+    },
     "title": "Fallen timber on the shortcut",
     "text": "A storm dropped three trunks across the old logging track. Winch them clear and the shortcut opens for good.",
     "rewardSalvage": 30,
@@ -68,6 +72,10 @@
     "id": "event.winch.canyon_rockslide",
     "type": "winchObstacle",
     "biome": "canyon",
+    "position": {
+      "x": 5081.5,
+      "z": 4537.0
+    },
     "title": "Rockslide on the bench road",
     "text": "The bench road is blocked by rock the size of the truck. Anchor above the slide, not below it.",
     "rewardSalvage": 35,
@@ -78,6 +86,10 @@
     "id": "event.winch.city_collapse",
     "type": "winchObstacle",
     "biome": "city",
+    "position": {
+      "x": 4974.0,
+      "z": 2621.1
+    },
     "title": "Collapsed decking",
     "text": "Half a loading deck has slid into the service corridor. Pull the slab, keep the corridor.",
     "rewardSalvage": 30,
@@ -88,6 +100,10 @@
     "id": "event.winch.wetlands_rootfall",
     "type": "winchObstacle",
     "biome": "wetlands",
+    "position": {
+      "x": 3380.0,
+      "z": 616.8
+    },
     "title": "Rootfall across the boardwalk",
     "text": "A cypress root mass is sitting where the boardwalk crosses the channel. Winch from the firm bank.",
     "rewardSalvage": 25,
@@ -98,6 +114,10 @@
     "id": "event.winch.highlands_snowbank",
     "type": "winchObstacle",
     "biome": "highlands",
+    "position": {
+      "x": 2103.4,
+      "z": 5251.3
+    },
     "title": "Drift over the outpost cut",
     "text": "A packed drift has closed the cut above the shelter. Winch through the loose side, never the slab side.",
     "rewardSalvage": 35,
@@ -108,8 +128,12 @@
     "id": "event.hazard.canyon_flash_flood",
     "type": "hazardSurge",
     "biome": "canyon",
+    "position": {
+      "x": 4551.5,
+      "z": 4801.9
+    },
     "title": "Hazard surge: Canyon flash flood",
-    "text": "Rain upstream. The flood channel goes loud within the hour \u2014 take the high bench road, not the slot.",
+    "text": "Rain upstream. The flood channel goes loud within the hour — take the high bench road, not the slot.",
     "rewardSalvage": 20,
     "rewardKey": "reward.event.event.hazard.canyon_flash_flood",
     "durationSeconds": 900
@@ -118,6 +142,10 @@
     "id": "event.hazard.wetlands_high_tide",
     "type": "hazardSurge",
     "biome": "wetlands",
+    "position": {
+      "x": 3458.1,
+      "z": 952.1
+    },
     "title": "Hazard surge: Tideglass high tide",
     "text": "The basin is filling. The low ford closes first; the raised causeway stays open.",
     "rewardSalvage": 20,
@@ -128,6 +156,10 @@
     "id": "event.hazard.city_canal_backup",
     "type": "hazardSurge",
     "biome": "city",
+    "position": {
+      "x": 4807.2,
+      "z": 2480.5
+    },
     "title": "Hazard surge: Meridian canal backup",
     "text": "The canal is backing into the sunken corridor. Deeper than it looks, and rising.",
     "rewardSalvage": 15,
@@ -138,6 +170,10 @@
     "id": "event.hazard.highlands_squall",
     "type": "hazardSurge",
     "biome": "highlands",
+    "position": {
+      "x": 2011.3,
+      "z": 4966.4
+    },
     "title": "Hazard surge: Frostline squall",
     "text": "Wind is stacking snow on the exposed ridge. Visibility closes before the drifts do.",
     "rewardSalvage": 25,
@@ -148,6 +184,10 @@
     "id": "event.drone.forest_beacon",
     "type": "supplyDrone",
     "biome": "forest",
+    "position": {
+      "x": 966.5,
+      "z": 2908.9
+    },
     "title": "Lost supply drone: Mosswood",
     "text": "A survey drone is pulsing somewhere under the canopy. Follow the signal in, take what is left of its load.",
     "rewardSalvage": 25,
@@ -158,6 +198,10 @@
     "id": "event.drone.canyon_beacon",
     "type": "supplyDrone",
     "biome": "canyon",
+    "position": {
+      "x": 4863.8,
+      "z": 4343.2
+    },
     "title": "Lost supply drone: Redscar",
     "text": "The drone went down on the mesa shelf. The pulse is weak and the climb is long.",
     "rewardSalvage": 30,
@@ -168,6 +212,10 @@
     "id": "event.drone.wetlands_beacon",
     "type": "supplyDrone",
     "biome": "wetlands",
+    "position": {
+      "x": 3564.9,
+      "z": 701.5
+    },
     "title": "Lost supply drone: Tideglass",
     "text": "The beacon is out in the reed channels. It drifts with the tide, so the fix moves.",
     "rewardSalvage": 25,
@@ -178,6 +226,10 @@
     "id": "event.drone.highlands_beacon",
     "type": "supplyDrone",
     "biome": "highlands",
+    "position": {
+      "x": 2247.8,
+      "z": 5430.9
+    },
     "title": "Lost supply drone: Frostline",
     "text": "It is up on the summit ridge, half buried. Whoever sent it needed it more than you do.",
     "rewardSalvage": 30,

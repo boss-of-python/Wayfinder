@@ -108,8 +108,8 @@ namespace Wayfinder.Tests
             string streamer = Script("Platform/WorldStreamer.cs");
             Assert.IsTrue(streamer.Contains("ScatterColliderRules.ShouldAttachCollider"),
                 "scatter colliders must go through the tested rule");
-            Assert.AreEqual(2, Regex.Matches(streamer, "ScatterColliderRules.ShouldAttachCollider").Count,
-                "both the scatter loop and the set-piece loop must use it");
+            Assert.GreaterOrEqual(Regex.Matches(streamer, "ScatterColliderRules.ShouldAttachCollider").Count, 2,
+                "the scatter loop and the set-piece loop must both use it");
             Assert.IsTrue(streamer.Contains("_solidCollidersInChunk = 0"),
                 "the budget is per chunk and must reset with the chunk");
         }

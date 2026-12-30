@@ -29,6 +29,15 @@ namespace Wayfinder.Campaign
         /// <summary>Frontier Trials only: the par time the completion bonus is tuned against (seconds).</summary>
         public float ParSeconds;
 
+        /// <summary>
+        /// Where the event stands in the world (Phase E4, KI-069). Trials are driven from wherever the rig
+        /// already is, so only winch obstacles, hazard surges and supply drones author coordinates; a minimal
+        /// fixture that authors none must still load (and then simply has no in-world props).
+        /// </summary>
+        public float X, Z;
+
+        public bool HasPosition;
+
         public bool IsTrial => Type == WorldEventType.FrontierTrial;
     }
 
@@ -78,6 +87,15 @@ namespace Wayfinder.Campaign
                     DurationSeconds = o.Value<float?>("durationSeconds") ?? 0f,
                     ParSeconds = o.Value<float?>("parSeconds") ?? 0f
                 };
+
+                // Optional: a fixture without coordinates stays valid, it just has nothing to place.
+                var position = o["position"] as JObject;
+                if (position != null && position["x"] != null && position["z"] != null)
+                {
+                    def.X = position.Value<float>("x");
+                    def.Z = position.Value<float>("z");
+                    def.HasPosition = !float.IsNaN(def.X) && !float.IsNaN(def.Z);
+                }
                 if (def.Id.Length == 0) continue;
                 if (def.RewardKey.Length == 0) def.RewardKey = "reward.event." + def.Id;
                 director._definitions.Add(def);
@@ -93,6 +111,28 @@ namespace Wayfinder.Campaign
         }
 
         public bool IsCompleted(string eventId) => !string.IsNullOrEmpty(eventId) && _completed.Contains(eventId);
+
+        /// <summary>
+        /// Every event that has world coordinates, is not a trial, and has not been resolved yet — what the
+        /// streamer may place props for and the sensor may pulse for (Phase E4).
+        /// </summary>
+        public List<WorldEventDefinition> PlacedAndUnresolved()
+        {
+            var result = new List<WorldEventDefinition>();
+            foreach (var def in _definitions)
+                if (def.HasPosition && !def.IsTrial && !_completed.Contains(def.Id)) result.Add(def);
+            return result;
+        }
+
+        /// <summary>Events with coordinates that have been resolved — the streamer hides their props.</summary>
+        public bool HasAnyPosition
+        {
+            get
+            {
+                foreach (var def in _definitions) if (def.HasPosition) return true;
+                return false;
+            }
+        }
 
         /// <summary>
         /// The events a biome is offering right now. Deterministic in (seed, day, biome, completed count):

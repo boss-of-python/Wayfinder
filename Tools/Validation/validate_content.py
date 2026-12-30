@@ -974,6 +974,35 @@ def check_story_and_events():
         if trials.get(biome, 0) != 1:
             err(f"world_events: '{biome}' needs exactly one Frontier Trial, found {trials.get(biome, 0)}")
 
+    # Phase E4 (KI-069): every non-trial event is placed in the world, inside its own biome, clear of every
+    # garage apron (>= 40 m, §6.4) and next to an authored site of the same biome so it is reachable.
+    garages = [g["positionHint"] for g in load("garages.json")]
+    biome_sites = {}
+    for site in load("sites.json"):
+        biome_sites.setdefault(site["biome"], []).append(site["positionHint"])
+    for ev in events:
+        if ev.get("type") == "frontierTrial":
+            continue
+        eid = ev.get("id", "?")
+        pos = ev.get("position")
+        if not isinstance(pos, dict) or "x" not in pos or "z" not in pos:
+            err(f"world_events: non-trial event '{eid}' must author position {{x, z}} (KI-069)")
+            continue
+        x, z = float(pos["x"]), float(pos["z"])
+        if not (0 <= x < 6144 and 0 <= z < 6144):
+            err(f"world_events: '{eid}' position ({x}, {z}) is outside the 6144 m world")
+        for g in garages:
+            d = ((x - g["x"]) ** 2 + (z - g["z"]) ** 2) ** 0.5
+            if d < 40:
+                err(f"world_events: '{eid}' is {d:.1f} m from a garage apron (needs >= 40 m, §6.4)")
+        anchors = biome_sites.get(ev.get("biome"), [])
+        nearest = min(
+            (((x - a["x"]) ** 2 + (z - a["z"]) ** 2) ** 0.5 for a in anchors),
+            default=float("inf"))
+        if nearest > 120:
+            err(f"world_events: '{eid}' is {nearest:.0f} m from any '{ev.get('biome')}' site — "
+                "events must be reachable beside authored, drivable ground")
+
 
 def main():
     check_counts()

@@ -90,5 +90,17 @@
   "hud.trial.best": "Nuevo récord: {0}",
   "a11y.hud.trial": "Cronómetro de la prueba de la frontera",
   "hud.trial.need_distance": "Conduce {0} m más para terminar la prueba",
-  "hud.trial.cancelled": "Prueba cancelada"
+  "hud.trial.cancelled": "Prueba cancelada",
+  "hud.event.winch": "Obstáculo para el cabrestante",
+  "hud.event.drone": "Recuperar dron",
+  "hud.event.surge": "Leer indicador",
+  "hud.event.needs_winch": "Cabrestante necesario",
+  "hud.event.resolved": "{0} resuelto",
+  "a11y.hud.event": "Evento de campo cercano",
+  "a11y.hud.event.hint": "Resuelve el evento de campo junto al que está el vehículo",
+  "settings.subtitles": "Subtítulos y rótulos: {0}",
+  "a11y.settings.subtitles": "Subtítulos y rótulos",
+  "caption.winch.attached": "Cabrestante enganchado",
+  "caption.winch.detached": "Cabrestante suelto",
+  "caption.hazard.surge": "Aviso de crecida: el agua sube"
 }

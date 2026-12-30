@@ -48,6 +48,13 @@ namespace Wayfinder.Campaign
                 if (!Discovery.HasRelic(relic.Id))
                     signals.Add(new SensorLoop.Signal(relic.Id, relic.Position.X, relic.Position.Z));
             }
+            // Phase E4 (KI-069): a lost supply drone is a beacon, so the same passive sweep hears it — and
+            // stops hearing it the moment it is resolved.
+            foreach (var def in WorldEvents.PlacedAndUnresolved())
+            {
+                if (def.Type != WorldEventType.SupplyDrone) continue;
+                signals.Add(new SensorLoop.Signal(def.Id, def.X, def.Z));
+            }
             return SensorLoop.Scan(signals, observerX, observerZ, ResolveStats().SignalRadiusM);
         }
 

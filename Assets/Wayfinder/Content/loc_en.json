@@ -90,5 +90,17 @@
   "hud.trial.best": "New best: {0}",
   "a11y.hud.trial": "Frontier Trial timer",
   "hud.trial.need_distance": "Drive {0} m more to finish the trial",
-  "hud.trial.cancelled": "Trial cancelled"
+  "hud.trial.cancelled": "Trial cancelled",
+  "hud.event.winch": "Winch obstacle",
+  "hud.event.drone": "Recover drone",
+  "hud.event.surge": "Read gauge",
+  "hud.event.needs_winch": "Winch required",
+  "hud.event.resolved": "{0} resolved",
+  "a11y.hud.event": "Nearby field event",
+  "a11y.hud.event.hint": "Resolves the field event the rig is standing next to",
+  "settings.subtitles": "Subtitles & captions: {0}",
+  "a11y.settings.subtitles": "Subtitles and captions",
+  "caption.winch.attached": "Winch attached",
+  "caption.winch.detached": "Winch released",
+  "caption.hazard.surge": "Hazard surge warning: water is rising"
 }

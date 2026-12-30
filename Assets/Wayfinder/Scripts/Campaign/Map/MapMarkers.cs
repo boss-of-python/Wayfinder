@@ -20,7 +20,9 @@ namespace Wayfinder.Campaign
         RelayOffline,
         Objective,
         ObjectiveArea,
-        Waypoint
+        Waypoint,
+        /// <summary>A placed field event the sensor can hear (Phase E4, KI-069).</summary>
+        FieldEvent
     }
 
     /// <summary>Map filter groups (§13.4 [Filter]). The player arrow is always drawn.</summary>
@@ -34,7 +36,8 @@ namespace Wayfinder.Campaign
         Infrastructure = 8,
         Objectives = 16,
         Waypoints = 32,
-        All = SafeHubs | Landmarks | Caches | Infrastructure | Objectives | Waypoints
+        WorldEvents = 64,
+        All = SafeHubs | Landmarks | Caches | Infrastructure | Objectives | Waypoints | WorldEvents
     }
 
     public readonly struct MapMarker
@@ -176,6 +179,8 @@ namespace Wayfinder.Campaign
             if ((layers & MapLayers.Objectives) != 0)
                 AddObjectives(s, into, tracked);
 
+            if ((layers & MapLayers.WorldEvents) != 0) AddFieldEvents(s, into);
+
             if ((layers & MapLayers.Waypoints) != 0)
                 foreach (var m in s.MapMarkers.Markers)
                     into.Add(new MapMarker(MapMarkerKind.Waypoint, m.Id, m.Label, m.X, m.Z,
@@ -183,6 +188,28 @@ namespace Wayfinder.Campaign
 
             var pose = s.Expedition.IsActive && s.Expedition.Pose.IsSet ? s.Expedition.Pose : s.ResumePose;
             into.Add(new MapMarker(MapMarkerKind.Player, "player", "You", pose.Position.X, pose.Position.Z, yaw: pose.YawDegrees));
+        }
+
+        /// <summary>
+        /// Phase E4 (KI-069): today's placed field events, drawn with the same honesty rules as every other
+        /// signal — the exact spot only once the sensor is directional (≤ 45 m), a search area otherwise, and
+        /// nothing at all outside the resolved signal radius.
+        /// </summary>
+        static void AddFieldEvents(CampaignSession s, List<MapMarker> into)
+        {
+            var pose = s.Expedition.IsActive && s.Expedition.Pose.IsSet ? s.Expedition.Pose : s.ResumePose;
+            float radius = s.ResolvedSignalRadiusM;
+            var active = s.ActiveWorldEventsAcrossBiomes();
+            foreach (var def in active)
+            {
+                if (!def.HasPosition || def.IsTrial || s.WorldEvents.IsCompleted(def.Id)) continue;
+                var reading = SensorLoop.Read(
+                    new SensorLoop.Signal(def.Id, def.X, def.Z), pose.Position.X, pose.Position.Z, radius);
+                if (!reading.Pulsing) continue;
+                into.Add(new MapMarker(MapMarkerKind.FieldEvent, def.Id,
+                    reading.Directional ? def.Title : "Field event (search area)",
+                    reading.ShowX, reading.ShowZ, radius: reading.ShowRadiusM));
+            }
         }
 
         /// <summary>Deterministic search-circle centre: inside 45 % of the radius from the true spot.</summary>
