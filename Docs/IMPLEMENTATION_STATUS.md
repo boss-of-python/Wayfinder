@@ -1565,3 +1565,48 @@ save, and survive a reload.
 Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
 **Unverified on device:** whether the ribbon is readable at arm's length, whether the wheel pad feels right, and
 whether the rim is visible without being annoying — `Docs/DEVICE_CHECKLIST.md` §3g.
+
+## 2026-12-27 (19) — Phase F3: the world reacts to the tyres, and the chunks stop arriving all at once
+
+Additive and entirely visual: no save field, no new setting, no physics change. Everything here is off below
+LEVEL 2, which is why the LEVEL 0 parity contract and the headless physics suite are untouched.
+
+**Pooled tyre tracks.** `World/TireTrackRules.cs` decides *whether* a mark exists — deformable ground only (mud,
+sand, gravel, packed snow, packed dirt, grass; never asphalt, rock or ice), at least 0.75 m of wheel travel, and
+never below 0.35 m/s. `World/TireTrackBuffer.cs` is a fixed ring buffer sized from the tier (256 / 128 / 0), so a
+long drive does not grow memory and the oldest mark simply disappears; `CopyTo` fills a caller-owned array, so no
+frame allocates. `Presentation/TireTrackView.cs` draws the whole trail in one `Graphics.DrawMeshInstanced` call
+with a material it owns and destroys, lifting each quad 2 cm off the ground inside the buffer so no caller can
+forget the offset.
+
+**Mud, dust and frost.** `World/VehicleWeatheringRules.cs` accumulates dirt at a surface-dependent rate (deep mud
+1.0 down to broken asphalt 0.15, tarmac 0), caps it at 85 % so the paint is never lost, tints it toward the
+biome's own colour (forest loam, canyon dust, city soot, wetland silt, highland frost), and washes it off in six
+seconds of water — depth ≥ 0.25 m **and** movement ≥ 0.5 m/s — or instantly in a garage. `VehicleWeatheringView`
+captures the authored base colours once and applies the blend through a `MaterialPropertyBlock` per renderer, so
+**no material asset is ever written to**.
+
+**Visible rig parts.** `World/VisibleRigAttachmentRules.cs` maps the researched loadout and cargo load to a
+snorkel, roof rack, winch bumper, light bar, 0–4 crates (one per 20 % of payload, and only on a rack) and 0–5
+relic badges. `RigAttachmentView` builds the primitives once, then only flips `SetActive` when the comparable
+state struct actually changes — the steady state is a single comparison per frame.
+
+**Wind.** `WayfinderInstancedLit.shader` grows `_WayfinderWindStrength` / `_WayfinderWindTime`; the offset is
+scaled by `max(0, positionOS.y)` so a tree's base stays planted while its crown moves. `VisualFidelityDriver`
+publishes the strength on every level change and pins it to **0 below LEVEL 2** (`WindStrength` is exposed for
+the check), so the baseline picture is bit-identical and the clock only advances when there is wind.
+
+**Frame-budgeted spawning.** `World/SpawnBudgetRules.cs` (engine-free) and `Platform/PropSpawnQueue.cs` replace the
+single-frame prop burst: every scatter prop, set piece, winch bollard and field-event prop is *described* when the
+chunk spawns and *built* at up to `MaxPropsSpawnedPerFrame` (12) per frame, with requests dropped when their chunk
+has already unloaded. The collider budget is still decided at enqueue time, so the §A2 contract is unchanged.
+
+Tests: **494/494** (+8 `LivingWorldVisualTests`): deformable surfaces only; spacing and speed thresholds; tier
+capacities including zero and battery-low; the ring buffer overwriting its oldest mark, copying oldest-first,
+refusing a disabled buffer and truncating into a short destination; weathering accumulating, capping, unaffected
+by tarmac, washed by water and reset by a garage; biome tints (canyon warm, highlands cold) and bounded material
+numbers; rig parts following the loadout with crates requiring a rack and badges clamped; and the spawn budget's
+arithmetic (14 props at 12/frame needs two frames, a zero budget never finishes).
+Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
+**Unverified on device:** all of this is a look rather than a rule — nobody has seen a tyre track, a muddy truck,
+a swaying tree or a smoother chunk crossing on a Moto G45 (`Docs/DEVICE_CHECKLIST.md` §3h).

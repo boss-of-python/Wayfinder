@@ -217,6 +217,26 @@ correct, not a bug.
       each moment, as a single line of text. They must never repeat after a reload, and a save that already
       has a completed mission must show none of them.
 
+### 3h. Living world: tyre tracks, mud, rig parts, wind, spawn pacing (Phase F3)
+
+All of this needs the fidelity ladder at LEVEL 2 or above (the digit keys in a development build). At LEVEL 0
+every item must be **invisible** — that is the parity contract, and any visible change at LEVEL 0 is a bug worth
+a screenshot.
+
+- [ ] Drive a long arc through deep mud or sand: two thin tracks should trail behind, aligned with the wheels and
+      following the ground, not floating. They should fade out oldest-first, never flicker or z-fight. On tarmac,
+      rock and ice there must be **no** tracks at all.
+- [ ] Watch the rig get dirty over a few minutes off-road: forest loam is brown, canyon is dusty red, the
+      highlands leave a frosted pale film. Cross a river (or park in a garage) and it should wash off in seconds.
+- [ ] Fit a snorkel, a roof rack, a winch and the light bar: the parts should appear on the truck. Load cargo and
+      up to four crates should appear on the rack — and **no crates** without a rack. Complete a relic set and a
+      badge should appear on the door.
+- [ ] Trees and props should sway gently at the crown while their bases stay pinned. At LEVEL 1 and LEVEL 0 the
+      foliage must be perfectly still.
+- [ ] Drive fast across a chunk boundary repeatedly: props should appear over two to four frames rather than all
+      at once. The frame-time graph should show a smaller spike than before, with no popping props in front of
+      you and no props left behind by a chunk that unloaded.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not

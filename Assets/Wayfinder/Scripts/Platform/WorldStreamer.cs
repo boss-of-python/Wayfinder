@@ -120,6 +120,10 @@ namespace Wayfinder.Platform
                 if (rb != null) v = rb.linearVelocity;
                 StepAt(FollowTarget.position.x, FollowTarget.position.z, v.x, v.z);
             }
+
+            // Phase F3: build at most MaxPropsSpawnedPerFrame props, so a chunk streaming in is spread over a
+            // few frames instead of one stutter.
+            if (_spawnQueue != null && _spawnQueue.Pending > 0) _spawnQueue.Drain();
         }
 
         public void StepAt(float worldX, float worldZ, float velX = 0f, float velZ = 0f)
@@ -149,6 +153,24 @@ namespace Wayfinder.Platform
         }
 
         int _solidCollidersInChunk;
+
+        /// <summary>
+        /// Phase F3: props are built through a per-frame queue, so crossing a chunk boundary cannot create every
+        /// prop of that chunk in a single frame. Set to 0 to restore the old single-frame behaviour.
+        /// </summary>
+        public int MaxPropsSpawnedPerFrame = SpawnBudgetRules.DefaultPerFrame;
+
+        PropSpawnQueue _spawnQueue;
+        PropSpawnQueue SpawnQueue => _spawnQueue ?? (_spawnQueue = new PropSpawnQueue());
+
+        void EnqueueProp(in PropSpawnRequest request)
+        {
+            var queue = SpawnQueue;
+            queue.MaxPerFrame = MaxPropsSpawnedPerFrame;
+            queue.Enqueue(request);
+        }
+
+        public int PendingPropCount => _spawnQueue != null ? _spawnQueue.Pending : 0;
 
         void SpawnChunk(int cx, int cz)
         {
@@ -186,10 +208,18 @@ namespace Wayfinder.Platform
                 for (int i = 0; i < anchors.Count; i++)
                 {
                     var a = anchors[i];
-                    var go = StreamingMeshRuntime.InstantiateModel(winchDef, WinchAnchorMaterial, root.transform, addBoxCollider: true);
-                    go.name = $"WinchAnchor_{cx}_{cz}_{i}";
-                    go.transform.position = new Vector3(a.X, a.Y, a.Z);
-                    go.AddComponent<WinchAnchor>();
+                    EnqueueProp(new PropSpawnRequest
+                    {
+                        Def = winchDef,
+                        Material = WinchAnchorMaterial,
+                        Parent = root.transform,
+                        AddCollider = true,
+                        AddWinchAnchor = true,
+                        Name = $"WinchAnchor_{cx}_{cz}_{i}",
+                        Position = new Vector3(a.X, a.Y, a.Z),
+                        Rotation = Quaternion.identity,
+                        Scale = Vector3.one
+                    });
                 }
             }
 
@@ -212,11 +242,17 @@ namespace Wayfinder.Platform
                     bool collides = solid && i % stride == 0 &&
                                     ScatterColliderRules.ShouldAttachCollider(scatterDef, _solidCollidersInChunk) ;
                     if (collides) _solidCollidersInChunk++;
-                    var prop = StreamingMeshRuntime.InstantiateModel(scatterDef, PropMaterial, root.transform, addBoxCollider: collides);
-                    prop.name = $"{rules.SpeciesId}_{p.CandidateIndex}";
-                    prop.transform.position = new Vector3(p.X, p.Y, p.Z);
-                    prop.transform.rotation = Quaternion.Euler(0f, p.YawDegrees, 0f);
-                    prop.transform.localScale = Vector3.one * p.Scale;
+                    EnqueueProp(new PropSpawnRequest
+                    {
+                        Def = scatterDef,
+                        Material = PropMaterial,
+                        Parent = root.transform,
+                        AddCollider = collides,
+                        Name = $"{rules.SpeciesId}_{p.CandidateIndex}",
+                        Position = new Vector3(p.X, p.Y, p.Z),
+                        Rotation = Quaternion.Euler(0f, p.YawDegrees, 0f),
+                        Scale = Vector3.one * p.Scale
+                    });
                 }
             }
 
@@ -242,11 +278,17 @@ namespace Wayfinder.Platform
                         // per-chunk budget as the scatter.
                         bool solidProp = ScatterColliderRules.ShouldAttachCollider(def, _solidCollidersInChunk);
                         if (solidProp) _solidCollidersInChunk++;
-                        var go = StreamingMeshRuntime.InstantiateModel(def, PropMaterial, root.transform, addBoxCollider: solidProp);
-                        go.name = $"{plan.Id}_{i}_{prop.AssetId}";
-                        go.transform.position = new Vector3(prop.X, prop.Y, prop.Z);
-                        go.transform.rotation = Quaternion.Euler(0f, prop.YawDegrees, 0f);
-                        go.transform.localScale = Vector3.one * prop.Scale;
+                        EnqueueProp(new PropSpawnRequest
+                        {
+                            Def = def,
+                            Material = PropMaterial,
+                            Parent = root.transform,
+                            AddCollider = solidProp,
+                            Name = $"{plan.Id}_{i}_{prop.AssetId}",
+                            Position = new Vector3(prop.X, prop.Y, prop.Z),
+                            Rotation = Quaternion.Euler(0f, prop.YawDegrees, 0f),
+                            Scale = Vector3.one * prop.Scale
+                        });
                     }
                 }
             }
@@ -283,12 +325,19 @@ namespace Wayfinder.Platform
                              ScatterColliderRules.ShouldAttachCollider(asset, _solidCollidersInChunk);
                 if (solid) _solidCollidersInChunk++;
 
-                var prop = StreamingMeshRuntime.InstantiateModel(asset, PropMaterial, root.transform, addBoxCollider: solid);
-                prop.name = $"FieldEvent_{def.Id}";
-                prop.transform.position = new Vector3(def.X, HeightField.Quantize(_noise.BaseHeight(def.X, def.Z)), def.Z);
-
-                // A winch obstacle offers an anchor, so the cable can be attached to it like any bollard.
-                if (def.Type == WorldEventType.WinchObstacle) prop.AddComponent<WinchAnchor>();
+                EnqueueProp(new PropSpawnRequest
+                {
+                    Def = asset,
+                    Material = PropMaterial,
+                    Parent = root.transform,
+                    AddCollider = solid,
+                    // A winch obstacle offers an anchor, so the cable attaches to it like any bollard.
+                    AddWinchAnchor = def.Type == WorldEventType.WinchObstacle,
+                    Name = $"FieldEvent_{def.Id}",
+                    Position = new Vector3(def.X, HeightField.Quantize(_noise.BaseHeight(def.X, def.Z)), def.Z),
+                    Rotation = Quaternion.identity,
+                    Scale = Vector3.one
+                });
             }
         }
 

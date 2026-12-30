@@ -847,6 +847,7 @@ namespace Wayfinder.Presentation
         /// <summary>Prompts 7-9: pooled lights, vehicle lamps, weather and spray budgets.</summary>
         void ApplyFidelityViews(VisualFidelityProfile profile)
         {
+            ApplyWind(profile);
             if (_lightRig != null) _lightRig.Configure(profile, ActiveTier());
             if (_sprayView != null) _sprayView.Configure(profile, ActiveTier());
 
@@ -862,6 +863,24 @@ namespace Wayfinder.Presentation
                 _weatherView.Configure(profile, ActiveTier(), WeatherRules.ModeFor(biome));
             }
         }
+
+        /// <summary>
+        /// Phase F3: the global the foliage shader reads. Strictly zero below LEVEL 2, so the baseline picture
+        /// (and the LEVEL 0 parity contract) is untouched, and the clock only advances when there is wind to
+        /// animate.
+        /// </summary>
+        void ApplyWind(VisualFidelityProfile profile)
+        {
+            bool windy = profile != null && RequestedLevel >= 2;
+            _windStrength = windy ? (profile.Has(VisualFeature.WeatherAndMotion) ? 1f : 0.55f) : 0f;
+            Shader.SetGlobalFloat("_WayfinderWindStrength", _windStrength);
+            if (_windStrength > 0f) Shader.SetGlobalFloat("_WayfinderWindTime", Time.unscaledTime);
+        }
+
+        float _windStrength;
+
+        /// <summary>Current foliage sway amplitude; exactly 0 at LEVEL 0 and LEVEL 1.</summary>
+        public float WindStrength => _windStrength;
 
         void Update()
         {

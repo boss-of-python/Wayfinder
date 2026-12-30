@@ -67,6 +67,13 @@ Shader "Wayfinder/InstancedLit"
             UNITY_DEFINE_INSTANCED_PROP(float4, _InstanceTint)
         UNITY_INSTANCING_BUFFER_END(Props)
 
+        // Phase F3 wind sway. Published once per level change by VisualFidelityDriver and strictly 0.0 at
+        // LEVEL 0 and LEVEL 1, so the baseline picture stays bit-identical. The offset is scaled by the vertex's
+        // own height, which pins a tree's base to the ground while its crown moves — the cheapest wind that
+        // still reads as wind.
+        float _WayfinderWindStrength;
+        float _WayfinderWindTime;
+
         struct Attributes
         {
             float4 positionOS : POSITION;
@@ -94,7 +101,17 @@ Shader "Wayfinder/InstancedLit"
             UNITY_TRANSFER_INSTANCE_ID(input, output);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-            VertexPositionInputs positions = GetVertexPositionInputs(input.positionOS.xyz);
+            float3 positionOS = input.positionOS.xyz;
+            if (_WayfinderWindStrength > 0.0001)
+            {
+                // Height above the object's origin, so a base vertex never leaves the ground.
+                float sway = max(0.0, positionOS.y) * _WayfinderWindStrength;
+                float phase = _WayfinderWindTime + positionOS.x * 0.35 + positionOS.z * 0.27;
+                positionOS.x += sin(phase) * sway * 0.06;
+                positionOS.z += cos(phase * 0.83) * sway * 0.045;
+            }
+
+            VertexPositionInputs positions = GetVertexPositionInputs(positionOS);
             VertexNormalInputs normals = GetVertexNormalInputs(input.normalOS, input.tangentOS);
 
             output.positionCS = positions.positionCS;
