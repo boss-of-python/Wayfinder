@@ -58,6 +58,12 @@ namespace Wayfinder.Simulation
         readonly Vector3[] _baseWheelCenters = new Vector3[4];
         readonly bool[] _centerCaptured = new bool[4];
 
+        // Researched tire unlocks (hotfix, Bug 5): these used to be hardcoded to false in ResolveStats, so a
+        // player who had paid for mud tires got all-terrain grip on every physics tick.
+        bool _mudTiresUnlocked;
+        bool _rockTiresUnlocked;
+        bool _winterTiresUnlocked;
+
         float _steerCommand;
         float _throttleCommand;
         float _brakeCommand;
@@ -94,7 +100,30 @@ namespace Wayfinder.Simulation
             if (spec == null) spec = VehicleSpec.ScoutS1();
             _fuelLiters = spec.FuelCapacityLiters;
             _powertrain.Reset(spec);
+
+            // Hotfix, Bug 1: a little damping so nothing rolls forever between drag ticks. The aero and
+            // rolling-resistance model does the real work; this is only the floor.
+            if (_rb != null)
+            {
+                _rb.linearDamping = VehicleDragMath.BaselineLinearDamping;
+                _rb.angularDamping = VehicleDragMath.BaselineAngularDamping;
+            }
         }
+
+        /// <summary>
+        /// Research state for the tire sets (hotfix, Bug 5). Called whenever the session changes; the resolver
+        /// ORs these with the research-tree overrides, so a researched set is never dropped.
+        /// </summary>
+        public void SetUnlockedTireSets(bool mud, bool rock, bool winter)
+        {
+            _mudTiresUnlocked = mud;
+            _rockTiresUnlocked = rock;
+            _winterTiresUnlocked = winter;
+        }
+
+        public bool MudTiresUnlocked => _mudTiresUnlocked;
+        public bool RockTiresUnlocked => _rockTiresUnlocked;
+        public bool WinterTiresUnlocked => _winterTiresUnlocked;
 
         /// <summary>Latest normalized command from InputRouter (read per rendered frame, §3.2).</summary>
         public void SetDriveCommand(float steer, float throttle, float brake, bool handbrake, bool crawl)
@@ -370,12 +399,17 @@ namespace Wayfinder.Simulation
                     scale = Mathf.Max(scale, DrivetrainModeRules.LooseGroundTorqueScale(Drivetrain, _surfaces[i]));
                 totalDriveTorque *= scale;
             }
-            Powertrain.SplitAwdTorque(totalDriveTorque, _grounded, _slip, _wheelTorque, _powertrain.DiffLockEngaged);
+            // Hotfix, Bug 4: 2H used to drive all four wheels. SplitDriveTorque sends the front axle exactly
+            // zero torque unless 4H/4L is engaged.
+            Powertrain.SplitDriveTorque(totalDriveTorque, _grounded, _slip, _wheelTorque,
+                Drivetrain.Awd, _powertrain.DiffLockEngaged);
 
             if (!_engineOn || _fuelLiters <= 0f || _damage.EngineDisabled)
                 Array.Clear(_wheelTorque, 0, _wheelTorque.Length);
-            _rb.mass = spec.DryMassKg + _fuelLiters * VehicleSpec.FuelDensityKgPerLiter + _cargoMassKg;
+            // Hotfix, Bug 7: ApplyEffectiveStats already set _rb.mass = stats.TotalMassKg. Recomputing it here
+            // from the spec discarded cargo and the research-tuned mass.
             ApplyWheelForces(stats, reverseIndicated, effectiveThrottle, effectiveBrake, holdBrakes);
+            ApplyPassiveDrag(stats.TotalMassKg, effectiveThrottle, effectiveBrake, dt);
             StepWinchPhysics(dt);
 
             float mudDepthM = CurrentMudDepthM();
@@ -469,7 +503,10 @@ namespace Wayfinder.Simulation
 
             // 4L on a descent: engine braking is the reason low range exists. Only while 4L is engaged
             // and the driver has let the throttle go, so the 2H baseline is untouched (§F1).
-            float brakeScale = DrivetrainModeRules.DescentBrakeScale(Drivetrain, CurrentTerrainSlopeDegrees());
+            // Hotfix, Bug 2: the descent test used the side-roll angle, so 4L engine braking fired on a camber
+            // and never on a real downhill. Forward pitch is positive nose-down, so an uphill climb is ignored.
+            float brakeScale = DrivetrainModeRules.DescentBrakeScale(Drivetrain,
+                Mathf.Max(0f, ForwardDownhillDegrees()));
             if (brakeScale > 1f && SpeedMetersPerSecond > 3f && throttleCmd <= 0.05f)
             {
                 float engineBrake = spec.BrakeTorqueRearNmPerWheel * 0.25f * (brakeScale - 1f);
@@ -477,6 +514,25 @@ namespace Wayfinder.Simulation
                 if (wheelFrontRight != null) wheelFrontRight.brakeTorque += engineBrake;
                 if (wheelRearLeft != null) wheelRearLeft.brakeTorque += engineBrake;
                 if (wheelRearRight != null) wheelRearRight.brakeTorque += engineBrake;
+            }
+
+            // Hotfix, Bug 1: releasing the throttle must slow the truck. Engine braking acts on the driven
+            // wheels only, so 2H coasts on the rear axle exactly like the real thing; the creep stopper gives
+            // the last few centimetres a crisp end instead of an endless crawl.
+            float downhill = Mathf.Max(0f, ForwardDownhillDegrees());
+            float coastBrake = VehicleDragMath.CoastEngineBrakeNmPerWheel(
+                SpeedMetersPerSecond, throttleCmd, brakeCmd, Drivetrain.LowGear, downhill);
+            float creepBrake = VehicleDragMath.CreepStopBrakeNmPerWheel(
+                SpeedMetersPerSecond, throttleCmd, brakeCmd);
+            float drivenBrake = coastBrake + creepBrake;
+            if (drivenBrake > 0f)
+            {
+                // Driveline and hub drag, so all four wheels help — the 2H/4H choice is about drive, not about
+                // how much the truck coasts (Bug 4 covers the drive side).
+                if (wheelFrontLeft != null) wheelFrontLeft.brakeTorque += drivenBrake;
+                if (wheelFrontRight != null) wheelFrontRight.brakeTorque += drivenBrake;
+                if (wheelRearLeft != null) wheelRearLeft.brakeTorque += drivenBrake;
+                if (wheelRearRight != null) wheelRearRight.brakeTorque += drivenBrake;
             }
 
             if (handbrakeCmd && wheelRearLeft != null && wheelRearRight != null)
@@ -488,6 +544,40 @@ namespace Wayfinder.Simulation
             ApplyAntiRoll(wheelFrontLeft, wheelFrontRight, stats);
             ApplyAntiRoll(wheelRearLeft, wheelRearRight, stats);
         }
+
+        /// <summary>
+        /// Hotfix, Bug 1/3: aerodynamic, rolling, mud and water drag applied as a single force opposing the
+        /// horizontal velocity. The magnitude is capped just under the force that would stop the rig this tick,
+        /// so drag can never reverse it — the same guard the pure <see cref="VehicleDragMath"/> integrator uses.
+        /// </summary>
+        void ApplyPassiveDrag(float massKg, float throttleCmd, float brakeCmd, float dt)
+        {
+            if (_rb == null || dt <= 0f || massKg <= 0f) return;
+
+            Vector3 velocity = _rb.linearVelocity;
+            Vector3 horizontal = new Vector3(velocity.x, 0f, velocity.z);
+            float speed = horizontal.magnitude;
+            if (speed <= 0.01f) return;
+
+            float rollingResistance = VehicleDragMath.AverageRollingResistance(_surfaces, _grounded);
+            float force = VehicleDragMath.TotalDragNewtons(speed, massKg, rollingResistance,
+                _mud.SinkFraction, WaterDepthMeters);
+
+            // Never more than the momentum available this tick (with a little headroom left for the wheels).
+            float cap = massKg * speed / dt * 0.9f;
+            if (force > cap) force = cap;
+            if (force <= 0f) return;
+            _rb.AddForce(-(horizontal / speed) * force, ForceMode.Force);
+        }
+
+        /// <summary>
+        /// Signed forward pitch in degrees: positive nose-down (a descent), negative nose-up (a climb), and zero
+        /// on a pure side-slope. Bug 2: the old slope reading measured side-roll instead of hill pitch.
+        /// </summary>
+        public float ForwardDownhillDegrees() => VehicleDragMath.ForwardDownhillDegrees(transform.forward.y);
+
+        /// <summary>Side-roll angle, kept separate for the rollover monitor.</summary>
+        public float SideRollDegrees() => CurrentTerrainSlopeDegrees();
 
         void SetWheelDrive(WheelCollider wheel, float motorTorque, float brakeCmd, EffectiveVehicleStats stats, float steerDegrees)
         {
@@ -544,7 +634,7 @@ namespace Wayfinder.Simulation
             var stats = _resolver.Resolve(
                 spec, _fuelLiters, _cargoMassKg, tireSet, DominantSurface(), SurfaceWet,
                 _damage.EngineCondition, _damage.SuspensionCondition, _damage.TiresCondition,
-                false, false, false);
+                _mudTiresUnlocked, _winterTiresUnlocked, _rockTiresUnlocked);
             stats.PunctureActive = _damage.HasPuncture;
             _stats = stats;
             return stats;

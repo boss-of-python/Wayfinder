@@ -922,6 +922,9 @@ namespace Wayfinder.Editor
             body.mass = spec.DryMassKg + spec.FuelCapacityLiters * VehicleSpec.FuelDensityKgPerLiter;
             body.centerOfMass = new Vector3(0f, .1f, 0f);
             body.interpolation = RigidbodyInterpolation.Interpolate;
+            // Hotfix, Bug 1: the aero/rolling model does the real deceleration; this is the damping floor.
+            body.linearDamping = Wayfinder.Simulation.VehicleDragMath.BaselineLinearDamping;
+            body.angularDamping = Wayfinder.Simulation.VehicleDragMath.BaselineAngularDamping;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             var hull = go.AddComponent<BoxCollider>();
             hull.center = new Vector3(0f, .30f, 0f);

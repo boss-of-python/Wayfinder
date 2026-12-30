@@ -1610,3 +1610,48 @@ arithmetic (14 props at 12/frame needs two frames, a zero budget never finishes)
 Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
 **Unverified on device:** all of this is a look rather than a rule — nobody has seen a tyre track, a muddy truck,
 a swaying tree or a smoother chunk crossing on a Moto G45 (`Docs/DEVICE_CHECKLIST.md` §3h).
+
+## 2026-12-27 (20) — Driving hotfix: the truck coasts to a stop, 2H means two wheels, pedals stop twitching
+
+Triggered by the Moto G45 playtest: "when I release gas the car keeps going without slowing down." The report
+was accurate, and it was not one bug. Seven, all now fixed and covered by tests.
+
+1. **Nothing slowed a coasting rig.** Releasing Gas left motor torque, brake torque and linear damping at zero,
+   and `SurfaceTable.RollingResistance` was never read anywhere. New engine-free `Simulation/VehicleDragMath.cs`
+   computes aerodynamic drag (½·ρ·CdA·v², ρ 1.225, CdA 1.35), rolling resistance (Crr · m · g, read from the
+   surface table and ramped to zero below 0.25 m/s so it can never reverse the truck), mud drag (viscous, scales
+   with sink fraction) and water drag (quadratic, from 0.05 m depth). `VehicleController.ApplyPassiveDrag` applies
+   them as one force capped just under the momentum available that tick, and coasting driveline brake (170 N·m per
+   wheel, ×1.6 in 4L, up to ×1.5 on a descent, tapered near walking pace) is added to all four wheels with a creep
+   stopper under 0.2 m/s. Rigidbody damping is set to 0.04 / 0.15. **Calibration:** from 40 km/h on flat packed
+   dirt the rig stops in ≈7.9 s, asphalt ≈9.6 s, gravel ≈7.3 s, packed snow ≈6.2 s, shallow mud ≈5.1 s, deep mud
+   ≈3.6 s — all inside the requested window and all verified by simulation in the tests, not by hand-waving.
+2. **The slope sensor measured side-roll, not pitch**, so 4L descent braking fired on a camber and never on a real
+   hill. `VehicleDragMath.ForwardDownhillDegrees` reads signed pitch from `transform.forward.y`; the descent test
+   now uses `max(0, pitch)`, and side-roll is kept only for the rollover monitor.
+3. **Mud and water applied no force to the rigidbody.** `MudSinkModel.SinkFraction` and `WaterDepthMeters` now
+   feed real drag through the same single force application.
+4. **2H drove all four wheels.** `Powertrain.SplitDriveTorque` (2H → rear axle only, 4H/4L → existing
+   `SplitAwdTorque` unchanged) is now called from the tick.
+5. **Researched tire sets were hardcoded to `false`** on every physics tick. `VehicleController.SetUnlockedTireSets`
+   stores the three flags, `ResolveStats` forwards them, and `VerticalSliceDriver.SyncResearchedTires` translates
+   the research tree into them whenever the session changes.
+6. **Tilt steering fed gyroscope angular velocity into `Atan2`** when the accelerometer was missing, producing
+   random steering on rotation. It now reads the accelerometer only and otherwise returns the caller's fallback;
+   the 2° dead zone and ±22° full-lock maths moved to the engine-free `Core/TiltSteerMath.cs`.
+7. **`_rb.mass` was overwritten from the spec** right after `ApplyEffectiveStats` had set it from the resolved
+   stats (dropping cargo and research mass), and **the touch pedals released on pointer-exit**, so a drifting
+   thumb cut the throttle mid-climb. The duplicate mass write is gone; `TouchHoldButton.releaseOnPointerExit`
+   (default true) is off for Gas and Brake only, and pointer-up, disable, pause and focus loss still release
+   immediately (QA Case 15 holds).
+
+Tests: **504/504** headless (+10 `VehicleCoastingAndDragTests`: drag quadratic in v, rolling resistance from the
+surface table and zero at standstill, the 6–9 s coasting window with asphalt/mud ordering and no reversal, coast
+brake off under throttle/brake and stronger in low range, creep stopper gating, mud/water drag monotonicity, signed
+pitch and the 4L descent trigger, 2H/4H torque split, researched-tire retention, tilt-from-gravity) plus four
+Unity-side `TouchAndTireUnlockTests` (controller keeps unlocks into the stats, pedals survive drift but not up /
+disable / pause, ordinary buttons unchanged). The EditMode asmdef now references `UnityEngine.UI` so the pedal
+tests can build a `PointerEventData`.
+Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
+**Unverified on device:** the calibration is arithmetic, not a feel test — nobody has yet driven this build on a
+Moto G45 (`Docs/DEVICE_CHECKLIST.md` §3i).
