@@ -102,5 +102,18 @@
   "a11y.settings.subtitles": "Subtitles and captions",
   "caption.winch.attached": "Winch attached",
   "caption.winch.detached": "Winch released",
-  "caption.hazard.surge": "Hazard surge warning: water is rising"
+  "caption.hazard.surge": "Hazard surge warning: water is rising",
+  "hud.drivetrain.awd": "4H: {0}",
+  "hud.drivetrain.low": "4L: {0}",
+  "hud.drivetrain.diff": "DIFF: {0}",
+  "a11y.hud.awd": "All-wheel drive",
+  "a11y.hud.low": "Low gear",
+  "a11y.hud.diff": "Differential lock",
+  "a11y.hud.drivetrain.hint": "Tap to switch drive mode",
+  "settings.haptics": "Haptics: {0}",
+  "a11y.settings.haptics": "Haptics",
+  "a11y.settings.haptics.hint": "Vibration feedback for impacts and warnings",
+  "settings.drivetrain.auto": "Auto drivetrain: {0}",
+  "a11y.settings.drivetrain.auto": "Automatic drivetrain",
+  "a11y.settings.drivetrain.auto.hint": "Engages all-wheel drive when the rig bogs down"
 }

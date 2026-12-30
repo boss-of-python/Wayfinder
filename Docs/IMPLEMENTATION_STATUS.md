@@ -1465,3 +1465,53 @@ toggle round-trips through the save with en/es keys present; field events appear
 sensor would see them.
 **Unverified on device:** nobody has driven to a prop, felt the grip difference, or read a caption on a phone
 (`Docs/DEVICE_CHECKLIST.md` §3e).
+
+## 2026-12-27 (17) — Phase F1: the rig gets switches, the winch gets a cable, the phone gets a motor
+
+Strictly additive: one new bool in `SettingsFile` (`autoDrivetrain`, default `true`), one new Settings row, three
+new HUD pills, one new component on the player vehicle. No save field changed shape, so old saves load and
+behave as they did.
+
+**Drivetrain switches.** `Simulation/DrivetrainModeRules.cs` is engine-free and owns every number: 4H = +12 %
+torque on loose ground for an 8 % fuel cost, 4L = 1.45× wheel torque capped at 24 km/h plus 1.6× engine braking
+on descents steeper than 5°, LOCK = equal share to every grounded wheel at 0.85× steering lock and another 6 %
+fuel. `DrivetrainState` is sanitised every physics tick against the *researched* stats, so a low gear or a diff
+lock the rig does not have is dropped rather than quietly kept; the casual assist (`SettingsFile.autoDrivetrain`)
+engages 4H by itself after 1.2 s of being slow and slipping. The default state is 2H and every multiplier is
+exactly 1.0 there, which is why `formula_checks.py`, the 460-odd existing physics tests and the LEVEL 0 slice are
+untouched. Two honest modelling notes are in the file: the shipped rig already sent torque to all four wheels,
+so 4H buys low-grip torque rather than adding drive wheels; and the old `LowRangeRatio` 1.8 / 25 km/h pair was
+dead code (nothing ever called `SetLowRange`), so replacing it with the rules' 1.45 / 24 changes nothing a player
+has seen. The HUD grows three pills on the right edge that show their state, grey out when the part is missing,
+and are labelled for screen readers.
+
+**Visible winch cable.** `WinchCableMath` is engine-free and fills a caller-owned `CablePoint[]` (12 segments by
+default), sagging parabolically while slack and straightening as tension rises, never sinking through the ground.
+`WinchCableView` owns the `LineRenderer`: one per-instance material from the pinned URP Unlit shader, destroyed in
+`OnDestroy`, hidden (not rebuilt) whenever the line is not attached, with a steel→amber colour shift above 80 %
+tension and width that grows with load. `WinchController` now reports `Tension01`/`ForceCapN` instead of leaving
+the caller to re-derive them.
+
+**Camera weight, honestly clamped.** `CameraFeelRules` gives the FOV curve (+0°…+6° from 0 to 70 km/h), a 25 %
+look-ahead boost, a bounded turn lead and a damped landing bob. Every one of them is **exactly zero** when
+`SettingsFile.reducedCameraMotion` is on or photo mode is active; `ChaseCameraBehaviour` now asks the rules
+instead of lerping 60→68, and its `fovMax` is 66° to match the curve.
+
+**Rate-limited haptics.** `Core/HapticCueRules.cs` defines five cues with per-cue cooldowns (12 ms floor, 0.45 s
+for a winch ratchet, 3.5 s for a hazard warning), amplitude tiers and pulse lengths. `Platform/MobileHapticsAdapter`
+is a no-op everywhere except an Android player build, uses `VibrationEffect` on API 26+, falls back to the legacy
+call below that, and disables itself permanently after one platform error rather than throwing every frame. Wired
+cues: landing thud, loaded winch line, water/mud at the intake, and the two campaign notices the HUD already
+drains (`LandmarkDiscovered`, `RelayActivated`). Pause, overlays and photo mode are silent by construction.
+
+Tests: **474/474** (+9 `DrivetrainAndFeelTests`): 4H buys torque only on loose ground and costs 8 %; 4L multiplies
+1.45×, caps at 24 km/h and only engine-brakes on real descents; the diff lock needs a driven front axle and the
+researched part (or the assist), costs steering and 6 %, and releases when 4H does; the assist waits, is opt-in and
+never engages with the setting off; the powertrain's low-range numbers are the rules' numbers and the cap does not
+leak into 2H; the cable sags when slack, straightens at full tension, reuses its buffer and refuses a small one;
+camera feel is exactly zero under reduced motion/photo mode and never exceeds its bob ceiling; haptic cooldowns
+gate, pulses clear the platform floor and amplitudes stay in 1–255; the two new settings round-trip through the
+save and every new string and hit area is in both tables.
+Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
+**Unverified on device (KI-071):** nobody has felt 4L, seen the cable, or received a pulse — see
+`Docs/DEVICE_CHECKLIST.md` §3f.

@@ -552,3 +552,18 @@ broken asphalt, shallow mud, scree). `WorldStreamer.SurfaceAt` feeds it from the
 ice always win. With no streamer (the LEVEL 0 slice, `PhysicsTestGround`) no override is wired and behaviour is
 unchanged. **Device pending:** whether the grip difference actually reads through the wheel — nobody has felt it.
 
+## KI-071 — the whole tactile layer is unverified on a device (open 2026-12-27)
+
+Phase F1 ships three things that only a phone can judge:
+**the drivetrain switches** (4H/4L/LOCK — the 1.45× low-range torque, the 24 km/h cap, the 0.85× steering
+lock under a locked diff and the +8 %/+6 % fuel costs are all modelled and unit-tested, but whether 4L *feels*
+like low range on a Moto G45 is unknown), **the winch cable** (a `LineRenderer` that nobody has looked at: the
+sag depth, the 3.5–6 cm width and the amber warning tint are guesses), and **the haptics** (no pulse from
+`MobileHapticsAdapter` has ever reached a motor; the amplitudes are Android's 1–255 scale values chosen by
+judgement, and the 12 ms floor is the platform minimum rather than a tuned value).
+Also unmeasured: the per-frame cost of the three HUD pill labels and the cable's 13-point rebuild, and whether
+auto-drivetrain engaging on its own in a bog is help or interference in real play.
+**What is verified:** every rule, threshold and cooldown is covered by headless EditMode tests; nothing here
+allocates in steady state; the Android call path is compiled out of every non-phone build and wrapped so a
+refusing device cannot break a frame. See `Docs/DEVICE_CHECKLIST.md` §3f.
+

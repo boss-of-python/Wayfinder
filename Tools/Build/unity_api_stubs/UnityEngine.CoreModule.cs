@@ -906,6 +906,9 @@ namespace UnityEngine
 
     public class MeshRenderer : Renderer { }
 
+    public enum LineAlignment { View = 0, TransformZ = 1 }
+    public enum LineTextureMode { Stretch = 0, Tile = 1, DistributePerSegment = 2, RepeatPerSegment = 3 }
+
     public class LineRenderer : Renderer
     {
         public int positionCount { get; set; }
@@ -914,7 +917,13 @@ namespace UnityEngine
         public Color startColor { get; set; }
         public Color endColor { get; set; }
         public bool useWorldSpace { get; set; }
+        public LineAlignment alignment { get; set; }
+        public LineTextureMode textureMode { get; set; }
+        public int numCapVertices { get; set; }
+        public int numCornerVertices { get; set; }
         public void SetPosition(int index, Vector3 position) => throw new NotImplementedException();
+        public void SetPositions(Vector3[] positions) => throw new NotImplementedException();
+        public void SetPositions(Vector3[] positions, int start, int count) => throw new NotImplementedException();
         public Vector3 GetPosition(int index) => throw new NotImplementedException();
     }
 

@@ -21,7 +21,12 @@ namespace Wayfinder.Simulation
         public float lookAheadMin = 2f;
         public float lookAheadMax = 6f;
         public float fovNormal = 60f;
-        public float fovMax = 68f;
+        /// <summary>
+        /// Ceiling on the widened field of view. Phase F1 made the widening a real curve
+        /// (<see cref="CameraFeelRules"/>: +0°…+6° between 0 and 70 km/h), so the ceiling is
+        /// 66° rather than the old flat 68°.
+        /// </summary>
+        public float fovMax = 66f;
         public float positionSmoothingSeconds = 0.15f;
         public float lookSmoothingSeconds = 0.10f;
         public float obstructionRadius = 0.25f;
@@ -41,6 +46,13 @@ namespace Wayfinder.Simulation
         /// </summary>
         [Range(0f, 1f)] public float vehicleRollBlend = 0.75f;
 
+        /// <summary>
+        /// Player setting (SettingsFile.reducedCameraMotion): no FOV widening, no look-ahead
+        /// sweep, no landing bob. Set by <c>VerticalSliceDriver</c>; safe to leave false in a
+        /// scene that has no settings owner.
+        /// </summary>
+        public bool reducedCameraMotion;
+
         Camera _cam;
         float _yawOffset;
         float _pitchOffset = 8f;
@@ -51,6 +63,9 @@ namespace Wayfinder.Simulation
         Vector3 _smoothedLookPoint;
         bool _lookInitialized;
         bool _initialized;
+        float _lastVerticalSpeed;
+        float _impactTime = -999f;
+        float _impactStrength;
 
         public void NotifyCameraInput() => _lastCameraInputTime = Time.time;
 
@@ -118,7 +133,8 @@ namespace Wayfinder.Simulation
                 ? target.GetComponent<Rigidbody>().linearVelocity.magnitude / 20f
                 : 0f);
             Vector3 lookPoint = target.position + Vector3.up * 1.2f
-                                + target.forward * Mathf.Lerp(lookAheadMin, lookAheadMax, speed01);
+                                + target.forward * Mathf.Lerp(lookAheadMin, lookAheadMax, speed01)
+                                  * CameraFeelRules.LookAheadScale(SpeedKph(target), reducedCameraMotion, _photoMode);
             // Initialised on the first frame: starting at the world origin made the camera swivel
             // from (0,0,0) at start-up (DEF-013).
             if (!_lookInitialized)
@@ -147,8 +163,18 @@ namespace Wayfinder.Simulation
 
             if (_cam != null && enableFovMotion)
             {
-                _cam.fieldOfView = Mathf.Lerp(fovNormal, fovMax, speed01);
+                // Phase F1: the widening is a curve, not a lerp — and it is exactly 0° when the
+                // player asked for reduced motion or is in photo mode (§3.5).
+                float widened = fovNormal + CameraFeelRules.FovDeltaDegrees(SpeedKph(target), reducedCameraMotion, _photoMode);
+                _cam.fieldOfView = Mathf.Min(widened, fovMax);
             }
+
+            // Landing bob: a damped micro-dip when the chassis stops falling. Suppressed with the
+            // rest of the motion by CameraFeelRules, so reduced motion never bobs.
+            UpdateLandingBob(target, dt);
+            float bob = CameraFeelRules.BobOffsetMeters(_impactStrength, Time.time - _impactTime,
+                reducedCameraMotion, _photoMode);
+            if (bob != 0f) transform.position += Vector3.up * bob;
         }
 
         /// <summary>Photo mode orbit bound (§3.4): never farther than 20 m from the vehicle.</summary>
@@ -169,6 +195,27 @@ namespace Wayfinder.Simulation
             if (_photoMode == photoMode) return;
             _photoMode = photoMode;
             NotifyCameraInput();
+        }
+
+        void UpdateLandingBob(Transform chassis, float dt)
+        {
+            var body = chassis.GetComponent<Rigidbody>();
+            if (body == null) return;
+            float vertical = body.linearVelocity.y;
+            // A landing is the frame the chassis stops falling: the drop of vertical speed is the impact.
+            float drop = _lastVerticalSpeed - vertical;
+            if (drop > 1.5f && _lastVerticalSpeed < -1.0f)
+            {
+                _impactStrength = CameraFeelRules.ImpactStrength(drop);
+                _impactTime = Time.time;
+            }
+            _lastVerticalSpeed = vertical;
+        }
+
+        static float SpeedKph(Transform chassis)
+        {
+            var body = chassis != null ? chassis.GetComponent<Rigidbody>() : null;
+            return body != null ? body.linearVelocity.magnitude * 3.6f : 0f;
         }
 
         /// <summary>Authored distance, clamped to the photo-mode bound while photo mode is active.</summary>

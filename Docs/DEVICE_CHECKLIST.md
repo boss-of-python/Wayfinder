@@ -169,6 +169,31 @@ hazard surges and four supply drones are placed across the island; each biome of
 - [ ] Switch the language to Spanish (if shipped) and confirm the caption and event buttons read as Spanish,
       not English and not a raw key.
 
+### 3f. Tactile driving: drivetrain, winch cable, haptics (Phase F1, KI-071)
+
+Three pills live on the right edge above the minimap: **4H**, **4L** and **DIFF**. Each shows its state, and
+each is a single tap. 4L and DIFF are researched parts, so on a fresh save they are greyed out — that is
+correct, not a bug.
+
+- [ ] Tap **4H** on a gravel or mud track: the rig should pull noticeably harder on loose ground than on the
+      tarmac right next to it. Fuel should visibly drop faster (+8 %). 4H must do **nothing** for speed on
+      sealed road — if it does, that is a bug.
+- [ ] Research low range (tier 07), tap **4L**: top speed should be capped around 24 km/h and the rig should
+      crawl up a steep climb more easily. Point it down a long Frostline descent with the throttle released:
+      it should hold back harder than 4L-off, without feeling like a brake pedal.
+- [ ] Research the diff lock (tier 13), engage 4H + **DIFF**: steering should feel wider and lazier, and the
+      rig should climb out of a cross-axle rut that defeated it before. Watch the fuel: another +6 %.
+- [ ] Settings → **Auto drivetrain** on (the shipped default): get deliberately bogged in deep mud at walking
+      pace and wait ~1.5 s. 4H should engage by itself. Turn the setting off and it must not.
+- [ ] Attach the winch: a cable should appear from the bumper to the anchor, **hanging in a loop when slack**
+      and pulling straight as the line loads. Above ~80 % tension it should warm from steel grey to amber.
+      Release the winch and the cable must vanish instantly — never a stale line across the map.
+- [ ] Settings → **Haptics**: on (default) you should feel a short thud on a hard landing, a slow ratchet tick
+      while the winch line is loaded, and a slow double-tap warning when water or mud reaches the intake. It
+      must **never** buzz continuously, and pausing or opening the map must stop it. With haptics off, silence.
+- [ ] Note the exact moments haptics felt wrong (too strong, too frequent) — the amplitudes are untuned
+      guesses and this is the feedback that tunes them.
+
 ---
 
 ## 4. Audio (placeholder clips, KI-065)

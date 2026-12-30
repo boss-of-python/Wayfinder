@@ -76,6 +76,20 @@ namespace Wayfinder.Presentation
         Button _eventButton;
         Text _eventLabel;
         string _eventLabelText = string.Empty;
+
+        // ---- Phase F1: drivetrain pills, haptics, winch cable --------------------------------
+        Button _awdButton, _lowButton, _diffButton;
+        Text _awdLabel, _lowLabel, _diffLabel;
+        string _awdText = string.Empty, _lowText = string.Empty, _diffText = string.Empty;
+        WinchCableView _winchCable;
+        float _winchCueAt = -999f;
+        float _hazardCueAt = -999f;
+        float _impactCueAt = -999f;
+        float _landmarkCueAt = -999f;
+        float _relayCueAt = -999f;
+        float _lastVerticalSpeed;
+        ChaseCameraBehaviour _chaseCamera;
+        Rigidbody _vehicleBody;
         readonly Queue<string> _captions = new Queue<string>();
         string _lastCaptionedEventId = string.Empty;
 
@@ -138,6 +152,14 @@ namespace Wayfinder.Presentation
                 if (streamer.Routes != null && streamer.Routes.Polylines.Count > 0)
                     vehicle.SurfaceOverride = streamer.SurfaceAt;
             }
+            // Phase F1: the visible winch line. SceneBuilder adds this to the player vehicle, but a
+            // scene built before this change loads without one, so make sure it exists exactly once.
+            _winchCable = vehicle.GetComponent<WinchCableView>();
+            if (_winchCable == null) _winchCable = vehicle.gameObject.AddComponent<WinchCableView>();
+            _winchCable.vehicle = vehicle;
+            _chaseCamera = FindFirstObjectByType<ChaseCameraBehaviour>();
+            _vehicleBody = vehicle.GetComponent<Rigidbody>();
+
             BuildDriveUi();
             BuildAudio();
             _mapPresenter = new MapPresenter(_session);
@@ -145,6 +167,7 @@ namespace Wayfinder.Presentation
             _minimap.Clicked += OpenMap;
             PlaceVehicle(_session.ResumePose);
             ApplySessionToVehicle();
+            ApplyDrivetrainSettings();
             if (_session.Expedition.IsActive) ShowDrive();
             else ShowGarage();
         }
@@ -168,7 +191,13 @@ namespace Wayfinder.Presentation
             _mapPresenter?.Tick(Time.unscaledDeltaTime); // 2 Hz reveals land here; budgeted redraw + upload
 
             if (_session.PendingNoticeCount > 0)
-                foreach (var notice in _session.DrainNotices()) _toasts.Enqueue(notice.Text);
+            {
+                foreach (var notice in _session.DrainNotices())
+                {
+                    _toasts.Enqueue(notice.Text);
+                    HapticForNotice(notice.Kind);
+                }
+            }
             _toastTimer -= Time.unscaledDeltaTime;
             if (_toastTimer <= 0f && _toast != null)
             {
@@ -177,6 +206,7 @@ namespace Wayfinder.Presentation
             }
             TickTrialRun();
             TickCaptions();
+            TickHaptics();
             TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
@@ -187,6 +217,7 @@ namespace Wayfinder.Presentation
                                $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h";
                 RefreshTrialButton();
                 RefreshEventButton();
+                RefreshDrivetrainButtons();
             }
         }
 
@@ -343,6 +374,7 @@ namespace Wayfinder.Presentation
                 if (pauseLabel != null) pauseLabel.text = Loc.Get("hud.pause", "Pause");
             }
             ApplyAudioSettings();
+            ApplyDrivetrainSettings();
         }
 
         /// <summary>
@@ -504,6 +536,15 @@ namespace Wayfinder.Presentation
             var interactHold = _interactButton.gameObject.AddComponent<TouchHoldButton>();
             interactHold.Changed += value => _interactTouch = value && !_paused;
 
+            // Phase F1: the three drivetrain switches, one tap each, with the 48 dp floor, on the right
+            // edge where the thumb already is when the rig is stuck. The label carries the state.
+            _awdButton = DrivetrainPill("awd", .84f, .68f, .98f, .76f, vehicle.ToggleAwd);
+            _awdLabel = _awdButton.GetComponentInChildren<Text>(true);
+            _lowButton = DrivetrainPill("low", .84f, .60f, .98f, .68f, vehicle.ToggleLowGear);
+            _lowLabel = _lowButton.GetComponentInChildren<Text>(true);
+            _diffButton = DrivetrainPill("diff", .84f, .52f, .98f, .60f, vehicle.ToggleDiffLock);
+            _diffLabel = _diffButton.GetComponentInChildren<Text>(true);
+
             Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
             Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
             Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value);
@@ -521,6 +562,122 @@ namespace Wayfinder.Presentation
                 input.SetTouchSteer((_right ? 1f : 0f) - (_left ? 1f : 0f));
                 input.SetTouchPedal(_gas ? 1f : 0f, _brake ? 1f : 0f);
             };
+        }
+
+        Button DrivetrainPill(string id, float x0, float y0, float x1, float y1, Action onClick)
+        {
+            var pill = PrototypeUi.Button(_drivePanel, Loc.Get("hud.drivetrain." + id, id.ToUpperInvariant()),
+                new Vector2(x0, y0), new Vector2(x1, y1));
+            AccessibleControl.Apply(pill, "hud.drivetrain." + id, _drivePanel.GetComponentInParent<Canvas>());
+            pill.onClick.AddListener(() =>
+            {
+                onClick();
+                RefreshDrivetrainButtons();
+            });
+            return pill;
+        }
+
+        /// <summary>
+        /// Relabels the three switches and greys out the ones the rig cannot engage yet (a low gear and a
+        /// locked diff are researched parts, §11.2). Cheap enough to call at the HUD rate: three string
+        /// compares, and no allocation at all when nothing moved.
+        /// </summary>
+        void RefreshDrivetrainButtons()
+        {
+            if (_awdButton == null || vehicle == null) return;
+            var state = vehicle.Drivetrain;
+            SetPill(_awdLabel, ref _awdText, Loc.Format("hud.drivetrain.awd", "4H: {0}", OnOff(state.Awd)));
+            SetPill(_lowLabel, ref _lowText, Loc.Format("hud.drivetrain.low", "4L: {0}", OnOff(state.LowGear)));
+            SetPill(_diffLabel, ref _diffText, Loc.Format("hud.drivetrain.diff", "DIFF: {0}", OnOff(state.DiffLock)));
+
+            var stats = vehicle.ResolvedStats();
+            bool lowPossible = DrivetrainModeRules.CanEngageLowGear(stats);
+            bool diffPossible = DrivetrainModeRules.CanEngageDiffLock(stats, vehicle.AutoDrivetrainAssist);
+            if (_lowButton.interactable != lowPossible) _lowButton.interactable = lowPossible;
+            bool diffEnabled = diffPossible && (state.Awd || state.LowGear);
+            if (_diffButton.interactable != diffEnabled) _diffButton.interactable = diffEnabled;
+        }
+
+        static void SetPill(Text label, ref string cache, string text)
+        {
+            if (label == null || cache == text) return;
+            cache = text;
+            label.text = text;
+        }
+
+        /// <summary>Pushes the persisted drivetrain preferences into the rig and the camera (§F1).</summary>
+        void ApplyDrivetrainSettings()
+        {
+            if (_session?.Settings == null || vehicle == null) return;
+            vehicle.AutoDrivetrainAssist = _session.Settings.autoDrivetrain;
+            if (_chaseCamera != null) _chaseCamera.reducedCameraMotion = _session.Settings.reducedCameraMotion;
+            RefreshDrivetrainButtons();
+        }
+
+        /// <summary>
+        /// Rate-limited haptics (§F1). Only cues the game can actually justify are wired: a landing thud,
+        /// a loaded winch line, water or mud climbing toward the intake, and the two campaign milestones
+        /// the notice stream reports. All of it is gated on the player's setting, and none of it fires
+        /// while paused, in an overlay or in photo mode.
+        /// </summary>
+        void TickHaptics()
+        {
+            if (_session?.Settings == null || !_session.Settings.hapticsEnabled || vehicle == null) return;
+            if (_paused || _overlay != null || _mapView != null || (_chaseCamera != null && _chaseCamera.PhotoMode)) return;
+
+            float now = Time.unscaledTime;
+
+            // Landing: the frame the chassis stops falling.
+            var body = _vehicleBody;
+            if (body != null)
+            {
+                float vertical = body.linearVelocity.y;
+                float drop = _lastVerticalSpeed - vertical;
+                if (drop > 1.5f && _lastVerticalSpeed < -1.0f &&
+                    HapticCueRules.TryFire(HapticCue.SuspensionImpact, now, ref _impactCueAt))
+                {
+                    MobileHapticsAdapter.Pulse(HapticCue.SuspensionImpact,
+                        HapticCueRules.Amplitude(HapticCue.SuspensionImpact),
+                        HapticCueRules.PulseMilliseconds(HapticCue.SuspensionImpact));
+                }
+                _lastVerticalSpeed = vertical;
+            }
+
+            // Winch: a ratchet tick while the line is actually loaded.
+            if (vehicle.WinchTension01 > 0.05f &&
+                HapticCueRules.TryFire(HapticCue.WinchTick, now, ref _winchCueAt))
+            {
+                MobileHapticsAdapter.Pulse(HapticCue.WinchTick,
+                    HapticCueRules.Amplitude(HapticCue.WinchTick),
+                    HapticCueRules.PulseMilliseconds(HapticCue.WinchTick));
+            }
+
+            // Hazard: water or mud climbing toward the intake (§5.5).
+            float wading = vehicle.SafeWadingDepthM;
+            bool hazard = (wading > 0f && vehicle.WaterDepthMeters > 0.75f * wading) ||
+                          vehicle.MudDepthMeters > 0.45f;
+            if (hazard && HapticCueRules.TryFire(HapticCue.HazardWarning, now, ref _hazardCueAt))
+            {
+                MobileHapticsAdapter.Pulse(HapticCue.HazardWarning,
+                    HapticCueRules.Amplitude(HapticCue.HazardWarning),
+                    HapticCueRules.PulseMilliseconds(HapticCue.HazardWarning));
+            }
+        }
+
+        /// <summary>Discovery cues ride the notice stream the HUD already drains, so no second poll exists.</summary>
+        void HapticForNotice(CampaignNoticeKind kind)
+        {
+            if (_session?.Settings == null || !_session.Settings.hapticsEnabled) return;
+            HapticCue cue;
+            if (kind == CampaignNoticeKind.LandmarkDiscovered) cue = HapticCue.LandmarkDiscovered;
+            else if (kind == CampaignNoticeKind.RelayActivated) cue = HapticCue.RelayActivated;
+            else return;
+            if (cue == HapticCue.LandmarkDiscovered)
+            {
+                if (!HapticCueRules.TryFire(cue, Time.unscaledTime, ref _landmarkCueAt)) return;
+            }
+            else if (!HapticCueRules.TryFire(cue, Time.unscaledTime, ref _relayCueAt)) return;
+            MobileHapticsAdapter.Pulse(cue, HapticCueRules.Amplitude(cue), HapticCueRules.PulseMilliseconds(cue));
         }
 
         void ShowDrive()
@@ -1393,6 +1550,17 @@ namespace Wayfinder.Presentation
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
             PrototypeUi.Button(overlay, Loc.Get("settings.tide.high", "Rest → High Tide"), new Vector2(.52f, .19f), new Vector2(.97f, .26f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.HighWater); ShowSettingsOverlay(); });
+
+            // Phase F1: feel settings. Haptics is the motor switch; Auto Drivetrain is the casual
+            // assist that engages 4H by itself when the rig bogs down.
+            Toggle(overlay, "haptics", .03f, .13f, .48f, .19f,
+                Loc.Format("settings.haptics", "Haptics: {0}", OnOff(s.hapticsEnabled)),
+                () => _session.UpdateSettings(cfg => cfg.hapticsEnabled = !cfg.hapticsEnabled),
+                a11yId: "settings.haptics");
+            Toggle(overlay, "drivetrain_auto", .52f, .13f, .97f, .19f,
+                Loc.Format("settings.drivetrain.auto", "Auto drivetrain: {0}", OnOff(s.autoDrivetrain)),
+                () => _session.UpdateSettings(cfg => cfg.autoDrivetrain = !cfg.autoDrivetrain),
+                a11yId: "settings.drivetrain.auto");
 
             PrototypeUi.Button(overlay, Loc.Get("settings.back", "Back to Garage"), new Vector2(.76f, .05f), new Vector2(.97f, .12f))
                 .onClick.AddListener(ShowGarage);

@@ -235,6 +235,12 @@ namespace Wayfinder.Persistence
         public bool leftHandedLayout;
         public bool hapticsEnabled = true;
         public bool reducedCameraMotion;
+        /// <summary>
+        /// Phase F1: the casual drivetrain assist. On (the default) the rig engages 4H by itself when it
+        /// is bogged; the player can still flip the switches by hand. Additive — an older settings file
+        /// reads <c>true</c>, which is the behaviour a stock save had before the switches existed.
+        /// </summary>
+        public bool autoDrivetrain = true;
         public string qualityTier = "Balanced";
     }
 }

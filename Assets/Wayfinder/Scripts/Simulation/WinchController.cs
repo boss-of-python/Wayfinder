@@ -127,6 +127,15 @@ namespace Wayfinder.Simulation
         public float TargetCableLengthM => _targetCableLengthM;
         public float CurrentSeparationM => _currentSeparationM;
         public float CurrentPullForceN => _lastForceN;
+
+        /// <summary>The configured line rating (N); 0 when the winch has no capability.</summary>
+        public float ForceCapN => _forceCapN;
+
+        /// <summary>
+        /// How loaded the line is, 0..1, for the visible cable and the tension warning (Phase F1).
+        /// Absolute value: a slack line can push a little as it settles and that is still no load.
+        /// </summary>
+        public float Tension01 => _forceCapN > 0f ? Math.Min(1f, Math.Abs(_lastForceN) / _forceCapN) : 0f;
         public (float x, float y, float z) CurrentPullVector => (_pullFx, _pullFy, _pullFz);
         public (float x, float y, float z) AttachedAnchorPosition => (_attachedX, _attachedY, _attachedZ);
         public string WarningText => State == WinchState.OverloadPaused ? OverloadWarning : string.Empty;
