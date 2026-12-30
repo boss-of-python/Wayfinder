@@ -61,5 +61,11 @@
   "settings.back": "Back to Garage",
   "a11y.settings.contrast": "High contrast mode",
   "a11y.settings.audio": "Audio volumes",
-  "a11y.settings.audio.hint": "Each press raises one bus by a quarter, then wraps to zero"
+  "a11y.settings.audio.hint": "Each press raises one bus by a quarter, then wraps to zero",
+  "language.name": "English",
+  "settings.language": "Language: {0}",
+  "a11y.settings.language": "Interface language",
+  "a11y.settings.language.hint": "Cycles through the languages included in this build",
+  "hud.interact.hold": "HOLD\nINTERACT",
+  "hud.interact.tap": "TAP\nINTERACT"
 }

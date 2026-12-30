@@ -46,8 +46,10 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
   UI view models, lifecycle safety, editor tooling and build scripts.
 - **Audio, language and accessibility masks (Phase D, 2026-12-27):** bus-routed audio with
   telemetry-driven engine/tyre/impact/winch voices and biome/rain ambience — all synthesised at run
-  time, i.e. **placeholders, not sound design** (KI-065); one English string table driving every HUD,
-  map, title and settings string through `Loc` with the old literal as fallback (KI-066); and a
+  time, i.e. **placeholders, not sound design** (KI-065); shipped string tables driving every HUD, map,
+  title and settings string through `Loc` with the old literal as fallback — English plus **an
+  unreviewed machine-authored Spanish table** so the language pipeline is proven end to end, with a
+  settings row that cycles only the tables the build actually ships (KI-066); and a
   48 dp / WCAG-contrast / labelled-control accessibility layer whose labels **are not spoken yet** —
   Unity has no native TalkBack/VoiceOver bridge (KI-064). None of the three claims more than it is.
 - **Verified evidence (ran in this repo):** content validation, 35 formula/invariant checks
@@ -56,8 +58,8 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
 - **Verified without Unity (headless C#):** every non-Unity assembly (Core, Simulation, World,
   Progression, Persistence, Campaign, Platform glue) and every Unity-dependent assembly through a
   stub type-check compile with a real Roslyn C# 9 compiler at warning level 4, pass a .NET
-  Standard 2.1 API-profile check, and **all 400 EditMode NUnit tests pass** (188 at the 15 Oct
-  batches, 366 after the visual ladder, 400 after Phase D) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in
+  Standard 2.1 API-profile check, and **all 405 EditMode NUnit tests pass** (188 at the 15 Oct
+  batches, 366 after the visual ladder, 405 after Phase D + the language pipeline) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in
   `Docs/evidence/headless-cs/`, write-ups in `Docs/EVIDENCE_CS_HEADLESS.md` and
   `Docs/UNITY_HANDOFF.md`). `python3 Tools/Build/unity_type_check.py` type-checks all **12
   assemblies** against hand-written Unity/URP stubs. Running the tests found and fixed a
@@ -177,7 +179,7 @@ The campaign, saves/UI integration and streaming stay partial, as listed in
 `Docs/IMPLEMENTATION_STATUS.md`.)
 
 See **[Unity handoff and one-command smoke pipeline](Docs/UNITY_HANDOFF.md)** for
-Windows/macOS/Linux instructions and the latest headless checks: 400 C# tests, 12 assemblies
+Windows/macOS/Linux instructions and the latest headless checks: 405 C# tests, 12 assemblies
 type-checked and the Python build/pipeline suites green (7/7 gates via
 `python3 Tools/Build/run_all_checks.py`). On a computer with an installed/licensed editor:
 
@@ -193,7 +195,7 @@ run the supported desktop Unity Editor itself. A manual, dedicated-Windows-runne
 APK workflow is prepared in `.github/workflows/android-phone-build.yml`; it has
 not been run and requires secure owner setup, not a phone-only or free hosted build.
 
-Latest local checks (2026-12-29): **400/400** C# tests, 12/12 assemblies type-clean under
+Latest local checks (2026-12-29): **405/405** C# tests, 12/12 assemblies type-clean under
 `unity_type_check.py`, and **7/7** gates in `python3 Tools/Build/run_all_checks.py` (~145 s,
 0 errors, 0 warnings), which includes the Python build/pipeline diagnostics suite and
 `monobehaviour_lifecycle_check.py`. The Android cloud build is green and uploads
@@ -212,7 +214,7 @@ python3 Tools/Build/pin_toolchain.py --editor-version 6000.3.<patch>f1
 # 3. Open this folder in Unity → menu Tools → Wayfinder → Setup Project
 #    then play: Title → slot "New" → VerticalSlice (greybox campaign slice)
 # 4. Run headless checks any time (no Unity needed):
-python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 400 EditMode NUnit tests
+python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 405 EditMode NUnit tests
 python3 Tools/Validation/validate_content.py
 python3 Tools/Validation/formula_checks.py
 python3 Tools/Balance/economy_sim.py

@@ -107,6 +107,9 @@ namespace Wayfinder.Campaign
             });
             Transactions.OnCommitted += OnTransactionCommitted;
             Settings = _saves.LoadSettings();
+            // REM-010: the saved language decides which table is active, so the first frame the
+            // player sees is already in their language. An unknown code degrades to English.
+            if (!Content.ApplyLanguage(Settings.language)) Settings.language = Loc.FallbackLanguage;
             SyncActiveVehicleToFleet();
             ConfigureContainers();
         }

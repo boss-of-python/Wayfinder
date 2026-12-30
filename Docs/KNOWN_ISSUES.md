@@ -62,7 +62,7 @@ Statuses: Open / Mitigated / Resolved.
 | KI-067 | Minor (**found + fixed 2026-12-29**) | Procedural clips leaked on every scene unload | `ProceduralAudio` creates its clips with `AudioClip.Create`, which makes a native object Unity does **not** collect when a scene unloads. `AmbientAudioView.ReplaceClip` freed only the bed it was replacing, and neither audio view implemented `OnDestroy`, so each Title → VerticalSlice → WorldShell round trip dropped the engine, tyre, impact, winch, bed and rain clips on the floor. Invisible on desktop (the editor process outlives the scene) and invisible to unit tests that never play. | Audio memory on a phone in a long session | **Fixed** — `ProceduralAudio.ReleaseSource` stops the source, detaches the clip and destroys it; both views call it for every source in `OnDestroy`. `AudioClipLifetimeTests` (headless source scan) and `AudioClipLifetimePlayModeTests` (editor teardown) hold the line. |
 | KI-064 | Major (open 2026-12-29) | Screen-reader labels are prepared, but nothing speaks them | Phase D gives every interactive control a localized label, an optional hint and a 48 dp hit area (`AccessibleControl`, `AccessibleControls.All`), and the labels survive a language switch. Nothing in Unity reads them: TalkBack and VoiceOver only announce UI that a **native** Android/iOS accessibility bridge has registered, and Unity ships no such bridge (`AccessibilityNodeInfo` / `UIAccessibility` need a Java/Kotlin or Objective-C plugin). | Blind and low-vision players on device | **Open** — the data and the hit areas are real and tested; the speech is not. Do not claim screen-reader support until a native plugin enumerates `AccessibleLabel` components. |
 | KI-065 | Minor (open 2026-12-29) | Every sound in the game is a synthesised placeholder that has never been heard | `ProceduralAudio` builds the engine hum, tyre/wind/rain noise, the impact and winch clicks and the UI tone from deterministic math, so the mixer, buses, ducking rules and telemetry-driven pitch/volume are all exercised without shipping an audio file. Nobody has listened to them: they are compiled, unit-tested by duration/sample count, and nothing more. | Sound on device, audio quality claims | **Open** — documented as placeholders in `Docs/ASSET_MANIFEST.csv`; the first listen happens on a phone. |
-| KI-066 | Minor (open 2026-12-29) | Only the English string table ships; no language picker, no subtitles | `Assets/Wayfinder/Content/loc_en.json` is loaded by `CampaignContent` and drives every HUD/map/title/settings string through `Loc`, and `SettingsFile.language` exists. There is no second table, so there is nothing to pick from and the settings screen has no language row; subtitle text is likewise not implemented (the `subtitlesEnabled`/`subtitleSize` settings are carried but unused). | Localization coverage, deaf/hard-of-hearing players | **Open** — adding a language is a content drop plus one `OptionalFiles` entry, not a code change; a picker lands with the second table. |
+| KI-066 | Minor (open 2026-12-29, narrowed) | The Spanish table is machine-authored and unreviewed, and subtitles do not exist | `Assets/Wayfinder/Content/loc_en.json` drives every HUD/map/title/settings string through `Loc`. REM-010 added the pipeline and a second table: `loc_*.json` files are discovered (copy, Resources load and settings picker all follow the file), `SettingsFile.language` selects one and falls back to English for a code the build does not ship, and `loc_es.json` ships so the path is proven end to end. What is still missing: **the Spanish table is machine-authored and has never been read by a native speaker**, and subtitle text is not implemented (the `subtitlesEnabled`/`subtitleSize` settings are carried but unused because there is no dialogue). | Localization coverage, deaf/hard-of-hearing players | **Open** — adding a language is a content drop plus one `OptionalFiles` entry, not a code change; a picker lands with the second table. |
 ## 15 October 2026 — free cloud build route (historical introduction)
 
 The GitHub-hosted GameCI workflow was added so a development APK no longer requires the
@@ -434,15 +434,31 @@ ducking, one-shot rate limits, pitch range), the clips themselves are only teste
 sample count. `Docs/ASSET_MANIFEST.csv` marks each one as a placeholder with the exact call site that
 must be replaced.
 
-## KI-066 — one language, no picker, no subtitles (open 2026-12-29)
+## KI-066 — the second language is unreviewed, and subtitles do not exist (open 2026-12-29, narrowed)
 
-`loc_en.json` is a flat key → string table loaded as optional campaign content, and every string the
-slice shows now goes through `Loc.Get`/`Loc.Format` with the old English literal as the fallback, so a
-build without the table behaves exactly as before. `SettingsFile.language` is persisted. Two things are
-missing: a second table (so nothing can be selected) and subtitle rendering (`subtitlesEnabled` and
-`subtitleSize` are carried but unused until dialogue exists). Adding a language means copying the table,
-translating the values and adding one `OptionalFiles` entry; the picker is worth writing only once a
-second table exists, otherwise it is a control that cannot change anything.
+`loc_en.json` is a flat key → string table loaded as campaign content, and every string the slice shows
+goes through `Loc.Get`/`Loc.Format` with the old English literal as the fallback, so a build without a
+table behaves exactly as before.
+
+**REM-010 (2026-12-29) closed the mechanism, not the translation.** `loc_*.json` files are discovered
+rather than listed — `CampaignContent.FromDirectory` globs them, `ProjectSetup` copies every match,
+`CampaignHost` enumerates the Resources folder, and the settings screen cycles whatever ended up
+registered — so adding a language is a content drop with no code change. `SettingsFile.language` selects
+the active table at session start *and* at title-screen load, an unknown code is normalised back to
+English instead of leaving a settings file that disagrees with the screen, and `Loc.DisplayName` reads a
+language's own name from its table (`language.name`). A second table, `loc_es.json`, ships so the whole
+path is exercised by tests rather than described.
+
+**What that does not mean.** The Spanish text is machine-authored and has never been read by a native
+speaker: it is plausible Spanish, not reviewed Spanish, and `Docs/ASSET_MANIFEST.csv` marks it exactly
+that way. It must be reviewed or replaced before anything claims Spanish support. Two smaller English
+leaks remain in the translated UI: the quality-tier names (`Low`/`Balanced`/`High`) and the tide state
+are content/domain values interpolated into translated sentences, so a Spanish build shows
+`Nivel de calidad: Balanced`.
+
+Subtitles are still absent, and honestly so: `subtitlesEnabled`/`subtitleSize` are carried in settings but
+there is no dialogue audio to caption yet. The remaining work is a native review, tier/tide names as
+localized keys, and a caption renderer for the first voiced content.
 
 ## KI-067 — runtime audio clips leaked on scene unload (found + fixed 2026-12-29)
 
