@@ -74,6 +74,8 @@ namespace Wayfinder.Presentation
 
         // Phase E4 (KI-069 / subtitles): the field-event prompt and the caption queue.
         Button _eventButton;
+        Text _eventLabel;
+        string _eventLabelText = string.Empty;
         readonly Queue<string> _captions = new Queue<string>();
         string _lastCaptionedEventId = string.Empty;
 
@@ -450,6 +452,7 @@ namespace Wayfinder.Presentation
                 new Vector2(.02f, .20f), new Vector2(.16f, .28f));
             AccessibleControl.Apply(_eventButton, "hud.event", _drivePanel.GetComponentInParent<Canvas>());
             _eventButton.onClick.AddListener(OnEventButton);
+            _eventLabel = _eventButton.GetComponentInChildren<Text>(true);
             _eventButton.gameObject.SetActive(false);
 
             _trialButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.trial", "Start trial"),
@@ -712,8 +715,12 @@ namespace Wayfinder.Presentation
             if (_eventButton.gameObject.activeSelf != show) _eventButton.gameObject.SetActive(show);
             if (!show) return;
 
-            var label = _eventButton.GetComponentInChildren<Text>();
-            if (label != null) label.text = EventActionLabel(def, availability);
+            string text = EventActionLabel(def, availability);
+            if (_eventLabel != null && _eventLabelText != text)
+            {
+                _eventLabelText = text;
+                _eventLabel.text = text;
+            }
             _eventButton.interactable = availability == FieldEventAvailability.Ready;
 
             // A hazard surge is an audio warning first; a subtitles reader gets it as a caption too.

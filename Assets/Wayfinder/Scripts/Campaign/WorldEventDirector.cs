@@ -118,11 +118,14 @@ namespace Wayfinder.Campaign
         /// </summary>
         public List<WorldEventDefinition> PlacedAndUnresolved()
         {
-            var result = new List<WorldEventDefinition>();
+            // Called from the HUD every frame, so the buffer is reused: consume it before the next call.
+            _placedScratch.Clear();
             foreach (var def in _definitions)
-                if (def.HasPosition && !def.IsTrial && !_completed.Contains(def.Id)) result.Add(def);
-            return result;
+                if (def.HasPosition && !def.IsTrial && !_completed.Contains(def.Id)) _placedScratch.Add(def);
+            return _placedScratch;
         }
+
+        readonly List<WorldEventDefinition> _placedScratch = new List<WorldEventDefinition>(16);
 
         /// <summary>Events with coordinates that have been resolved — the streamer hides their props.</summary>
         public bool HasAnyPosition
