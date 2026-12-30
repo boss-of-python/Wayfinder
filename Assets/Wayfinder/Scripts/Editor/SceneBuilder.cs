@@ -14,7 +14,7 @@ namespace Wayfinder.Editor
 {
     /// <summary>
     /// Deterministic scene generation (D-006, §14.2, §14.3): Bootstrap, Title, PhysicsTestGround,
-    /// VerticalSlice, and WorldShell using all 30 verified 3D streaming <c>.obj</c> assets backed by
+    /// VerticalSlice, and WorldShell using all 60 verified 3D streaming <c>.obj</c> assets backed by
     /// persistent serialized Unity <see cref="Mesh"/> assets. Menu: Tools → Wayfinder → Build Scenes.
     /// </summary>
     public static class SceneBuilder
@@ -43,7 +43,7 @@ namespace Wayfinder.Editor
                 new EditorBuildSettingsScene($"{ScenesDir}/WorldShell.unity", true)
             };
             AssetDatabase.SaveAssets();
-            Debug.Log("[Wayfinder] Scenes built with 30 verified 3D streaming meshes and registered in EditorBuildSettings.");
+            Debug.Log("[Wayfinder] Scenes built with 60 verified 3D streaming meshes and registered in EditorBuildSettings.");
         }
 
         static void NewScene(string name)

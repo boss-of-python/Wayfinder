@@ -135,7 +135,7 @@ def check_counts():
     count("recipes", len(recipes), 4)
     count("surfaces", len(surfaces), 11)
     count("biomes", len(biomes), 5)
-    count("streaming_assets", len(streaming_assets), 30)
+    count("streaming_assets", len(streaming_assets), 60)
 
     for biome in ("forest", "canyon", "city", "wetlands", "highlands"):
         count(f"landmarks.{biome}", len([l for l in landmarks if l["biome"] == biome]), 20)
@@ -580,6 +580,36 @@ REQUIRED_STREAMING_ASSET_IDS = [
     "env.prop.cargo_pallet_stack",
     "env.tree.highland_larch",
     "env.rock.basalt_column_cluster",
+    "env.city.ruined_midrise",
+    "env.city.gas_station_canopy",
+    "env.city.rusted_sedan_wreck",
+    "env.city.highway_gantry",
+    "env.city.bus_shelter",
+    "env.city.concrete_barrier",
+    "env.city.water_tower",
+    "env.city.collapsed_billboard",
+    "env.tree.forest_birch",
+    "env.tree.forest_deadwood",
+    "env.forest.ranger_cabin",
+    "env.forest.fallen_log_bridge",
+    "env.forest.timber_dock",
+    "env.rock.mossy_cluster",
+    "env.canyon.sandstone_arch",
+    "env.canyon.mesa_spire",
+    "env.canyon.mine_portal",
+    "env.canyon.wooden_trestle",
+    "env.canyon.drill_rig",
+    "env.canyon.route_signpost",
+    "env.wetlands.stilt_shack",
+    "env.wetlands.raised_boardwalk",
+    "env.wetlands.beached_boat",
+    "env.wetlands.sluice_gate",
+    "env.wetlands.reed_cluster",
+    "env.highlands.alpine_shelter",
+    "env.highlands.weather_radar_dome",
+    "env.highlands.avalanche_shed",
+    "env.highlands.ski_lift_pylon",
+    "env.tree.snow_pine",
 ]
 
 

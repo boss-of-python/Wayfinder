@@ -1111,3 +1111,54 @@ unknown code.
 Tests: 405/405 (+5). **Unverified:** that the Spanish reads well to a Spanish speaker (KI-066), that
 any of it fits on a phone screen — longer Spanish labels in fixed-width buttons are exactly the kind of
 thing only a device shows — and everything already open in KI-057/KI-064/KI-065.
+
+## 2026-12-27 (9) — Phase E1: the world stops being thirty shapes
+
+Phase E1 asked for one thing: real 3D models instead of a thin procedural stand-in set. The set went from
+**30 to 60** deterministic `.obj` assets — the original 30 rebuilt with detail geometry, plus **30 new biome
+set pieces** (8 City, 6 Forest, 6 Canyon, 5 Wetlands, 5 Highlands) — and, just as importantly, every one of
+them is now actually placed by the world rather than merely existing on disk.
+
+**Geometry.** `Tools/Art/generate_streaming_assets.py` gained five reusable `MeshBuilder` primitives
+(`add_beam`, `add_arch_band`, `add_railing`, `add_stairs`, `add_dish`) plus a shared wheel builder with
+spokes and tread lugs, and every original builder got a detail pass: fender flares, roof racks and
+roof-mounted spares on the four vehicle chassis, corrugated garage skins, guy wires and ladders on the relay
+and watchtower, plank decking and cross-bracing on the bridge spans, windows, sills and chimneys on the
+buildings, plate rings and domes on the industrial props, and layered canopy slabs on the conifers and larches.
+The new biome models are whole set pieces: a ruined mid-rise, gas-station canopy, rusted sedan wreck, highway
+gantry, bus shelter, jersey barrier, water tower and collapsed billboard for the City; birch, deadwood snag,
+ranger cabin, fallen-log bridge, timber dock and mossy boulder cluster for the Forest; sandstone arch, mesa
+spire, mine portal, wooden trestle, drill rig and route signpost for the Canyon; stilt shack, raised
+boardwalk, beached boat, sluice gate and reed cluster for the Wetlands; alpine shelter, weather-radar dome,
+avalanche shed, ski-lift pylon and snow pine for the Highlands.
+
+Budgets are the prompt's: hero vehicles and buildings are 250–900 triangles, props and trees 120–450, and
+every model is far under its `maxTrianglesLod0` bracket as well (the largest is 480 of 4,000). Output is still
+byte-stable pure ASCII, 1 unit = 1 m, +Z forward / +Y up, valid 1-based indices, no degenerate triangles.
+
+**The datum is now enforced by construction, not by luck.** Members built around a centre line poke half a
+thickness below the plane they start on, so five assets drifted 1–3 cm under Y = 0 after the detail pass while
+the Python verifier's tolerance still passed them. `MeshBuilder.snap_ground_datum()` slides a ground-datum mesh
+so its lowest vertex is exactly Y = 0 and **refuses** to do so for more than 10 cm (that would mean a builder
+placed geometry badly). The C# runtime verifier's 1 mm `ground_datum_y0` / `axle_center` tolerance is the one
+that decides, and all 60 assets now satisfy it.
+
+**Placed, not stored.** `StreamingAssetBindings` names all 30 new ids; `WorldScatterSurface.DefaultBiomeRules`
+grew from 2 species per biome to 4–6 (forest birch, deadwood, moss + cabin; canyon mesa, arch, signpost;
+city shelter, wreck, gantry; wetlands boat, stilt; highlands snow pine, lift, radar), and each biome's
+structures are reachable through a fixed set-piece rotation that `LandmarkAssetFor` / `WorldSiteAssetFor`
+also honour for authored names (`…midrise`, `…water_tower`, `…canopy`, `…cabin`, `…arch`, `…mine`, `…trestle`,
+`…stilt`, `…radar`, `…avalanche`, …). The existing live test that asserts *every* required asset is bound by
+gameplay code now runs at 60/60, so an asset cannot be added to the catalog without a real spawner.
+
+**Additive only.** No physics, controls, save-schema, economy, mission or LEVEL 0 change; the catalog is
+still `required: true` / `format: obj` / `license: Project-owned generated`, and `Docs/ASSET_MANIFEST.csv`
+now regenerates its 60 mesh-provenance rows (8 columns, sha256 + triangle count + pivot) from the generator so
+the manifest cannot drift from the bytes.
+
+Tests: 407/407 (+2: biome species/structure distinctness and set-piece datum/budget checks), `validate_content.py`
+0 errors / 0 warnings, `12/12` Unity assemblies type-checked. **Unverified:** nobody has looked at these meshes
+in a running build. Silhouette quality, how the new scatter densities feel to drive through, and whether the
+extra ~30 instances per chunk cost frame time are all bench questions — they need the APK installed on the
+Moto G45 (`Docs/DEVICE_CHECKLIST.md`, REM-003/REM-005). The triangle counts above are model facts, not
+frame-rate claims.

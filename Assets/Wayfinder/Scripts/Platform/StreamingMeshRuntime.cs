@@ -10,7 +10,7 @@ using Wayfinder.World;
 namespace Wayfinder.Platform
 {
     /// <summary>
-    /// Shared Unity runtime &amp; editor mesh loader and vehicle/world model binder for the 30 verified
+    /// Shared Unity runtime &amp; editor mesh loader and vehicle/world model binder for the 60 verified
     /// 3D streaming assets (§14.2, §14.3). Lives in <c>Wayfinder.Platform</c> so <see cref="WorldStreamer"/>,
     /// <c>Wayfinder.Presentation</c>, and <c>Wayfinder.Editor</c> all share one single cached mesh pipeline
     /// with zero duplicate geometry in memory and zero circular assembly dependencies.

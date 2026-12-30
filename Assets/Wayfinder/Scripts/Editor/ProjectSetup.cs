@@ -14,7 +14,7 @@ namespace Wayfinder.Editor
         public const string ControlsOutputPath = "Assets/Wayfinder/Resources/WayfinderControls.json";
         /// <summary>Runtime copies of the campaign catalog; CampaignHost loads them as TextAssets.</summary>
         public const string CampaignContentResourcesDir = "Assets/Wayfinder/Resources/Content";
-        /// <summary>Runtime TextAsset copies of the 30 3D streaming meshes for synchronous Android/iOS loading.</summary>
+        /// <summary>Runtime TextAsset copies of the 60 3D streaming meshes for synchronous Android/iOS loading.</summary>
         public const string StreamingModelsResourcesDir = "Assets/Wayfinder/Resources/StreamingModels";
         /// <summary>Pre-baked persistent Unity Mesh assets serialized directly into scenes &amp; player builds.</summary>
         public const string StreamingMeshesResourcesDir = "Assets/Wayfinder/Resources/StreamingModels/Meshes";
@@ -143,7 +143,7 @@ namespace Wayfinder.Editor
         }
 
         /// <summary>
-        /// Verifies that all 30 required 3D streaming mesh assets exist under Assets/StreamingAssets/Models/
+        /// Verifies that all 60 required 3D streaming mesh assets exist under Assets/StreamingAssets/Models/
         /// and match the canonical manifest (streaming_assets.json) in SHA-256, triangle budget and bounds.
         /// </summary>
         [MenuItem("Tools/Wayfinder/Verify 3D Streaming Assets")]

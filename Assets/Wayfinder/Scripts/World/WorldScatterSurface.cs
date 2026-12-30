@@ -100,27 +100,42 @@ namespace Wayfinder.World
             WorldBiome.Forest => new[]
             {
                 ScatterRules.Trees("scatter.forest.pine", 101, spacingMeters: 7f, density: 0.45f),
-                new ScatterRules("scatter.forest.boulder", 102, 16f, 0.30f, 34f, 0.5f, WorldConstants.TerrainMaxY, 2.5f)
+                new ScatterRules("scatter.forest.boulder", 102, 16f, 0.30f, 34f, 0.5f, WorldConstants.TerrainMaxY, 2.5f),
+                ScatterRules.Trees("scatter.forest.birch", 103, spacingMeters: 6f, density: 0.30f),
+                new ScatterRules("scatter.forest.deadwood", 104, 12f, 0.12f, 30f, 0.5f, WorldConstants.TerrainMaxY, 2.0f),
+                new ScatterRules("scatter.forest.moss", 105, 18f, 0.20f, 34f, 0.5f, WorldConstants.TerrainMaxY, 2.5f),
+                new ScatterRules("scatter.forest.cabin", 106, 64f, 0.05f, 12f, 0.5f, WorldConstants.TerrainMaxY, 8f)
             },
             WorldBiome.Canyon => new[]
             {
                 new ScatterRules("scatter.canyon.hoodoo", 201, 20f, 0.32f, 35f, 0.5f, WorldConstants.TerrainMaxY, 3.5f),
-                new ScatterRules("scatter.canyon.scrub", 202, 10f, 0.38f, 26f, 0.5f, WorldConstants.TerrainMaxY, 2.0f)
+                new ScatterRules("scatter.canyon.scrub", 202, 10f, 0.38f, 26f, 0.5f, WorldConstants.TerrainMaxY, 2.0f),
+                new ScatterRules("scatter.canyon.mesa", 203, 72f, 0.06f, 18f, 0.5f, WorldConstants.TerrainMaxY, 8f),
+                new ScatterRules("scatter.canyon.arch", 204, 88f, 0.05f, 20f, 0.5f, WorldConstants.TerrainMaxY, 10f),
+                new ScatterRules("scatter.canyon.signpost", 205, 44f, 0.10f, 22f, 0.5f, WorldConstants.TerrainMaxY, 2f)
             },
             WorldBiome.City => new[]
             {
                 new ScatterRules("scatter.city.barrier", 301, 16f, 0.28f, 20f, 0.5f, WorldConstants.TerrainMaxY, 2.5f),
-                ScatterRules.Trees("scatter.city.birch", 302, spacingMeters: 8f, density: 0.35f)
+                ScatterRules.Trees("scatter.city.birch", 302, spacingMeters: 8f, density: 0.35f),
+                new ScatterRules("scatter.city.shelter", 303, 56f, 0.08f, 10f, 0.5f, WorldConstants.TerrainMaxY, 4f),
+                new ScatterRules("scatter.city.wreck", 304, 40f, 0.10f, 14f, 0.5f, WorldConstants.TerrainMaxY, 3f),
+                new ScatterRules("scatter.city.gantry", 305, 80f, 0.05f, 10f, 0.5f, WorldConstants.TerrainMaxY, 6f)
             },
             WorldBiome.Wetlands => new[]
             {
                 ScatterRules.Trees("scatter.wetlands.cypress", 401, spacingMeters: 8f, density: 0.38f),
-                new ScatterRules("scatter.wetlands.reeds", 402, 8f, 0.48f, 16f, 0.2f, 60f, 1.5f)
+                new ScatterRules("scatter.wetlands.reeds", 402, 8f, 0.48f, 16f, 0.2f, 60f, 1.5f),
+                new ScatterRules("scatter.wetlands.boat", 403, 60f, 0.06f, 8f, 0.2f, 30f, 4f),
+                new ScatterRules("scatter.wetlands.stilt", 404, 84f, 0.05f, 8f, 0.2f, 30f, 6f)
             },
             _ => new[]
             {
                 ScatterRules.Trees("scatter.highlands.spruce", 501, spacingMeters: 8f, density: 0.34f),
-                new ScatterRules("scatter.highlands.granite", 502, 16f, 0.34f, 36f, 0.5f, WorldConstants.TerrainMaxY, 2.5f)
+                new ScatterRules("scatter.highlands.granite", 502, 16f, 0.34f, 36f, 0.5f, WorldConstants.TerrainMaxY, 2.5f),
+                ScatterRules.Trees("scatter.highlands.snowpine", 503, spacingMeters: 9f, density: 0.22f),
+                new ScatterRules("scatter.highlands.lift", 504, 96f, 0.04f, 26f, 0.5f, WorldConstants.TerrainMaxY, 10f),
+                new ScatterRules("scatter.highlands.radar", 505, 96f, 0.03f, 14f, 0.5f, WorldConstants.TerrainMaxY, 8f)
             }
         };
 
