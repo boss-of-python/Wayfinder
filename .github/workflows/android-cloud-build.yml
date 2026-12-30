@@ -2,14 +2,11 @@
 # Manual only: Actions tab -> "Android APK (free cloud build)" -> Run workflow.
 name: Android APK (free cloud build)
 
+# Build.yaml is the push-triggered APK job (job name "Build Wayfinder-dev.apk", which the PR checks and
+# Docs/ANDROID_CLOUD_BUILD.md name). This workflow is the manual fallback only — two workflows building an
+# APK on every push to main wasted runner minutes and produced two APKs for the same commit (issue A7).
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - 'arena/**'
-    paths-ignore:
-      - 'Docs/**'
 
 permissions:
   contents: read

@@ -123,9 +123,12 @@ namespace Wayfinder.Platform
             }
         }
 
+        int _solidCollidersInChunk;
+
         void SpawnChunk(int cx, int cz)
         {
             DespawnChunk(cx, cz);
+            _solidCollidersInChunk = 0;
             float originX = cx * WorldConstants.ChunkSizeMeters;
             float originZ = cz * WorldConstants.ChunkSizeMeters;
 
@@ -172,10 +175,19 @@ namespace Wayfinder.Platform
                     continue;
 
                 var points = ScatterPlacer.PlaceChunk(cx, cz, rules, ScatterSurface);
+                // A2: solid props stop the rig now. The rule (and its per-chunk budget) is engine-free and
+                // unit-tested; spread the budget over the whole chunk instead of clustering it at the start.
+                bool solid = ScatterColliderRules.IsSolid(scatterDef);
+                int stride = solid && points.Count > ScatterColliderRules.MaxSolidCollidersPerChunk
+                    ? points.Count / ScatterColliderRules.MaxSolidCollidersPerChunk
+                    : 1;
                 for (int i = 0; i < points.Count; i++)
                 {
                     var p = points[i];
-                    var prop = StreamingMeshRuntime.InstantiateModel(scatterDef, PropMaterial, root.transform, addBoxCollider: false);
+                    bool collides = solid && i % stride == 0 &&
+                                    ScatterColliderRules.ShouldAttachCollider(scatterDef, _solidCollidersInChunk) ;
+                    if (collides) _solidCollidersInChunk++;
+                    var prop = StreamingMeshRuntime.InstantiateModel(scatterDef, PropMaterial, root.transform, addBoxCollider: collides);
                     prop.name = $"{rules.SpeciesId}_{p.CandidateIndex}";
                     prop.transform.position = new Vector3(p.X, p.Y, p.Z);
                     prop.transform.rotation = Quaternion.Euler(0f, p.YawDegrees, 0f);
@@ -201,7 +213,11 @@ namespace Wayfinder.Platform
                     {
                         var prop = placed[i];
                         if (!_catalog.TryGetValue(prop.AssetId, out var def)) continue;
-                        var go = StreamingMeshRuntime.InstantiateModel(def, PropMaterial, root.transform, addBoxCollider: false);
+                        // A2: a micro-place's shed or canopy post must stop the rig too, under the same
+                        // per-chunk budget as the scatter.
+                        bool solidProp = ScatterColliderRules.ShouldAttachCollider(def, _solidCollidersInChunk);
+                        if (solidProp) _solidCollidersInChunk++;
+                        var go = StreamingMeshRuntime.InstantiateModel(def, PropMaterial, root.transform, addBoxCollider: solidProp);
                         go.name = $"{plan.Id}_{i}_{prop.AssetId}";
                         go.transform.position = new Vector3(prop.X, prop.Y, prop.Z);
                         go.transform.rotation = Quaternion.Euler(0f, prop.YawDegrees, 0f);
@@ -329,11 +345,25 @@ namespace Wayfinder.Platform
 
         void DespawnChunk(int cx, int cz)
         {
-            if (_activeObjects.TryGetValue((cx, cz), out var go))
-            {
-                if (go != null) DestroyImmediate(go);
-                _activeObjects.Remove((cx, cz));
-            }
+            if (!_activeObjects.TryGetValue((cx, cz), out var go)) return;
+            _activeObjects.Remove((cx, cz));   // note: the mesh is about to die with the object
+            if (go == null) return;
+
+            // A1: the heightfield mesh is built for this chunk alone, so nothing else will ever free it.
+            // Destroying only the GameObject leaked one mesh per chunk crossing.
+            var filter = go.GetComponent<MeshFilter>();
+            if (filter != null && filter.sharedMesh != null) DestroyObject(filter.sharedMesh);
+
+            // A1: DestroyImmediate in play mode stalls the frame and is not safe during physics callbacks.
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+
+        static void DestroyObject(Object target)
+        {
+            if (target == null) return;
+            if (Application.isPlaying) Destroy(target);
+            else DestroyImmediate(target);
         }
 
         void OnDestroy()

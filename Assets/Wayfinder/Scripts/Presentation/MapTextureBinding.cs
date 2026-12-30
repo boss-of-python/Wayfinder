@@ -8,7 +8,8 @@ namespace Wayfinder.Presentation
     /// Uploads the engine-free <see cref="MapRaster"/> into a Texture2D (RGBA32, no mips, sRGB).
     /// The raster's rows are already bottom-up, so the bytes go to the GPU verbatim. Uploads only
     /// when <see cref="MapRaster.Version"/> changed.
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class MapTextureBinding : IDisposable
     {
@@ -51,7 +52,8 @@ namespace Wayfinder.Presentation
     /// within a per-frame cell budget (a vista reveal spreads over a few frames), uploads at most
     /// every <see cref="UploadIntervalSeconds"/> while cells are still queued, and rebuilds markers
     /// at 4 Hz. Uses unscaled time because the map screen pauses the simulation (timeScale 0).
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class MapPresenter : IDisposable
     {

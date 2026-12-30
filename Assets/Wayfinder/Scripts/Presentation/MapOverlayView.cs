@@ -21,7 +21,8 @@ namespace Wayfinder.Presentation
     /// <see cref="ExplorationMap"/> / <see cref="MapScreenModel"/>; this view only lays out icons and
     /// forwards pointer events to <see cref="MapGestureRecognizer"/>. The caller pauses the
     /// simulation while it is open (AppState MapPaused, §9).
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class MapOverlayView : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler, IScrollHandler
     {

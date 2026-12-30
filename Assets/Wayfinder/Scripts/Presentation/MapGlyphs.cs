@@ -10,7 +10,8 @@ namespace Wayfinder.Presentation
     /// needs no art assets. Shapes stay distinguishable without colour (§19 colour-blind support):
     /// squares = safe hubs, discs = discovered/objective, rings = unconfirmed/search areas,
     /// arrow = you, diamond = your markers.
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public static class MapGlyphs
     {
