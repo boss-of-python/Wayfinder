@@ -217,7 +217,8 @@ namespace Wayfinder.Campaign
             new MapLegendEntry(MapMarkerKind.RelayOffline, "Relay mast"),
             new MapLegendEntry(MapMarkerKind.Objective, "Objective"),
             new MapLegendEntry(MapMarkerKind.ObjectiveArea, "Search area"),
-            new MapLegendEntry(MapMarkerKind.Waypoint, "Your marker")
+            new MapLegendEntry(MapMarkerKind.Waypoint, "Your marker"),
+            new MapLegendEntry(MapMarkerKind.FieldEvent, "Field event (winch, drone, surge)")
         };
 
         public static MapScreenModel Build(ExplorationMap map, int selectedIndex = -1, MapScreenModel into = null)
@@ -382,6 +383,10 @@ namespace Wayfinder.Campaign
                     break;
                 case MapMarkerKind.Waypoint:
                     m.SelectionBody = "Your marker" + (marker.Tracked ? " · route target" : string.Empty) + where;
+                    break;
+                case MapMarkerKind.FieldEvent:
+                    m.SelectionBody = marker.Label + (marker.RadiusMeters > 0f
+                        ? " — somewhere inside the search area" : string.Empty) + where;
                     break;
             }
         }

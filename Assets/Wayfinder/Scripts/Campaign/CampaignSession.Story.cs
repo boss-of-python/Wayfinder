@@ -75,6 +75,30 @@ namespace Wayfinder.Campaign
         /// <summary>Relic-set completion hook: one journal entry per biome set.</summary>
         internal void OnStoryRelicSetCompleted(string biome) => UnlockStory(StoryTriggerType.RelicSetCompleted, biome);
 
+        /// <summary>Resolved radar radius (Radar I 140 m / Radar II 220 m) — what the sensor can hear.</summary>
+        public float ResolvedSignalRadiusM => ResolveStats().SignalRadiusM;
+
+        /// <summary>
+        /// Every placed field event today's rotation is offering across all five biomes, unresolved ones only.
+        /// Used by the map and the streamer, which both need the world's events regardless of where the rig is.
+        /// </summary>
+        public List<WorldEventDefinition> ActiveWorldEventsAcrossBiomes()
+        {
+            var result = new List<WorldEventDefinition>();
+            int completedMissions = Missions.CompletedCodeSet.Count;
+            for (int biome = 0; biome <= (int)WorldBiome.Highlands; biome++)
+            {
+                var active = WorldEvents.ActiveFor((WorldBiome)biome, WorldEventDay, completedMissions);
+                for (int i = 0; i < active.Count; i++)
+                {
+                    var def = active[i];
+                    if (!def.HasPosition || def.IsTrial || WorldEvents.IsCompleted(def.Id)) continue;
+                    result.Add(def);
+                }
+            }
+            return result;
+        }
+
         /// <summary>Events a biome is offering right now (deterministic in day, biome and progress).</summary>
         public IReadOnlyList<WorldEventDefinition> ActiveWorldEvents(WorldBiome biome) =>
             WorldEvents.ActiveFor(biome, WorldEventDay, Missions.CompletedCodes.Count());
@@ -154,5 +178,40 @@ namespace Wayfinder.Campaign
 
         /// <summary>How many optional events the player has resolved (trials included).</summary>
         public int CompletedWorldEventCount => WorldEvents.CompletedCount;
+
+        /// <summary>
+        /// Every placed, unresolved field event in the world (Phase E4, KI-069) — what the streamer may build
+        /// props for. Pure and allocation-light: the list is the director's own.
+        /// </summary>
+        public IReadOnlyList<WorldEventDefinition> PlacedWorldEvents() => WorldEvents.PlacedAndUnresolved();
+
+        /// <summary>
+        /// The nearest placed event the rig can actually act on, or null. Used by the HUD prompt; the rules
+        /// (range, winch requirement, already-resolved) live in <see cref="WorldEventInteractionRules"/>.
+        /// </summary>
+        public WorldEventDefinition NearestFieldEvent(float x, float z, out FieldEventAvailability availability)
+        {
+            availability = FieldEventAvailability.NotPlaced;
+            WorldEventDefinition best = null;
+            float bestDistance = float.PositiveInfinity;
+            bool hasWinch = HasWinch;
+            foreach (var def in WorldEvents.PlacedAndUnresolved())
+            {
+                float distance = WorldEventInteractionRules.DistanceTo(def, x, z);
+                var state = WorldEventInteractionRules.Evaluate(def, distance, hasWinch, alreadyResolved: false);
+                if (state == FieldEventAvailability.TooFar || state == FieldEventAvailability.NotPlaced) continue;
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = def;
+                availability = state;
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Whether the active rig has a winch module fitted (research tier 3 or 15), which is what makes a
+        /// winch obstacle an actionable prompt instead of a teaser.
+        /// </summary>
+        public bool HasWinch => !string.IsNullOrEmpty(Research.ModuleInSlot(ModuleSlot.Winch));
     }
 }

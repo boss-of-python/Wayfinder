@@ -144,6 +144,33 @@ runtime surface. What to look for, driving one loop per biome:
 - [ ] Nothing here may ask for an account, a network connection or a purchase — the whole layer is local
       content.
 
+### 3e. Field events in the world, road grip, captions (Phase E4)
+
+Field events are no longer journal-only: the rig must physically reach a prop. Five winch obstacles, four
+hazard surges and four supply drones are placed across the island; each biome offers two.
+
+- [ ] Drive to a supply drone (a blue-grey pod with a solar mast) or a creek gauge. Within ~22 m a button
+      appears above the drive panel: **Recover drone** / **Read gauge**. Driving away hides it again.
+- [ ] Tap it: the event resolves exactly once, the journal records it, and the button disappears. It must not
+      reappear after a reload.
+- [ ] Reach a winch obstacle (a fallen log bridge across the track). With **no winch module** researched the
+      button shows **Winch required** and is greyed out — that is correct, not a bug. Fit the winch and it
+      becomes **Winch obstacle** and pays out.
+- [ ] Open the map: field events appear as blue rings named "Field event". Inside ~45 m of one you get the
+      true point; further out only a search area is drawn — the map must not become a GPS.
+- [ ] Road grip (A3): in Meridian Ruins drive along the tarmac, then across the shoulder onto broken
+      asphalt while braking and turning. The rig must feel noticeably less planted off the road. Repeat in
+      Frostline (ploughed snow vs scree) and the Wetlands (gravel track vs shallow mud — mud must still be
+      the worst surface; a hazard always beats the road override).
+- [ ] Subtitles (Settings, default **on**): the tide toggle row moved to the right column; the new
+      **Subtitles & captions** row sits on the left. With it on, attaching and releasing the winch and
+      approaching a hazard surge each show a short banner. With it off, no caption banners appear — the
+      radio logs still live in the Journal, and nothing is lost.
+- [ ] Switch the language to Spanish (if shipped) and confirm the caption and event buttons read as Spanish,
+      not English and not a raw key.
+
+---
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not

@@ -519,14 +519,20 @@ relief to it:
 **Still open:** nobody has driven the corrected terrain on a device, so whether the re-authored POIs sit
 nicely on the ground, and how the new relief feels, remain bench questions (REM-003/REM-005).
 
-## KI-069 — Phase E3 field events have no in-world props yet
+## KI-069 — Phase E3 field events have no in-world props yet — **RESOLVED (code complete, device pending)**
 
-`world_events.json` ships 18 optional events (winch obstacles, hazard surges, supply drones, Frontier
-Trials) with rewards, idempotent `reward.event.<id>` keys and journal entries, and the reward/rotation
-paths are covered by `StoryAndWorldEventTests`. Only the Frontier Trials are reachable in play (the HUD
-trial timer button). The other three types need prop anchors placed per biome and a proximity trigger in
-`VerticalSliceDriver`; until then they are content that nothing in the world points at. Not a softlock and
-not a balance change — purely an unfinished affordance.
+Resolved 2026-12-27 (Phase E4). All thirteen non-trial events (5 winch obstacles, 4 hazard surges, 4 supply
+drones) now author `position {x, z}` in `world_events.json`, inside their own biome, >= 40 m from every garage
+apron and within 120 m of an authored, drivable site (checked by `validate_content.py` and by
+`PhaseE4FieldEventsAndGripTests`, which also asserts `WorldHydrology.NearestBiome` agrees). The streamer spawns
+one verified prop per placed, unresolved event anchored in the chunk (`env.forest.fallen_log_bridge` with a
+`WinchAnchor`, `env.prop.solar_beacon_pod`, `env.prop.creek_gauge`), parented to the chunk so unload removes it
+with no extra bookkeeping. Supply drones feed the passive `SensorLoop` and the map (exact position only inside
+the 45 m bearing radius, a search area beyond it, nothing outside radar range); the HUD grows one field-event
+action button that resolves the event through `CampaignSession.CompleteWorldEvent` — pay-once via the reward
+ledger — and honestly says "winch required" when the rig has no winch module.
+**Device pending:** nobody has driven to a prop, winched a log, or seen the button on a phone
+(`Docs/DEVICE_CHECKLIST.md` §3e).
 
 ## KI-070 — `shortcut.forest.rockfall` is drawn but nothing grants it
 
@@ -535,4 +541,14 @@ end to end, but no mission, site or upgrade in the content sets that infrastruct
 permanent scenery in play. It sits 25 m off the forest relay so it never blocks a drivable road. Either a
 mission should grant the flag (a content change, so it needs the economy/balance review) or the prop should be
 dropped; until then the registration is a proof of wiring, not a mechanic.
+
+## A3 (road vs off-road grip) — **RESOLVED (code complete, device pending)**
+
+Resolved 2026-12-27 (Phase E4). `World/RoadSurfaceResolver.cs` answers the grip per contact point: inside the
+authored corridor (<= 6 m of the road edge) the biome's road surface (tarmac in Meridian Ruins, gravel tracks in
+Forest/Canyon/Wetlands, ploughed snow in Frostline), outside it the biome's off-road ground (grass, sand,
+broken asphalt, shallow mud, scree). `WorldStreamer.SurfaceAt` feeds it from the route graph, and
+`VehicleController.SurfaceOverride` consults it only when the wheel hit no hazard volume — deep mud, water and
+ice always win. With no streamer (the LEVEL 0 slice, `PhysicsTestGround`) no override is wired and behaviour is
+unchanged. **Device pending:** whether the grip difference actually reads through the wheel — nobody has felt it.
 

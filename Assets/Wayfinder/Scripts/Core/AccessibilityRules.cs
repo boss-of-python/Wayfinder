@@ -99,6 +99,8 @@ namespace Wayfinder.Core
             new Entry("title.new_game", "a11y.title.new_game"),
             new Entry("title.continue", "a11y.title.continue"),
             new Entry("settings.contrast", "a11y.settings.contrast"),
+            new Entry("settings.subtitles", "a11y.settings.subtitles"),
+            new Entry("hud.event", "a11y.hud.event", "a11y.hud.event.hint"),
             new Entry("settings.audio", "a11y.settings.audio", "a11y.settings.audio.hint"),
             new Entry("settings.language", "a11y.settings.language", "a11y.settings.language.hint"),
         };

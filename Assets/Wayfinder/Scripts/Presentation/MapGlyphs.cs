@@ -45,6 +45,7 @@ namespace Wayfinder.Presentation
                     return Ring;
                 case MapMarkerKind.ObjectiveArea: return WideRing;
                 case MapMarkerKind.Waypoint: return Diamond;
+                case MapMarkerKind.FieldEvent: return Ring;
                 default: return Disc;
             }
         }
@@ -70,6 +71,7 @@ namespace Wayfinder.Presentation
                 case MapMarkerKind.ObjectiveArea:
                     return new Color(.80f, .24f, .16f);
                 case MapMarkerKind.Waypoint: return new Color(.70f, .24f, .67f);
+                case MapMarkerKind.FieldEvent: return new Color(.35f, .62f, .86f);
                 default: return Color.white;
             }
         }

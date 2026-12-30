@@ -259,6 +259,14 @@ namespace Wayfinder.Simulation
         public void RefuelFully() => _fuelLiters = FuelCapacityLiters;
         public void SetFuel(float liters) => _fuelLiters = MathUtil.Clamp(liters, 0f, FuelCapacityLiters);
         public void SetSurfaceAtWheel(int index, SurfaceType surface) => _surfaces[index] = surface;
+
+        /// <summary>
+        /// Phase E4 (A3): where the rig is asked what the ground under a contact point really is. Wired by
+        /// <c>VerticalSliceDriver</c> only when a streamed world with an authored route graph is present, so
+        /// the slice and the physics test ground keep their labelled behaviour unchanged. Hazard volumes
+        /// (deep mud, water) always win over this answer.
+        /// </summary>
+        public Func<float, float, SurfaceType> SurfaceOverride;
         public void SetEngineOn(bool on)
         {
             _engineOn = on;
@@ -497,8 +505,19 @@ namespace Wayfinder.Simulation
                 _grounded[i] = true;
                 groundSum += hit.point.y;
                 groundedCount++;
+                bool hazard = false;
                 if (hit.collider != null && hit.collider.TryGetComponent<SurfaceLabel>(out var label))
+                {
                     _surfaces[i] = label.surface;
+                    hazard = label.surface == SurfaceType.DeepMud || label.surface == SurfaceType.ShallowMud ||
+                             label.surface == SurfaceType.Ice;
+                }
+                // A3: outside a hazard volume, ask the world what the ground is (road vs off-road grip).
+                if (!hazard && SurfaceOverride != null)
+                {
+                    var overridden = SurfaceOverride(hit.point.x, hit.point.z);
+                    if (overridden != SurfaceType.DeepMud) _surfaces[i] = overridden;
+                }
             }
             _groundHeightY = groundedCount > 0 ? groundSum / groundedCount
                 : transform.position.y - spec.WheelRadiusM - spec.SuspensionTravelM * .5f;

@@ -1416,3 +1416,52 @@ longer denies the host exists.
 cost on a Moto G45, and no device has confirmed that a pine now actually stops the rig or that a lifted rig's
 suspension audio tracks the bump correctly (`Docs/DEVICE_CHECKLIST.md` §3c/§5).
 
+## 2026-12-27 (16) — Phase E4: the events leave the journal, the road finds its edge, cues get captions
+
+Three pieces, all additive. Save format unchanged (one new bool in `SettingsFile`, defaulted, absent from old
+saves is fine); LEVEL 0 pixel parity in `VerticalSlice` unchanged because no streamer means no surface
+resolver and no props.
+
+**KI-069 — all thirteen field events are now playable in the world (Resolved, code complete).** Every non-trial
+event in `world_events.json` carries `position {x, z}`: inside its own biome, >= 40 m from the garage apron,
+within 120 m of an authored drivable site. `validate_content.py` enforces those three rules against the real
+`garages.json`/`sites.json`, so a future edit that drifts an event into the sea fails the content gate rather
+than the player's expedition. `WorldEventDirector` parses the position optionally (`HasPosition`), which keeps
+the five trials and any legacy content working. `Campaign/WorldEventInteractionRules.cs` is engine-free and
+owns the whole interaction contract: 22 m survey range for drones and surges, 30 m for a winch obstacle, the
+`Ready / TooFar / NeedsWinch / AlreadyResolved / NotPlaced` answer, prop ids and whether the prop is solid.
+`WorldStreamer` takes an injected `FieldEventsProvider`, spawns one prop per placed-and-unresolved event
+parented to its chunk, and hands obstacles a `WinchAnchor` — so a fallen log is a real winch target and the
+chunk unload takes the prop with it (no leak, no bookkeeping). Supply drones feed `SensorScan`, giving the same
+honesty the relic layer already had: a bearing inside 45 m, a search area beyond it, nothing out of range.
+`MapLayers.WorldEvents` (bit 64) puts them on the map with their own glyph, colour, legend entry and selection
+text. In the HUD one button names the nearest available event and calls `CampaignSession.CompleteWorldEvent`;
+it disables itself with "Winch required" when the rig has no winch module and pays exactly once through the
+existing reward ledger.
+
+**A3 — road surface vs off-road surface (Resolved, code complete).** `World/RoadSurfaceResolver.cs` is
+engine-free: within 6 m of an authored road edge the surface is the biome's road (intact asphalt in Meridian
+Ruins, gravel in Forest/Canyon/Wetlands, ploughed snow in Frostline), outside it the biome's ground (grass,
+sand, broken asphalt, shallow mud, scree). Steady state allocates nothing. `WorldStreamer.DistanceToRoadEdgeMeters`
+computes the distance once per wheel contact against the route polylines, and `VehicleController.SurfaceOverride`
+applies the answer **only** when the contact hit no hazard volume — water, deep mud and ice still win, because
+they are labels on the terrain, not decisions for a road graph. `VerticalSliceDriver` wires the override only
+when a route graph actually exists, so `PhysicsTestGround` and the LEVEL 0 slice behave exactly as before.
+The audit's objection ("needs a road mask per chunk") is answered without a mask: the authored polylines *are*
+the mask, and the resolver is cheap enough to ask per contact.
+
+**Subtitles.** `SettingsFile.subtitlesEnabled` (already persisted, default on) is now a real Settings row,
+localized in English and Spanish, listed in `AccessibleControls.All`. When it is on, brief non-modal captions
+cover the non-speech cues that previously had none — winch attached, winch released, hazard surge approaching —
+queued one at a time behind gameplay toasts and dropped entirely when the toggle is off. When it is off the
+radio logs stay in the Journal; nothing is hidden, only unspoken.
+
+Tests: 465/465 (+10 `PhaseE4FieldEventsAndGripTests`): every non-trial event has a position, sits in its own
+biome and clears the garage apron; positions stay optional for legacy content; a drone within radar is sensed
+and goes silent once resolved; a winch obstacle refuses without a winch, pays once, and stays resolved after a
+reload; every event prop id is in the shipped catalog; road and off-road differ in all five biomes and the
+biome mapping is exact; hazards beat the road override; authored route nodes resolve as on-road; the subtitles
+toggle round-trips through the save with en/es keys present; field events appear on the map only where the
+sensor would see them.
+**Unverified on device:** nobody has driven to a prop, felt the grip difference, or read a caption on a phone
+(`Docs/DEVICE_CHECKLIST.md` §3e).
