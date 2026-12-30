@@ -22,10 +22,10 @@ namespace Wayfinder.Tests
         public void TearDown() => DeleteRoot(_tempRoot);
 
         [Test]
-        public void CanonicalCatalogHasExactlyThirtyRequired3DStreamingAssets()
+        public void CanonicalCatalogHasExactlySixtyRequired3DStreamingAssets()
         {
             Assert.IsTrue(CampaignContent.RequiredFiles.Contains("streaming_assets.json"));
-            Assert.AreEqual(30, StreamingAssetCatalog.RequiredAssetCount);
+            Assert.AreEqual(60, StreamingAssetCatalog.RequiredAssetCount);
             Assert.AreEqual(StreamingAssetCatalog.RequiredAssetCount, Content.StreamingAssets.Count);
             foreach (string requiredId in StreamingAssetCatalog.RequiredAssetIds)
             {
@@ -42,7 +42,7 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void AllThirtyStreamingAssetsExistOnDiskAndProduceValidFlattenedMeshBuffers()
+        public void AllSixtyStreamingAssetsExistOnDiskAndProduceValidFlattenedMeshBuffers()
         {
             var loaded = StreamingAssetCatalog.LoadAllAndVerifyFromDisk(Content.StreamingAssets, StreamingAssetsDir);
             Assert.AreEqual(StreamingAssetCatalog.RequiredAssetCount, loaded.Count);
@@ -140,7 +140,7 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void AllThirtyRequiredAssetsAreActivelyBoundAcrossVehiclesWorldAndBiomes()
+        public void AllSixtyRequiredAssetsAreActivelyBoundAcrossVehiclesWorldAndBiomes()
         {
             var bound = StreamingAssetBindings.CollectAllBoundAssetIds();
             Assert.AreEqual(StreamingAssetCatalog.RequiredAssetCount, bound.Count,
@@ -153,6 +153,69 @@ namespace Wayfinder.Tests
                     $"Required 3D asset '{requiredId}' is not bound in StreamingAssetBindings");
                 Assert.IsTrue(Content.StreamingAssets.ContainsKey(requiredId),
                     $"Required 3D asset '{requiredId}' missing from Content.StreamingAssets");
+            }
+        }
+
+        [Test]
+        public void EveryBiomeMixesSeveralDistinctStreamingSpeciesAndStructures()
+        {
+            // Phase E1: no biome may fall back to a single silhouette pair. Each biome must have at
+            // least 4 scatter species, all bound to distinct verified assets, and at least 3 distinct
+            // structure set pieces that the world can place.
+            foreach (WorldBiome biome in Enum.GetValues(typeof(WorldBiome)))
+            {
+                var rules = WorldScatterSurface.DefaultBiomeRules(biome);
+                Assert.GreaterOrEqual(rules.Length, 4, $"{biome} has too few scatter species");
+
+                var species = new HashSet<string>(StringComparer.Ordinal);
+                var assets = new HashSet<string>(StringComparer.Ordinal);
+                var layers = new HashSet<int>();
+                foreach (var rule in rules)
+                {
+                    Assert.IsTrue(species.Add(rule.SpeciesId), $"{biome} repeats species '{rule.SpeciesId}'");
+                    Assert.IsTrue(layers.Add(rule.LayerId), $"{biome} repeats scatter layer {rule.LayerId}");
+                    string assetId = StreamingAssetBindings.ScatterSpeciesAssetFor(rule.SpeciesId);
+                    Assert.IsTrue(Content.StreamingAssets.ContainsKey(assetId),
+                        $"{biome} species '{rule.SpeciesId}' resolved to unknown asset '{assetId}'");
+                    assets.Add(assetId);
+                }
+
+                Assert.GreaterOrEqual(assets.Count, 4, $"{biome} does not use at least 4 distinct meshes");
+
+                var pieces = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < 6; i++)
+                {
+                    string piece = StreamingAssetBindings.StructureSetPieceFor(biome, i);
+                    pieces.Add(piece);
+                    Assert.IsTrue(Content.StreamingAssets.ContainsKey(piece),
+                        $"{biome} set piece {i} resolved to unknown asset '{piece}'");
+                }
+
+                Assert.GreaterOrEqual(pieces.Count, 3, $"{biome} has too few distinct structure set pieces");
+
+                // Rotation must be stable: the same index always returns the same piece.
+                Assert.AreEqual(StreamingAssetBindings.StructureSetPieceFor(biome, 2),
+                    StreamingAssetBindings.StructureSetPieceFor(biome, 2));
+            }
+        }
+
+        [Test]
+        public void BiomeSetPiecesUseGroundDatumAndSitInsideTheirTriangleBudgets()
+        {
+            var structureIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WorldBiome biome in Enum.GetValues(typeof(WorldBiome)))
+                foreach (string id in StreamingAssetBindings.StructureSetPiecesFor(biome))
+                    structureIds.Add(id);
+
+            Assert.GreaterOrEqual(structureIds.Count, 20, "Phase E1 should add at least 20 structure set pieces");
+
+            foreach (string id in structureIds)
+            {
+                var def = Content.StreamingAssets[id];
+                Assert.AreEqual("ground_datum_y0", def.PivotConvention, $"{id} must sit on the ground datum");
+                Assert.LessOrEqual(def.TriangleCount, def.MaxTrianglesLod0, $"{id} exceeds its bracket budget");
+                Assert.GreaterOrEqual(def.TriangleCount, 100, $"{id} is too simple for a Phase E1 set piece");
+                Assert.LessOrEqual(def.TriangleCount, 900, $"{id} exceeds the 900-triangle hero bracket");
             }
         }
 

@@ -152,12 +152,12 @@ namespace Wayfinder.World
     }
 
     /// <summary>
-    /// Pure C# parser and build/runtime verifier for the 30 required 3D streaming assets (§14.2, §14.3).
+    /// Pure C# parser and build/runtime verifier for the 60 required 3D streaming assets (§14.2, §14.3).
     /// No UnityEngine dependency — executes in headless tests, CI validation, and Unity editor setup.
     /// </summary>
     public static class StreamingAssetCatalog
     {
-        public const int RequiredAssetCount = 30;
+        public const int RequiredAssetCount = 60;
         public const string DefaultStreamingAssetsRoot = "Assets/StreamingAssets";
         public const string ResourcesSubfolder = "StreamingModels";
 
@@ -192,7 +192,37 @@ namespace Wayfinder.World
             "env.prop.solar_beacon_pod",
             "env.prop.cargo_pallet_stack",
             "env.tree.highland_larch",
-            "env.rock.basalt_column_cluster"
+            "env.rock.basalt_column_cluster",
+            "env.city.ruined_midrise",
+            "env.city.gas_station_canopy",
+            "env.city.rusted_sedan_wreck",
+            "env.city.highway_gantry",
+            "env.city.bus_shelter",
+            "env.city.concrete_barrier",
+            "env.city.water_tower",
+            "env.city.collapsed_billboard",
+            "env.tree.forest_birch",
+            "env.tree.forest_deadwood",
+            "env.forest.ranger_cabin",
+            "env.forest.fallen_log_bridge",
+            "env.forest.timber_dock",
+            "env.rock.mossy_cluster",
+            "env.canyon.sandstone_arch",
+            "env.canyon.mesa_spire",
+            "env.canyon.mine_portal",
+            "env.canyon.wooden_trestle",
+            "env.canyon.drill_rig",
+            "env.canyon.route_signpost",
+            "env.wetlands.stilt_shack",
+            "env.wetlands.raised_boardwalk",
+            "env.wetlands.beached_boat",
+            "env.wetlands.sluice_gate",
+            "env.wetlands.reed_cluster",
+            "env.highlands.alpine_shelter",
+            "env.highlands.weather_radar_dome",
+            "env.highlands.avalanche_shed",
+            "env.highlands.ski_lift_pylon",
+            "env.tree.snow_pine"
         };
 
         public static readonly string[] AllowedCategories =
@@ -428,7 +458,7 @@ namespace Wayfinder.World
         }
 
         /// <summary>
-        /// Loads, parses, and verifies all 30 required 3D streaming assets from <paramref name="streamingAssetsRoot"/>,
+        /// Loads, parses, and verifies all 60 required 3D streaming assets from <paramref name="streamingAssetsRoot"/>,
         /// returning a dictionary keyed by asset ID so editor and runtime tools can consume any mesh immediately.
         /// </summary>
         public static IReadOnlyDictionary<string, ObjMeshData> LoadAllAndVerifyFromDisk(
@@ -454,7 +484,7 @@ namespace Wayfinder.World
         }
 
         /// <summary>
-        /// Verifies that all 30 required 3D streaming assets are present in the catalog and that every
+        /// Verifies that all 60 required 3D streaming assets are present in the catalog and that every
         /// backing <c>.obj</c> file exists under <paramref name="streamingAssetsRoot"/> and passes
         /// full geometric + SHA-256 verification.
         /// </summary>

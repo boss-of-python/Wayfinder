@@ -69,6 +69,26 @@ screenshot. Do not skip ahead: the point is to know which notch introduced a pro
 - [ ] Note the tier at which the frame pacing first becomes visibly rough — **describe** it
       ("stutters when turning"), never convert it into an FPS number.
 
+### 3a. The Phase E1 mesh set (60 models, only a phone can judge them)
+
+Every one of the 60 models is deterministic geometry generated in-repo. What no headless test can
+answer is whether they *look* right, so each biome needs one drive-through with the camera stopped:
+
+- [ ] City: ruined mid-rise, water tower, gas canopy, billboard, bus shelter, gantry, sedan wreck and
+      jersey barriers visible above the scatter — and none of them sunk into or floating over the road.
+- [ ] Forest: birch and deadwood stand beside the pine silhouette; a ranger cabin, timber dock and
+      fallen-log bridge sit on their lowest plane, not half a metre under the ground.
+- [ ] Canyon: sandstone arch and mesa spire read as rock, mine portal and trestle are not floating on
+      the cliff grade, signposts are upright.
+- [ ] Wetlands: stilt shack, boardwalk, beached boat, sluice gate and reeds sit in/over the water
+      edge correctly.
+- [ ] Highlands: radar dome, alpine shelter, avalanche shed, ski-lift pylon and snow pines; check the
+      snow-pine colour against the terrain material.
+- [ ] Vehicles: wheel arch flares follow the wheels, roof-rack detail is not inside the cab, and the
+      wheels still look centred on their axles.
+- [ ] Note the coarse triangle count of the densest biome (Canyon and City scatter the most) and
+      whether driving through it changes frame pacing — again, describe it, do not invent an FPS.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
