@@ -106,6 +106,19 @@ namespace Wayfinder.Presentation
         float _nextCompassRefresh;
         float _nextOnboardingCheck;
         bool _onboardingOpenedMap;
+
+        // ---- Phase F3: tyre tracks, the mud coating, and the parts bolted to the rig --------------------
+        TireTrackView _tracks;
+        VehicleWeatheringView _weathering;
+        RigAttachmentView _rigParts;
+        readonly List<string> _moduleScratch = new List<string>(8);
+        int _relicSetCount;
+        static readonly ModuleSlot[] RigModuleSlots =
+        {
+            ModuleSlot.Suspension, ModuleSlot.Engine, ModuleSlot.Tank, ModuleSlot.Intake,
+            ModuleSlot.Differential, ModuleSlot.CargoRack, ModuleSlot.Sensor, ModuleSlot.Winch,
+            ModuleSlot.Utility, ModuleSlot.Tires
+        };
         readonly Queue<string> _captions = new Queue<string>();
         string _lastCaptionedEventId = string.Empty;
 
@@ -174,6 +187,22 @@ namespace Wayfinder.Presentation
             if (_winchCable == null) _winchCable = vehicle.gameObject.AddComponent<WinchCableView>();
             _winchCable.vehicle = vehicle;
             _chaseCamera = FindFirstObjectByType<ChaseCameraBehaviour>();
+
+            // Phase F3: the living-world views. Each stays inert until the fidelity ladder allows it, and none
+            // of them touches physics or a shared material.
+            _tracks = vehicle.GetComponent<TireTrackView>();
+            if (_tracks == null) _tracks = vehicle.gameObject.AddComponent<TireTrackView>();
+            _tracks.driver = _visualFidelity;
+            _tracks.controller = vehicle;
+
+            _weathering = vehicle.GetComponent<VehicleWeatheringView>();
+            if (_weathering == null) _weathering = vehicle.gameObject.AddComponent<VehicleWeatheringView>();
+            _weathering.controller = vehicle;
+            _weathering.InGarageProvider = () => _session != null && _session.InGarage;
+
+            _rigParts = vehicle.GetComponent<RigAttachmentView>();
+            if (_rigParts == null) _rigParts = vehicle.gameObject.AddComponent<RigAttachmentView>();
+            _rigParts.StateProvider = BuildRigAttachmentState;
             _vehicleBody = vehicle.GetComponent<Rigidbody>();
 
             BuildDriveUi();
@@ -364,9 +393,27 @@ namespace Wayfinder.Presentation
             vehicle.Damage.BodyCondition = _session.Damage.BodyCondition;
             vehicle.SetCargoMass(_session.Inventory.TotalMassKg(CampaignSession.Cargo));
             vehicle.ApplyEffectiveStats(_session.ResolveStats());
+            _relicSetCount = _session.CompletedRelicSets().Count;
             if (_session.Damage.EngineCondition > 0) vehicle.RestartAfterWaterRecovery();
             SyncVehicleModel();
             ApplySettingsToUi();
+        }
+
+        /// <summary>
+        /// What should be bolted to the rig right now (§F3). The view is change-gated, so this runs every frame
+        /// without cost: it reads cached scalars and the research slots, and allocates nothing.
+        /// </summary>
+        RigAttachmentState BuildRigAttachmentState()
+        {
+            if (_session == null || vehicle == null) return default;
+            _moduleScratch.Clear();
+            for (int i = 0; i < RigModuleSlots.Length; i++)
+            {
+                string id = _session.Research.ModuleInSlot(RigModuleSlots[i]);
+                if (!string.IsNullOrEmpty(id)) _moduleScratch.Add(id);
+            }
+            return VisibleRigAttachmentRules.From(_moduleScratch, vehicle.CargoMassKg,
+                vehicle.ResolvedStats().PayloadKg, _relicSetCount);
         }
 
         void SyncVehicleModel()
@@ -491,6 +538,7 @@ namespace Wayfinder.Presentation
                 ? _visualFidelity.requestedLevel
                 : _visualFidelity.RequestedLevel;
             _visualFidelity.SetLevel(requested);
+            if (_tracks != null) _tracks.Configure(_visualFidelity.RequestedLevel, _session.Settings.qualityTier);
         }
 
         // ------------------------------------------------------------------ UI: driving

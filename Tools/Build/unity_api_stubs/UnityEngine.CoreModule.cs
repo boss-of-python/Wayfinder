@@ -819,6 +819,7 @@ namespace UnityEngine
         public void SetFloat(string name, float value) => throw new NotImplementedException();
         public void SetFloat(int nameID, float value) => throw new NotImplementedException();
         public float GetFloat(string name) => throw new NotImplementedException();
+        public float GetFloat(int nameID) => throw new NotImplementedException();
         public void SetInt(string name, int value) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
         public Texture GetTexture(string name) => throw new NotImplementedException();
@@ -892,13 +893,18 @@ namespace UnityEngine
         public bool receiveShadows { get; set; }
         public int sortingOrder { get; set; }
         public void SetPropertyBlock(MaterialPropertyBlock properties) => throw new NotImplementedException();
+        public void GetPropertyBlock(MaterialPropertyBlock properties) => throw new NotImplementedException();
+        public void GetPropertyBlock(MaterialPropertyBlock properties, int materialIndex) => throw new NotImplementedException();
+        public void SetPropertyBlock(MaterialPropertyBlock properties, int materialIndex) => throw new NotImplementedException();
     }
 
     public class MaterialPropertyBlock
     {
         public void Clear() => throw new NotImplementedException();
         public void SetColor(string name, Color value) => throw new NotImplementedException();
+        public void SetColor(int nameID, Color value) => throw new NotImplementedException();
         public void SetFloat(string name, float value) => throw new NotImplementedException();
+        public void SetFloat(int nameID, float value) => throw new NotImplementedException();
         public void SetFloatArray(string name, float[] values) => throw new NotImplementedException();
         public void SetTexture(string name, Texture value) => throw new NotImplementedException();
         public void SetVectorArray(string name, Vector4[] values) => throw new NotImplementedException();

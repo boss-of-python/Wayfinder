@@ -157,6 +157,7 @@ namespace Wayfinder.Simulation
             _winchReelHeld = false;
         }
 
+        public float CargoMassKg => _cargoMassKg;
         public void SetCargoMass(float kg) => _cargoMassKg = Math.Max(0f, kg);
         public VehicleStatsResolver StatsResolver => _resolver;
         /// <summary>Rig settings currently live on the WheelColliders (KI-025, D-044).</summary>
