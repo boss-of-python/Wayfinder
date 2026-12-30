@@ -86,7 +86,15 @@ namespace Wayfinder.Platform
                     var asset = Resources.Load<TextAsset>(ResourcesFolder + "/" + Path.GetFileNameWithoutExtension(name));
                     if (asset != null) files[name] = asset.text;
                 }
+                // REM-010: every shipped language. Discovered rather than listed, so a new
+                // loc_xx.json becomes selectable as soon as Setup Project copies it.
+                foreach (var asset in Resources.LoadAll<TextAsset>(ResourcesFolder))
+                {
+                    string name = asset.name + ".json";
+                    if (Loc.IsTableFileName(name)) files[name] = asset.text;
+                }
                 Content = CampaignContent.FromJson(files);
+                ApplyPersistedLanguage();
                 ContentError = string.Empty;
             }
             catch (Exception ex)
@@ -95,6 +103,26 @@ namespace Wayfinder.Platform
                 Content = null;
                 ContentError = ex.Message;
                 Debug.LogError("[Wayfinder] Campaign content failed to load: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// The title screen is shown before any session exists, so the saved language has to be
+        /// applied here or the first screen would be English and the rest translated (REM-010).
+        /// </summary>
+        void ApplyPersistedLanguage()
+        {
+            if (Content == null || Saves == null) return;
+            try
+            {
+                var settings = Saves.LoadSettings();
+                if (!Content.ApplyLanguage(settings.language)) Loc.UseLanguage(Loc.FallbackLanguage);
+            }
+            catch (Exception ex)
+            {
+                // A corrupt settings file must not stop content from loading; English is fine.
+                Loc.UseLanguage(Loc.FallbackLanguage);
+                Debug.LogWarning("[Wayfinder] settings could not be read for the language: " + ex.Message);
             }
         }
 

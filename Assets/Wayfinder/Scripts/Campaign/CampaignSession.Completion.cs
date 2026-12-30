@@ -453,6 +453,9 @@ namespace Wayfinder.Campaign
             if (mutate == null) throw new ArgumentNullException(nameof(mutate));
             mutate(Settings);
             Settings = SaveService.NormalizeSettings(Settings);
+            // A language change takes effect immediately; a code this content does not ship is
+            // normalised back to English so the settings file never disagrees with the screen.
+            if (!Content.ApplyLanguage(Settings.language)) Settings.language = Loc.FallbackLanguage;
             return _saves.SaveSettings(Settings);
         }
 

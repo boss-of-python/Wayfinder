@@ -131,6 +131,14 @@ namespace Wayfinder.Editor
                 File.Copy(source, destination, true);
                 AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
             }
+            // REM-010: every shipped language table, discovered so adding one needs no code change.
+            foreach (string source in Directory.GetFiles(CanonicalContentDir,
+                         Wayfinder.Campaign.CampaignContent.LocalizationFilePattern))
+            {
+                string destination = CampaignContentResourcesDir + "/" + Path.GetFileName(source);
+                File.Copy(source, destination, true);
+                AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
+            }
             Debug.Log($"[Wayfinder] Campaign content copied to {CampaignContentResourcesDir}.");
         }
 

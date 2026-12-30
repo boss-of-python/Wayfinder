@@ -1072,3 +1072,42 @@ the APK, so LEVEL parity, frame times, thermal behaviour, how the placeholder au
 screen reader speaks the labels all remain open (`Docs/DEVICE_CHECKLIST.md`, REM-003/005/006/011).
 
 Tests: 400/400 (+3: two clip-lifetime rules and the `ReleaseSource` contract).
+## 2026-12-29 (8) — REM-010 part 1: the language pipeline, proven by a second table
+
+The audit's REM-010 asked for "multi-language string tables & subtitles UI". The pipeline is now real and
+tested; the translation and the subtitles are not, and the docs say which is which.
+
+**Discovery instead of a list.** `loc_*.json` is the contract. `CampaignContent.FromDirectory` globs it,
+`ProjectSetup` copies every match into `Resources/Content`, `CampaignHost` enumerates the Resources folder
+with `Resources.LoadAll<TextAsset>` and keeps anything `Loc.IsTableFileName` accepts, and
+`CampaignContent.FromJson` registers every table it is given (English first). Adding a language is a file
+drop: no code change, no list to forget.
+
+**Selection and fallback.** `SettingsFile.language` selects the active table when a session starts *and*
+when `CampaignHost` loads content (so the title screen is not English while the rest is translated). A code
+this build does not ship resolves to English and is normalised in the settings file, so a settings file
+carried over from another build cannot leave the screen and the file disagreeing. `Loc.DisplayName` reads
+each language's own name from `language.name` in that table, which is what the new settings row shows.
+The row is disabled when only one table ships — a control that cannot change anything is not a feature.
+
+**A second table, so the path is exercised rather than described.** `loc_es.json` (68 keys, same key set
+and same `{n}` placeholders as English). It is **machine-authored and unreviewed** — plausible Spanish,
+not vetted Spanish — and `Docs/ASSET_MANIFEST.csv` says exactly that. Two English leaks are documented
+rather than hidden: quality-tier names (`Low`/`Balanced`/`High`) and the tide state are domain values
+interpolated into translated sentences.
+
+**HUD strings that were still literals.** `HOLD/TAP INTERACT` and the pause button are now keys
+(`hud.interact.hold`/`hud.interact.tap`/`hud.pause`) and are re-labelled by `ApplySettingsToUi`, so a
+language change reaches the controls the HUD built once instead of only the panel being rebuilt.
+
+**Validation got stricter, not looser.** `validate_content.py` now checks every `loc_*.json`: duplicate
+keys, empty values, namespacing, consecutive placeholders, **the same key set as English**, **the same
+`{n}` placeholders per key**, a `language.name`, and that every `Loc.*` key in code and every
+`AccessibleControls` key exists in English (unused keys warn). `LocalizationAndAccessibilityTests` adds
+five more: shipped-table parity, no raw braces after formatting in any language, the switching/fallback
+contract, content discovery, and a session that persists the choice, reloads into it, and normalises an
+unknown code.
+
+Tests: 405/405 (+5). **Unverified:** that the Spanish reads well to a Spanish speaker (KI-066), that
+any of it fits on a phone screen — longer Spanish labels in fixed-width buttons are exactly the kind of
+thing only a device shows — and everything already open in KI-057/KI-064/KI-065.

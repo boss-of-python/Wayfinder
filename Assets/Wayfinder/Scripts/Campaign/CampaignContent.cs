@@ -233,6 +233,13 @@ namespace Wayfinder.Campaign
         public static readonly string[] OptionalFiles = { "routes.json", "loc_en.json" };
 
         /// <summary>
+        /// Name pattern for the shipped string tables (REM-010). <c>loc_*.json</c> files are
+        /// discovered rather than listed, so adding a language is a content drop: the copy step,
+        /// the Resources load and the settings picker all pick it up with no code change.
+        /// </summary>
+        public const string LocalizationFilePattern = "loc_*.json";
+
+        /// <summary>
         /// Raw authored route network (§6.2), empty when the content has none. Kept as
         /// JSON text so the engine-free content layer does not take a dependency on
         /// <see cref="Wayfinder.World.MainlandRouteGraph"/>; the campaign parses it lazily.
@@ -245,6 +252,24 @@ namespace Wayfinder.Campaign
         /// English fallback is replaced by the table's text when present.
         /// </summary>
         public string LocalizationJson { get; private set; } = string.Empty;
+
+        readonly Dictionary<string, string> _localizations = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Every shipped table, language code → raw JSON (REM-010). English is always the fallback;
+        /// whatever else is here becomes selectable in Settings.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Localizations => _localizations;
+
+        public bool HasLanguage(string language) =>
+            !string.IsNullOrEmpty(language) && _localizations.ContainsKey(language);
+
+        /// <summary>
+        /// Makes <paramref name="language"/> the active <see cref="Loc"/> table. Returns false and
+        /// leaves English active when this content does not ship that language (a settings file
+        /// carried over from another build, or a table removed from the content).
+        /// </summary>
+        public bool ApplyLanguage(string language) => Loc.UseLanguage(language);
 
         readonly Dictionary<string, CacheDefinition> _caches = new Dictionary<string, CacheDefinition>(StringComparer.Ordinal);
         readonly Dictionary<string, LandmarkDefinition> _landmarks = new Dictionary<string, LandmarkDefinition>(StringComparer.Ordinal);
@@ -295,6 +320,9 @@ namespace Wayfinder.Campaign
                 string path = Path.Combine(contentDirectory, name);
                 if (File.Exists(path)) files[name] = File.ReadAllText(path);
             }
+            // REM-010: every shipped language, without a list to keep in sync.
+            foreach (string path in Directory.GetFiles(contentDirectory, LocalizationFilePattern))
+                files[Path.GetFileName(path)] = File.ReadAllText(path);
             return FromJson(files);
         }
 
@@ -313,12 +341,21 @@ namespace Wayfinder.Campaign
             var content = new CampaignContent();
             if (files.TryGetValue("routes.json", out var routesJson) && !string.IsNullOrEmpty(routesJson))
                 content.RoutesJson = routesJson;
-            if (files.TryGetValue(Loc.FileName, out var locJson) && !string.IsNullOrEmpty(locJson))
+            // String tables (REM-010): every loc_*.json in the content, English first. Parsed here
+            // so a malformed table fails at content load, not mid-HUD; English becomes active and
+            // the session switches to the player's language once the settings are read.
+            foreach (var file in files)
             {
-                content.LocalizationJson = locJson;
-                // Parse once here so a malformed table fails at content load, not mid-HUD.
-                Loc.Load(locJson);
+                string language = Loc.LanguageFromFileName(file.Key);
+                if (string.IsNullOrEmpty(language) || string.IsNullOrEmpty(file.Value)) continue;
+                content._localizations[language] = file.Value;
+                Loc.Register(language, file.Value);
+                if (language == Loc.FallbackLanguage) content.LocalizationJson = file.Value;
             }
+            if (content.LocalizationJson.Length == 0 &&
+                files.TryGetValue(Loc.FileName, out var legacyLocJson) && !string.IsNullOrEmpty(legacyLocJson))
+                content.LocalizationJson = legacyLocJson;
+            Loc.UseLanguage(Loc.FallbackLanguage);
             foreach (var entry in ParseVehicles(JArray.Parse(files["vehicles.json"])))
                 content._vehicles[entry.Id] = entry;
 

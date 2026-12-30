@@ -262,7 +262,17 @@ namespace Wayfinder.Presentation
             if (_interactButton != null)
             {
                 var label = _interactButton.GetComponentInChildren<Text>();
-                if (label != null) label.text = _session.Settings.holdToInteract ? "HOLD\nINTERACT" : "TAP\nINTERACT";
+                if (label != null)
+                    label.text = _session.Settings.holdToInteract
+                        ? Loc.Get("hud.interact.hold", "HOLD\nINTERACT")
+                        : Loc.Get("hud.interact.tap", "TAP\nINTERACT");
+            }
+            // REM-010: a language change has to reach the controls the HUD built once, not just
+            // the panel that was rebuild. Anything stored in a field is re-labelled here.
+            if (_pauseButton != null)
+            {
+                var pauseLabel = _pauseButton.GetComponentInChildren<Text>();
+                if (pauseLabel != null) pauseLabel.text = Loc.Get("hud.pause", "Pause");
             }
             ApplyAudioSettings();
         }
@@ -382,7 +392,8 @@ namespace Wayfinder.Presentation
             var reelHold = reelButton.gameObject.AddComponent<TouchHoldButton>();
             reelHold.Changed += value => vehicle.SetWinchReelHeld(!_paused && value);
 
-            _interactButton = PrototypeUi.Button(_drivePanel, "HOLD\nINTERACT", new Vector2(.42f, .14f), new Vector2(.58f, .26f));
+            _interactButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.interact.hold", "HOLD\nINTERACT"),
+                new Vector2(.42f, .14f), new Vector2(.58f, .26f));
             _interactButton.navigation = new Navigation { mode = Navigation.Mode.None };
             // ISS-033: every interactive control carries a localized label and the 48 dp floor.
             AccessibleControl.Apply(_interactButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
@@ -897,11 +908,25 @@ namespace Wayfinder.Presentation
                 Loc.Format("settings.audio.ui", "Interface: {0:0}%", s.uiVolume * 100f),
                 () => _session.UpdateSettings(cfg => cfg.uiVolume = NextStep(cfg.uiVolume)), a11yId: "settings.audio");
 
+            // REM-010: the language row cycles only the tables this build actually ships, so a
+            // single-language build shows a label that reads "English" and nothing to mis-tap.
+            var language = PrototypeUi.Button(overlay,
+                Loc.Format("settings.language", "Language: {0}", Loc.DisplayName(s.language)),
+                new Vector2(.03f, .38f), new Vector2(.97f, .44f));
+            language.onClick.AddListener(() =>
+            {
+                _session.UpdateSettings(cfg => cfg.language = NextLanguage(cfg.language));
+                ApplySettingsToUi();
+                ShowSettingsOverlay();
+            });
+            language.interactable = Loc.Languages.Count > 1;
+            AccessibleControl.Apply(language, "settings.language", overlay.GetComponentInParent<Canvas>());
+
             PrototypeUi.Label(overlay, Loc.Format("settings.tide", "Current Wetlands Tide: {0}", _session.CurrentTideState),
-                new Vector2(.03f, .36f), new Vector2(.97f, .44f), 18).alignment = TextAnchor.MiddleLeft;
-            PrototypeUi.Button(overlay, Loc.Get("settings.tide.low", "Rest → Low Tide"), new Vector2(.03f, .26f), new Vector2(.48f, .33f))
+                new Vector2(.03f, .29f), new Vector2(.97f, .35f), 18).alignment = TextAnchor.MiddleLeft;
+            PrototypeUi.Button(overlay, Loc.Get("settings.tide.low", "Rest → Low Tide"), new Vector2(.03f, .19f), new Vector2(.48f, .26f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
-            PrototypeUi.Button(overlay, Loc.Get("settings.tide.high", "Rest → High Tide"), new Vector2(.52f, .26f), new Vector2(.97f, .33f))
+            PrototypeUi.Button(overlay, Loc.Get("settings.tide.high", "Rest → High Tide"), new Vector2(.52f, .19f), new Vector2(.97f, .26f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.HighWater); ShowSettingsOverlay(); });
 
             PrototypeUi.Button(overlay, Loc.Get("settings.back", "Back to Garage"), new Vector2(.76f, .05f), new Vector2(.97f, .12f))
@@ -924,6 +949,24 @@ namespace Wayfinder.Presentation
             });
             if (a11yId != null) AccessibleControl.Apply(button, a11yId, overlay.GetComponentInParent<Canvas>());
             else button.gameObject.name = "Settings · " + id;
+        }
+
+        /// <summary>
+        /// The language after one press: the next table this build ships, wrapping to English.
+        /// With one table loaded there is nothing to cycle, so the row stays on English.
+        /// </summary>
+        static string NextLanguage(string current)
+        {
+            var languages = Loc.Languages;
+            if (languages == null || languages.Count < 2) return Loc.FallbackLanguage;
+            int index = 0;
+            for (int i = 0; i < languages.Count; i++)
+            {
+                if (!string.Equals(languages[i], current, StringComparison.Ordinal)) continue;
+                index = i;
+                break;
+            }
+            return languages[(index + 1) % languages.Count];
         }
 
         static string OnOff(bool value) =>

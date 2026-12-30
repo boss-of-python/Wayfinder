@@ -723,28 +723,15 @@ def check_visual_materials():
 
 LOC_KEYS_IN_CODE = re.compile(r'Loc\.(?:Get|Format)\(\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)+)"')
 LOC_PLACEHOLDER = re.compile(r"\{(\d+)")
+LOC_FILE = re.compile(r"^loc_([a-z]{2}(?:-[A-Za-z]{2,4})?)\.json$")
 
 
-def check_localization():
-    """English string table (loc_en.json, ISS-032 / Phase D).
-
-    Mirrors LocalizationTable.Parse() in C#: a flat object of key -> string,
-    keys case-sensitive and unique, `_`-prefixed metadata skipped. The keys are
-    also cross-checked against the literal keys the scripts ask Loc for, so a
-    renamed key cannot silently fall back to English forever.
-    """
-    path = os.path.join(CONTENT, "loc_en.json")
-    if not os.path.exists(path):
-        err("loc_en.json: English string table missing (Phase D localization)")
-        return
-
-    duplicates = []
-
+def load_loc_table(path, label, duplicates):
     def pairs_hook(pairs):
         seen = set()
         for key, _ in pairs:
             if key in seen:
-                duplicates.append(key)
+                duplicates.append((label, key))
             seen.add(key)
         return dict(pairs)
 
@@ -752,26 +739,80 @@ def check_localization():
         try:
             table = json.load(f, object_pairs_hook=pairs_hook)
         except json.JSONDecodeError as exc:
-            err(f"loc_en.json: invalid JSON ({exc})")
-            return
-
+            err(f"{label}: invalid JSON ({exc})")
+            return None
     if not isinstance(table, dict):
-        err("loc_en.json: must be a flat JSON object of key -> string")
+        err(f"{label}: must be a flat JSON object of key -> string")
+        return None
+    return table
+
+
+def check_localization():
+    """Shipped string tables (loc_*.json, ISS-032 / REM-010).
+
+    Mirrors LocalizationTable.Parse() in C#: a flat object of key -> string, keys
+    case-sensitive and unique, `_`-prefixed metadata skipped. Beyond the English table
+    this enforces the two rules a translation must never break — the same key set, and
+    the same {n} placeholders — plus the reverse direction: every key the code asks Loc
+    for, and every key the accessibility catalog names, must exist in English.
+    """
+    files = sorted(f for f in os.listdir(CONTENT) if LOC_FILE.match(f))
+    if "loc_en.json" not in files:
+        err("loc_en.json: English string table missing (Phase D localization)")
         return
-    for key in duplicates:
-        err(f"loc_en.json: duplicate key '{key}' (one key must win deterministically)")
 
-    keys = {k: v for k, v in table.items() if not k.startswith("_")}
-    for key, value in keys.items():
-        if not isinstance(value, str):
-            err(f"loc_en.json: '{key}' must be a string (found {type(value).__name__})")
+    duplicates = []
+    tables = {}
+    for name in files:
+        label = name
+        table = load_loc_table(os.path.join(CONTENT, name), label, duplicates)
+        if table is None:
             continue
-        if not value.strip():
-            err(f"loc_en.json: '{key}' is empty")
-        if "." not in key:
-            err(f"loc_en.json: '{key}' is not namespaced (expected area.name)")
+        code = LOC_FILE.match(name).group(1)
+        tables[code] = {k: v for k, v in table.items() if not k.startswith("_")}
+        for key, value in tables[code].items():
+            if not isinstance(value, str):
+                err(f"{label}: '{key}' must be a string (found {type(value).__name__})")
+            elif not value.strip():
+                err(f"{label}: '{key}' is empty")
+            elif "." not in key:
+                err(f"{label}: '{key}' is not namespaced (expected area.name)")
+    for label, key in duplicates:
+        err(f"{label}: duplicate key '{key}' (one key must win deterministically)")
+    if "en" not in tables:
+        err("loc_en.json: the English table must parse (it is the fallback every other table degrades to)")
+        return
 
-    used = set()
+    english = tables["en"]
+    if "language.name" not in english:
+        err("loc_en.json: the table must name itself ('language.name') for the settings picker")
+    for code, table in sorted(tables.items()):
+        if code == "en":
+            continue
+        missing = sorted(set(english) - set(table))
+        extra = sorted(set(table) - set(english))
+        if missing:
+            err(f"loc_{code}.json: missing {len(missing)} key(s) the English table has: {missing[:6]}")
+        if extra:
+            err(f"loc_{code}.json: {len(extra)} key(s) English does not have: {extra[:6]}")
+        if "language.name" not in table:
+            err(f"loc_{code}.json: missing 'language.name' (the picker shows the code instead)")
+        # A dropped or renumbered {n} turns a formatted line into a bare brace on screen.
+        for key, value in table.items():
+            if not isinstance(value, str) or key not in english or not isinstance(english[key], str):
+                continue
+            want = sorted(set(LOC_PLACEHOLDER.findall(english[key])))
+            got = sorted(set(LOC_PLACEHOLDER.findall(value)))
+            if want != got:
+                err(f"loc_{code}.json: '{key}' placeholders {got or '[]'} must match English {want or '[]'}")
+
+    for code, table in sorted(tables.items()):
+        for key, value in table.items():
+            indexes = [int(i) for i in LOC_PLACEHOLDER.findall(value)]
+            if indexes and sorted(set(indexes)) != list(range(len(set(indexes)))):
+                err(f"loc_{code}.json: '{key}' placeholders must be consecutive from {{0}} (found {sorted(set(indexes))})")
+
+    used = {"language.name"}   # read by Loc.DisplayName for the settings picker
     # The accessibility catalog names its keys as data (AccessibleControls.All), so the
     # Loc.Get/Format scan below cannot see them; read them from the catalog file itself.
     catalog = os.path.join(ROOT, "Assets", "Wayfinder", "Scripts", "Core", "AccessibilityRules.cs")
@@ -785,27 +826,21 @@ def check_localization():
                 if not key:
                     continue
                 used.add(key)
-                if key not in keys:
+                if key not in english:
                     err(f"localization: '{key}' is named by the a11y catalog but absent from loc_en.json")
 
-    for base, _, files in os.walk(os.path.join(ROOT, "Assets", "Wayfinder", "Scripts")):
-        for name in files:
+    for base, _, files_walked in os.walk(os.path.join(ROOT, "Assets", "Wayfinder", "Scripts")):
+        for name in files_walked:
             if not name.endswith(".cs"):
                 continue
             with open(os.path.join(base, name), encoding="utf-8") as f:
                 text = f.read()
             for key in LOC_KEYS_IN_CODE.findall(text):
                 used.add(key)
-                if key not in keys:
+                if key not in english:
                     err(f"localization: '{key}' is requested by code but absent from loc_en.json")
 
-    for key, value in keys.items():
-        indexes = [int(i) for i in LOC_PLACEHOLDER.findall(value)]
-        if indexes and sorted(set(indexes)) != list(range(len(set(indexes)))):
-            err(f"loc_en.json: '{key}' placeholders must be consecutive from {{0}} (found {sorted(set(indexes))})")
-
-    unused = sorted(set(keys) - used)
-    for key in unused:
+    for key in sorted(set(english) - used):
         warn(f"localization: '{key}' is defined but never requested by code")
 
 

@@ -96,6 +96,7 @@ namespace Wayfinder.Core
             new Entry("title.continue", "a11y.title.continue"),
             new Entry("settings.contrast", "a11y.settings.contrast"),
             new Entry("settings.audio", "a11y.settings.audio", "a11y.settings.audio.hint"),
+            new Entry("settings.language", "a11y.settings.language", "a11y.settings.language.hint"),
         };
 
         public static Entry Find(string controlId)

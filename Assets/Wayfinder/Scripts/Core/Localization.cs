@@ -140,12 +140,106 @@ namespace Wayfinder.Core
     public static class Loc
     {
         public const string FallbackLanguage = "en";
+        public const string FilePrefix = "loc_";
+        public const string FileExtension = ".json";
         public const string FileName = "loc_en.json";
+
+        /// <summary>Every shipped table, by BCP-47-ish language code, English first.</summary>
+        static readonly Dictionary<string, LocalizationTable> _tables =
+            new Dictionary<string, LocalizationTable>(StringComparer.Ordinal);
+
+        static readonly List<string> _languages = new List<string>();
 
         /// <summary>Active table. Empty by default, which makes every call return its fallback.</summary>
         public static LocalizationTable Table { get; private set; } = LocalizationTable.Empty;
 
         public static string Language { get; private set; } = FallbackLanguage;
+
+        /// <summary>
+        /// The languages that actually have a table loaded, English first (REM-010). The settings
+        /// row cycles this list, so a build that ships one table has nothing to pick from rather
+        /// than a control that changes nothing.
+        /// </summary>
+        public static IReadOnlyList<string> Languages => _languages;
+
+        /// <summary>True when the file name is one of this project's string tables (<c>loc_xx.json</c>).</summary>
+        public static bool IsTableFileName(string fileName) =>
+            !string.IsNullOrEmpty(fileName) &&
+            fileName.IndexOf('/') < 0 && fileName.IndexOf('\\') < 0 &&     // a name, not a path
+            fileName.StartsWith(FilePrefix, StringComparison.Ordinal) &&
+            fileName.EndsWith(FileExtension, StringComparison.Ordinal) &&
+            fileName.Length > FilePrefix.Length + FileExtension.Length;
+
+        /// <summary><c>loc_es.json</c> → <c>es</c>. Empty when the name is not a table name.</summary>
+        public static string LanguageFromFileName(string fileName)
+        {
+            if (!IsTableFileName(fileName)) return string.Empty;
+            return fileName.Substring(FilePrefix.Length, fileName.Length - FilePrefix.Length - FileExtension.Length);
+        }
+
+        public static string FileNameFor(string language) =>
+            FilePrefix + (string.IsNullOrEmpty(language) ? FallbackLanguage : language) + FileExtension;
+
+        /// <summary>
+        /// Parses and registers a table for a language without making it active. A malformed table
+        /// throws here, at content load, rather than mid-HUD.
+        /// </summary>
+        public static LocalizationTable Register(string language, string json)
+        {
+            string code = string.IsNullOrEmpty(language) ? FallbackLanguage : language;
+            var table = string.IsNullOrEmpty(json) ? LocalizationTable.Empty : LocalizationTable.FromJson(json);
+            _tables[code] = table;
+            if (!_languages.Contains(code))
+            {
+                _languages.Add(code);
+                // English always sits first so "no language chosen" and the settings cycle both
+                // start from the fallback; the rest are ordinal so the order is deterministic.
+                _languages.Sort((a, b) =>
+                    a == FallbackLanguage ? -1 : b == FallbackLanguage ? 1 : string.CompareOrdinal(a, b));
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// Switches the active table to <paramref name="language"/>. Returns false (and falls back
+        /// to English) when no table is registered for it, so a settings file from a build that
+        /// shipped more languages degrades to English instead of to raw keys.
+        /// </summary>
+        public static bool UseLanguage(string language)
+        {
+            string code = string.IsNullOrEmpty(language) ? FallbackLanguage : language;
+            if (_tables.TryGetValue(code, out var table) && table.Count > 0)
+            {
+                Table = table;
+                Language = code;
+                return true;
+            }
+            Language = FallbackLanguage;
+            Table = _tables.TryGetValue(FallbackLanguage, out var english) ? english : LocalizationTable.Empty;
+            return false;
+        }
+
+        /// <summary>
+        /// The language's own name for display in the picker ("English", "Español"), read from that
+        /// table's <c>language.name</c> key and falling back to the code.
+        /// </summary>
+        public static string DisplayName(string language)
+        {
+            string code = string.IsNullOrEmpty(language) ? FallbackLanguage : language;
+            if (_tables.TryGetValue(code, out var table) && table.TryGet("language.name", out var text) &&
+                !string.IsNullOrEmpty(text))
+                return text;
+            return code;
+        }
+
+        /// <summary>Forgets every registered table (tests, and a content reload).</summary>
+        public static void Clear()
+        {
+            _tables.Clear();
+            _languages.Clear();
+            Table = LocalizationTable.Empty;
+            Language = FallbackLanguage;
+        }
 
         public static void Use(LocalizationTable table, string language = FallbackLanguage)
         {
@@ -153,11 +247,15 @@ namespace Wayfinder.Core
             Language = string.IsNullOrEmpty(language) ? FallbackLanguage : language;
         }
 
-        /// <summary>Loads from JSON text (the content's <c>loc_en.json</c>) and makes it active.</summary>
+        /// <summary>
+        /// Registers and activates JSON text for a language (the content's <c>loc_xx.json</c>).
+        /// English is the fallback, so it is what an unknown language degrades to.
+        /// </summary>
         public static LocalizationTable Load(string json, string language = FallbackLanguage)
         {
-            var table = string.IsNullOrEmpty(json) ? LocalizationTable.Empty : LocalizationTable.FromJson(json);
-            Use(table, language);
+            string code = string.IsNullOrEmpty(language) ? FallbackLanguage : language;
+            var table = Register(code, json);
+            Use(table, code);
             return table;
         }
 

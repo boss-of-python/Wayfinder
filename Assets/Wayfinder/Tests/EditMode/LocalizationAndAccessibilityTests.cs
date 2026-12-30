@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Wayfinder.Campaign;
 using Wayfinder.Core;
+using Wayfinder.Persistence;
 using static Wayfinder.Tests.CampaignTestKit;
 
 namespace Wayfinder.Tests
@@ -89,6 +90,164 @@ namespace Wayfinder.Tests
             Loc.Load(Content.LocalizationJson);
         }
 
+        static IEnumerable<string> ShippedTables()
+        {
+            foreach (string path in Directory.GetFiles(Path.GetDirectoryName(LocJsonPath), "loc_*.json"))
+                yield return path;
+        }
+
+        [Test]
+        public void EveryShippedLanguageHasTheEnglishKeySetAndTheSamePlaceholders()
+        {
+            var english = Table();
+            var problems = new List<string>();
+            int tables = 0;
+            foreach (string path in ShippedTables())
+            {
+                string name = Path.GetFileName(path);
+                string code = Loc.LanguageFromFileName(name);
+                Assert.IsNotEmpty(code, "shipped table with an unparsable name: " + name);
+                var table = LocalizationTable.FromJson(File.ReadAllText(path));
+                tables++;
+                Assert.IsTrue(table.Has("language.name"), name + " must name itself for the picker");
+                if (code == Loc.FallbackLanguage) continue;
+                foreach (var key in english.Keys)
+                {
+                    if (!table.Has(key)) { problems.Add(name + ": missing " + key); continue; }
+                    table.TryGet(key, out var translated);
+                    english.TryGet(key, out var source);
+                    CollectionAssert.AreEquivalent(Placeholders(source), Placeholders(translated),
+                        name + ": " + key + " must keep English's {n} placeholders");
+                }
+                foreach (var key in table.Keys)
+                    if (!english.Has(key)) problems.Add(name + ": extra key " + key);
+            }
+            Assert.GreaterOrEqual(tables, 2, "the pipeline is only proven by a second shipped table");
+            CollectionAssert.IsEmpty(problems);
+        }
+
+        static List<string> Placeholders(string text)
+        {
+            var found = new List<string>();
+            if (string.IsNullOrEmpty(text)) return found;
+            foreach (Match m in Regex.Matches(text, @"\{(\d+)"))
+                if (!found.Contains(m.Groups[1].Value)) found.Add(m.Groups[1].Value);
+            return found;
+        }
+
+        [Test]
+        public void FormattingEveryShippedLanguageProducesNoRawBraces()
+        {
+            // A translation that drops {0} or renumbers it turns a HUD line into a bare brace;
+            // the previous test pins the placeholder list, this one proves the line still formats.
+            var args = new object[] { 12.5f, 3f, "N", 1f, 2f, "by road", string.Empty };
+            var problems = new List<string>();
+            int formatted = 0;
+            foreach (string path in ShippedTables())
+            {
+                string code = Loc.LanguageFromFileName(Path.GetFileName(path));
+                Assert.IsNotEmpty(code, "unparsable table name: " + path);
+                var table = LocalizationTable.FromJson(File.ReadAllText(path));
+                Loc.Load(File.ReadAllText(path), code);      // register + activate
+                foreach (var key in table.Keys)
+                {
+                    table.TryGet(key, out var text);
+                    int arity = Placeholders(text).Count == 0 ? 0 : MaxPlaceholder(text) + 1;
+                    if (arity == 0) continue;
+                    var slice = new object[arity];
+                    Array.Copy(args, slice, arity);
+                    string line;
+                    try { line = Loc.Format(key, "fallback", slice); }
+                    catch (FormatException ex) { problems.Add(code + ": " + key + " threw " + ex.Message); continue; }
+                    formatted++;
+                    if (line.IndexOf('{') >= 0) problems.Add(code + ": " + key + " left a brace: " + line);
+                }
+            }
+            Assert.Greater(formatted, 5, "the scan must reach the parameterised strings");
+            CollectionAssert.IsEmpty(problems);
+            Loc.UseLanguage(Loc.FallbackLanguage);
+        }
+
+        static int MaxPlaceholder(string text)
+        {
+            int max = -1;
+            foreach (Match m in Regex.Matches(text, @"\{(\d+)"))
+                max = Math.Max(max, int.Parse(m.Groups[1].Value));
+            return max;
+        }
+
+        [Test]
+        public void LanguageSwitchingUsesTheTableAndDegradesToEnglish()
+        {
+            var content = Content;
+            Assert.IsTrue(content.HasLanguage(Loc.FallbackLanguage));
+            CollectionAssert.Contains(Loc.Languages, Loc.FallbackLanguage);
+            Assert.AreEqual(Loc.FallbackLanguage, Loc.Languages[0], "English must be first so 'no choice' means English");
+
+            Assert.IsTrue(content.ApplyLanguage("es"));
+            Assert.AreEqual("es", Loc.Language);
+            Assert.AreEqual("Pausa", Loc.Get("hud.pause", "Pause"), "the shipped Spanish table should be active");
+            Assert.AreEqual("Español", Loc.DisplayName("es"));
+
+            // An unknown code (a settings file from a build that shipped more languages) falls back.
+            Assert.IsFalse(content.ApplyLanguage("zz"));
+            Assert.AreEqual(Loc.FallbackLanguage, Loc.Language);
+            Assert.AreEqual("Pause", Loc.Get("hud.pause", "Pause"));
+
+            Assert.IsTrue(content.ApplyLanguage(Loc.FallbackLanguage));
+            Assert.AreEqual("English", Loc.DisplayName(Loc.FallbackLanguage));
+        }
+
+        [Test]
+        public void ASessionUsesTheSavedLanguageAndNormalisesAnUnknownOne()
+        {
+            // REM-010: language lives in settings.json, and the session is what applies it, so a
+            // relaunch comes back in the player's language — and a code this content does not
+            // ship is rewritten to English instead of leaving the file disagreeing with the screen.
+            string root = NewTempRoot();
+            try
+            {
+                var saves = new SaveService(root);
+                var session = NewGame(saves);
+                Assert.AreEqual(Loc.FallbackLanguage, Loc.Language);
+
+                Assert.IsTrue(session.UpdateSettings(cfg => cfg.language = "es"), "select Spanish");
+                Assert.AreEqual("es", Loc.Language);
+                Assert.AreEqual("Pausa", Loc.Get("hud.pause", "Pause"));
+                Assert.AreEqual("es", saves.LoadSettings().language, "the choice must persist");
+
+                var reloaded = Reload(root);
+                Assert.AreEqual("es", Loc.Language, "a reload must restore the saved language");
+                Assert.AreEqual("Pausa", Loc.Get("hud.pause", "Pause"), "after reload");
+
+                Assert.IsTrue(reloaded.UpdateSettings(cfg => cfg.language = "zz"));
+                Assert.AreEqual(Loc.FallbackLanguage, Loc.Language);
+                Assert.AreEqual(Loc.FallbackLanguage, reloaded.Settings.language,
+                    "an unknown language is normalised, not left to fail again next launch");
+                Assert.AreEqual("Pause", Loc.Get("hud.pause", "Pause"));
+            }
+            finally
+            {
+                Loc.UseLanguage(Loc.FallbackLanguage);
+                DeleteRoot(root);
+            }
+        }
+
+        [Test]
+        public void ContentDiscoversEveryShippedTable()
+        {
+            var content = Content;
+            Assert.IsTrue(content.Localizations.ContainsKey("en"), "English is the fallback table");
+            Assert.IsTrue(content.Localizations.ContainsKey("es"), "loc_es.json must be discovered, not listed");
+            Assert.AreEqual(Loc.FileName, Loc.FileNameFor(Loc.FallbackLanguage));
+            Assert.AreEqual("loc_es.json", Loc.FileNameFor("es"));
+            Assert.AreEqual("es", Loc.LanguageFromFileName("loc_es.json"));
+            Assert.IsFalse(Loc.IsTableFileName("routes.json"));
+            Assert.IsFalse(Loc.IsTableFileName("loc_.json"));
+            Assert.IsFalse(Loc.IsTableFileName("Content/loc_es.json"), "a path must not pass as a table name");
+            Assert.IsEmpty(Loc.LanguageFromFileName("routes.json"));
+        }
+
         [Test]
         public void TheEnglishTableSaysExactlyWhatTheCodeFallsBackTo()
         {
@@ -109,13 +268,18 @@ namespace Wayfinder.Tests
                     string key = m.Groups[1].Value;
                     if (!table.TryGet(key, out var text)) continue;   // covered by the key test
                     compared++;
-                    string fallback = m.Groups[2].Value.Replace("\\\"", "\"").Replace("\\\\", "\\");
+                    string fallback = Unescape(m.Groups[2].Value);
                     if (text != fallback) drift.Add(key + ": table \"" + text + "\" vs code \"" + fallback + "\"");
                 }
             }
             Assert.Greater(compared, 20, "the scan must see the localized call sites");
             CollectionAssert.IsEmpty(drift, "table and fallback must agree");
         }
+
+        /// <summary>The C# escape sequences a call-site fallback can legitimately contain.</summary>
+        static string Unescape(string literal) =>
+            literal.Replace("\\n", "\n").Replace("\\t", "\t").Replace("\\r", "\r")
+                   .Replace("\\\"", "\"").Replace("\\\\", "\\");
 
         [Test]
         public void EveryLocKeyUsedInTheSourceExistsInTheTable()
