@@ -65,6 +65,21 @@ namespace Wayfinder.Persistence
         /// turn a legitimate new pickup into a silent idempotent no-op. Additive field (D-021).
         /// </summary>
         public int nextTransactionSequence;
+
+        // ---- Phase E3 (all additive: an older save simply has none of these) ----
+        /// <summary>Story logs the player has already heard, in first-heard order (never re-spammed).</summary>
+        public List<string> heardStoryLogIds = new List<string>();
+        /// <summary>Optional field events already resolved (winch clears, surges, drones, trials).</summary>
+        public List<string> completedWorldEventIds = new List<string>();
+        /// <summary>Personal best Frontier Trial times, keyed by event id. Empty on an older save.</summary>
+        public List<TrialTimeDto> bestTrialTimesSec = new List<TrialTimeDto>();
+    }
+
+    [Serializable]
+    public sealed class TrialTimeDto
+    {
+        public string id;
+        public float seconds;
     }
 
     [Serializable]

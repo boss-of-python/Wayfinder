@@ -233,9 +233,12 @@ namespace Wayfinder.Campaign
                 Notice(CampaignNoticeKind.RelicCollected, $"Relic recovered: {DisplayNames.Relic(relicId)}", 1, relicId);
                 if (IsRelicSetComplete(relic.Biome) &&
                     Discovery.RewardLedger.TryClaim(RelicSetRewardKey(relic.Biome)))
+                {
                     Notice(CampaignNoticeKind.RelicSetCompleted,
                         $"{DisplayNames.RelicSet(relic.Biome)} complete — memorabilia and journal unlocked",
                         RelicsInSet(relic.Biome), relic.Biome);
+                    OnStoryRelicSetCompleted(relic.Biome);   // Phase E3: the set's journal entry
+                }
                 return CommandResult.Ok();
             });
         }
@@ -298,6 +301,7 @@ namespace Wayfinder.Campaign
                 }
                 Garage.UnlockInfrastructure(relayId);
                 Notice(CampaignNoticeKind.RelayActivated, "Relay restored — signal online", 0, relayId);
+                OnStoryRelayActivated(relayId);   // Phase E3
                 ReportMission(MissionConditionType.ActivateRelay, relayId);
                 RevealAround(site.Position.X, site.Position.Z, vista: true);
                 return CommandResult.Ok();

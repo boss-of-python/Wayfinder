@@ -1,0 +1,187 @@
+[
+  {
+    "id": "event.trial.forest_creek_sprint",
+    "type": "frontierTrial",
+    "biome": "forest",
+    "title": "Frontier Trial: Forest Creek Sprint",
+    "text": "A timed run along the creek line where the water crosses the track. Fastest clean line wins.",
+    "rewardSalvage": 80,
+    "rewardKey": "reward.event.event.trial.forest_creek_sprint",
+    "durationSeconds": 900,
+    "parSeconds": 95
+  },
+  {
+    "id": "event.trial.canyon_ridge_crawl",
+    "type": "frontierTrial",
+    "biome": "canyon",
+    "title": "Frontier Trial: Canyon Ridge Crawl",
+    "text": "Climb the stepped mesa line without losing the line. Loose rock, no second attempt at speed.",
+    "rewardSalvage": 90,
+    "rewardKey": "reward.event.event.trial.canyon_ridge_crawl",
+    "durationSeconds": 1200,
+    "parSeconds": 150
+  },
+  {
+    "id": "event.trial.city_urban_slalom",
+    "type": "frontierTrial",
+    "biome": "city",
+    "title": "Frontier Trial: Meridian Urban Slalom",
+    "text": "Thread the collapsed interchange between barriers and wrecks. Two gates, no contact.",
+    "rewardSalvage": 80,
+    "rewardKey": "reward.event.event.trial.city_urban_slalom",
+    "durationSeconds": 900,
+    "parSeconds": 110
+  },
+  {
+    "id": "event.trial.wetlands_mud_run",
+    "type": "frontierTrial",
+    "biome": "wetlands",
+    "title": "Frontier Trial: Wetlands Mud Run",
+    "text": "Braided channels, soft silt, one boardwalk crossing. Momentum over grip.",
+    "rewardSalvage": 70,
+    "rewardKey": "reward.event.event.trial.wetlands_mud_run",
+    "durationSeconds": 900,
+    "parSeconds": 130
+  },
+  {
+    "id": "event.trial.highlands_summit_haul",
+    "type": "frontierTrial",
+    "biome": "highlands",
+    "title": "Frontier Trial: Frostline Summit Haul",
+    "text": "Load what the outpost ask for and get it up the ridge. The haul is timed from the shelter.",
+    "rewardSalvage": 90,
+    "rewardKey": "reward.event.event.trial.highlands_summit_haul",
+    "durationSeconds": 1500,
+    "parSeconds": 165
+  },
+  {
+    "id": "event.winch.forest_timber_fall",
+    "type": "winchObstacle",
+    "biome": "forest",
+    "title": "Fallen timber on the shortcut",
+    "text": "A storm dropped three trunks across the old logging track. Winch them clear and the shortcut opens for good.",
+    "rewardSalvage": 30,
+    "rewardKey": "reward.event.event.winch.forest_timber_fall",
+    "durationSeconds": 600
+  },
+  {
+    "id": "event.winch.canyon_rockslide",
+    "type": "winchObstacle",
+    "biome": "canyon",
+    "title": "Rockslide on the bench road",
+    "text": "The bench road is blocked by rock the size of the truck. Anchor above the slide, not below it.",
+    "rewardSalvage": 35,
+    "rewardKey": "reward.event.event.winch.canyon_rockslide",
+    "durationSeconds": 600
+  },
+  {
+    "id": "event.winch.city_collapse",
+    "type": "winchObstacle",
+    "biome": "city",
+    "title": "Collapsed decking",
+    "text": "Half a loading deck has slid into the service corridor. Pull the slab, keep the corridor.",
+    "rewardSalvage": 30,
+    "rewardKey": "reward.event.event.winch.city_collapse",
+    "durationSeconds": 600
+  },
+  {
+    "id": "event.winch.wetlands_rootfall",
+    "type": "winchObstacle",
+    "biome": "wetlands",
+    "title": "Rootfall across the boardwalk",
+    "text": "A cypress root mass is sitting where the boardwalk crosses the channel. Winch from the firm bank.",
+    "rewardSalvage": 25,
+    "rewardKey": "reward.event.event.winch.wetlands_rootfall",
+    "durationSeconds": 600
+  },
+  {
+    "id": "event.winch.highlands_snowbank",
+    "type": "winchObstacle",
+    "biome": "highlands",
+    "title": "Drift over the outpost cut",
+    "text": "A packed drift has closed the cut above the shelter. Winch through the loose side, never the slab side.",
+    "rewardSalvage": 35,
+    "rewardKey": "reward.event.event.winch.highlands_snowbank",
+    "durationSeconds": 600
+  },
+  {
+    "id": "event.hazard.canyon_flash_flood",
+    "type": "hazardSurge",
+    "biome": "canyon",
+    "title": "Hazard surge: Canyon flash flood",
+    "text": "Rain upstream. The flood channel goes loud within the hour \u2014 take the high bench road, not the slot.",
+    "rewardSalvage": 20,
+    "rewardKey": "reward.event.event.hazard.canyon_flash_flood",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.hazard.wetlands_high_tide",
+    "type": "hazardSurge",
+    "biome": "wetlands",
+    "title": "Hazard surge: Tideglass high tide",
+    "text": "The basin is filling. The low ford closes first; the raised causeway stays open.",
+    "rewardSalvage": 20,
+    "rewardKey": "reward.event.event.hazard.wetlands_high_tide",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.hazard.city_canal_backup",
+    "type": "hazardSurge",
+    "biome": "city",
+    "title": "Hazard surge: Meridian canal backup",
+    "text": "The canal is backing into the sunken corridor. Deeper than it looks, and rising.",
+    "rewardSalvage": 15,
+    "rewardKey": "reward.event.event.hazard.city_canal_backup",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.hazard.highlands_squall",
+    "type": "hazardSurge",
+    "biome": "highlands",
+    "title": "Hazard surge: Frostline squall",
+    "text": "Wind is stacking snow on the exposed ridge. Visibility closes before the drifts do.",
+    "rewardSalvage": 25,
+    "rewardKey": "reward.event.event.hazard.highlands_squall",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.drone.forest_beacon",
+    "type": "supplyDrone",
+    "biome": "forest",
+    "title": "Lost supply drone: Mosswood",
+    "text": "A survey drone is pulsing somewhere under the canopy. Follow the signal in, take what is left of its load.",
+    "rewardSalvage": 25,
+    "rewardKey": "reward.event.event.drone.forest_beacon",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.drone.canyon_beacon",
+    "type": "supplyDrone",
+    "biome": "canyon",
+    "title": "Lost supply drone: Redscar",
+    "text": "The drone went down on the mesa shelf. The pulse is weak and the climb is long.",
+    "rewardSalvage": 30,
+    "rewardKey": "reward.event.event.drone.canyon_beacon",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.drone.wetlands_beacon",
+    "type": "supplyDrone",
+    "biome": "wetlands",
+    "title": "Lost supply drone: Tideglass",
+    "text": "The beacon is out in the reed channels. It drifts with the tide, so the fix moves.",
+    "rewardSalvage": 25,
+    "rewardKey": "reward.event.event.drone.wetlands_beacon",
+    "durationSeconds": 900
+  },
+  {
+    "id": "event.drone.highlands_beacon",
+    "type": "supplyDrone",
+    "biome": "highlands",
+    "title": "Lost supply drone: Frostline",
+    "text": "It is up on the summit ridge, half buried. Whoever sent it needed it more than you do.",
+    "rewardSalvage": 30,
+    "rewardKey": "reward.event.event.drone.highlands_beacon",
+    "durationSeconds": 900
+  }
+]

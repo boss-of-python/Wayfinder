@@ -1242,3 +1242,55 @@ direction), and save/load restoration. `unity_type_check.py` 12/12.
 **Unverified:** nobody has looked at a micro-place or a lit beacon in a running build — the plaza could read
 as three boxes in a field, and the beacon needs a real emissive material to glow at distance
 (REM-003/REM-005, `Docs/DEVICE_CHECKLIST.md` §3c).
+
+## 2026-12-30 (12) — Phase E3: "The Meridian Silence" (radio logs, journal, field events)
+
+**Story layer (`Content/story_logs.json` + `Campaign/StoryLogService.cs`).** Thirty logs, four voices
+(Reyes 10, Vance 8, Hale 7, Nair 5), four trigger kinds: eleven on mission acceptance, nine on completion,
+five on relay activation and five on relic-set completion. Every trigger target is checked against the
+shipped content — Q01–Q20, the five `relay.*` sites, the five biome relic sets — and no voice fires twice
+for the same moment (a moment may carry two voices, which is how the radio exchanges are written). Logs are
+heard once, in file order; `Unlock` returns only what is new, so a reload or a replayed mission can never
+re-spam the player. `HeardOrder` is the save-order and the journal's reading order.
+
+**Field events (`Content/world_events.json` + `Campaign/WorldEventDirector.cs`).** Eighteen optional events —
+five Frontier Trials (one per biome, each with a par time), five winch obstacles, four hazard surges, four
+supply drones. `ActiveFor(biome, day, progress)` is a pure function of `StableHash.RotationIndex`, so the same
+save always sees the same window and a different day offers something else. Bonuses are 15–90 Salvage, paid
+through the existing `ClaimedRewardLedger` under the event's own `reward.event.<id>` key inside
+`RunCritical`, which is what makes "resolve it twice" pay once even across a crash. A trial pays on first
+completion only; later improvements update a saved personal best and pay nothing.
+
+**Both files are optional content.** They are listed in `CampaignContent.OptionalFiles`, so a minimal content
+directory (or an older build) simply has no logs and no events — the campaign plays unchanged, and a test
+pins that path. `ProjectSetup.CopyCampaignContent` already iterates `OptionalFiles`, so the build ships them
+without further wiring.
+
+**Additive saves.** `SavePayload` gains exactly three lists — `heardStoryLogIds`, `completedWorldEventIds`,
+`bestTrialTimesSec` — empty on a fresh save and tolerated as `null` on an older one (test:
+`AnOlderSaveWithoutTheNewFieldsLoadsCleanly_PHASE_E3`). Nothing existing moved or changed shape.
+
+**UI.** `VerticalSliceDriver` gains a radio banner (voice · title, body text, auto-fade, tap-dismiss) that
+honours the high-contrast setting and the 100–150 % UI scale, and a Journal overlay listing what has been
+heard plus the events the current biome is offering today. Every new string goes through `loc_en.json` /
+`loc_es.json` via `Loc.Get`/`Loc.Format`; the two new controls (`hud.journal`, `hud.radio`) and the journal's
+close button are registered in `AccessibleControls.All`, and the banner/overlay stay out of the way of
+driving (no modal, no simulation pause). A **Frontier Trial timer** button appears only when the biome the
+player is standing in is offering its trial today: one tap starts the run, the next records it, and the time
+comes from the simulation clock (so pausing freezes it, like every other timing rule in the game).
+
+Tests: 433/433 (+10 `StoryAndWorldEventTests`): table shape (30 logs, 4 voices, 4 trigger kinds, five
+relay/set logs), trigger targets resolving against real content, one-shot firing and no re-spam, journal
+survival across save/reload, graceful absence of both files, event table shape (18 events, exactly one trial
+per biome, unique `reward.event.*` keys), rotation determinism, pay-exactly-once under replay, trial personal
+bests paying once, and an older save with the new fields stripped loading cleanly.
+`validate_content.py` 0 errors / 0 warnings (it now validates both optional files: counts, ids, trigger and
+reward-key integrity, one trial per biome, bonus bounds); `formula_checks.py` 0 failures.
+**Unverified:** no banner, journal or field event has been seen on a device. Whether the banner is legible at
+arm's length in daylight, whether 150 % UI scale clips the journal on a 720p screen, and whether the event
+rotation *feels* like it changes the world are device questions (`Docs/DEVICE_CHECKLIST.md` §3d). The ten new
+Spanish strings are unreviewed machine-quality text and fall under KI-066 exactly like the rest of `loc_es.json`.
+**Also open (KI-069):** winch obstacles, hazard surges and supply drones exist as data, rewards and journal
+entries, but their in-world props/anchors are not placed yet — the journal names them and the payout path is
+tested, yet a player cannot reach one in the world. Only the Frontier Trials are playable end to end.
+

@@ -1,0 +1,332 @@
+[
+  {
+    "id": "log.map.first_drive",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q01"
+    },
+    "title": "The blank part of the map",
+    "text": "Reyes here. Everything south of your garage is an apology for a survey. Draw it properly and I will stop asking you to drive into places I cannot name."
+  },
+  {
+    "id": "log.map.baseline_hub",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q03"
+    },
+    "title": "The first hub",
+    "text": "One relay is a coincidence. Get the second one lit and we will know the Meridian Survey was a network, not a bad week."
+  },
+  {
+    "id": "log.map.canyon_crossing",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q04"
+    },
+    "title": "Lines that survive weather",
+    "text": "You just drew a route the floods have erased twice. That line is worth more than the salvage you carried out."
+  },
+  {
+    "id": "log.map.survey_discipline",
+    "speaker": "reyes",
+    "kind": "journal",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q05"
+    },
+    "title": "Field note: coverage",
+    "text": "Sixty percent of the mainland mapped is the threshold the Observatory set for a full-frontier survey. It is arbitrary. It is also the number the funding remembers."
+  },
+  {
+    "id": "log.map.corridor_memory",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q08"
+    },
+    "title": "Roads remember",
+    "text": "The corridors we drive were cut by the Survey and then left. Graded ground does not forget its shape, even after a decade of weather."
+  },
+  {
+    "id": "log.map.city_grid",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q14"
+    },
+    "title": "Meridian's second grid",
+    "text": "The Ruins are not a ruin. They are a half-built grid: survey markers, service corridors, and a plaza nobody ever opened."
+  },
+  {
+    "id": "log.map.highland_shelf",
+    "speaker": "reyes",
+    "kind": "journal",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q17"
+    },
+    "title": "Field note: the high shelf",
+    "text": "The Observatory sits on the only shelf up here wide enough to hold it. If the signal came from anywhere, it came from that ridge."
+  },
+  {
+    "id": "log.water.creek_gauge",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q06"
+    },
+    "title": "The creek does not read the schedule",
+    "text": "Vance. Your depth gauges disagree with my model by four centimetres. The water is right. I will fix the model."
+  },
+  {
+    "id": "log.water.flood_pulse",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q07"
+    },
+    "title": "Canyon pulse",
+    "text": "That bridge you opened sits downstream of a flash channel. If the canyon goes loud tonight, cross before dawn or not at all."
+  },
+  {
+    "id": "log.water.braid_channels",
+    "speaker": "vance",
+    "kind": "journal",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q10"
+    },
+    "title": "Field note: braided ground",
+    "text": "Braided channels move. A route that worked yesterday is marsh today. That is not a bug in the survey, it is the survey working."
+  },
+  {
+    "id": "log.water.silt_signature",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q16"
+    },
+    "title": "Somebody built here",
+    "text": "The silt under the sluice gate is layered like poured concrete. That gate was engineered, not abandoned."
+  },
+  {
+    "id": "log.water.final_tide",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q20"
+    },
+    "title": "Last tide reading",
+    "text": "I have logged the basin for eleven years. Tonight it did what the Survey's own tables said it should. Somebody was still measuring after the silence."
+  },
+  {
+    "id": "log.rig.first_winch",
+    "speaker": "nair",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q12"
+    },
+    "title": "Read the anchor, not the hill",
+    "text": "Nair. The winch is honest: it tells you the anchor rating before it tells you the truth. If the post leans, walk away."
+  },
+  {
+    "id": "log.rig.tire_pressure",
+    "speaker": "nair",
+    "kind": "journal",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q13"
+    },
+    "title": "Field note: pressure first",
+    "text": "Nine out of ten 'the truck cannot climb it' stories are a tire at road pressure on loose rock. Air down before you spend a repair kit."
+  },
+  {
+    "id": "log.rig.mule_payload",
+    "speaker": "nair",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q15"
+    },
+    "title": "Respect the Mule",
+    "text": "Five hundred kilos over broken ground. You did that without a bent frame, which means you listened to the suspension instead of the throttle."
+  },
+  {
+    "id": "log.rig.atlas_limits",
+    "speaker": "nair",
+    "kind": "journal",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q18"
+    },
+    "title": "Field note: the Atlas is not a miracle",
+    "text": "Heavy chassis, tall body. It will go anywhere slowly and nowhere quickly. The winch is not a rescue, it is a tool."
+  },
+  {
+    "id": "log.signal.first_echo",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q01"
+    },
+    "title": "Hale, Observatory",
+    "text": "Your garage came online three minutes before the Survey's last scheduled transmission. I do not think that is a coincidence. Drive, and I will listen."
+  },
+  {
+    "id": "log.signal.relay_handshake",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q03"
+    },
+    "title": "Handshake",
+    "text": "The relay answered in the Survey's old timing. Not a message \u2014 a carrier. Something out there is still holding a channel open."
+  },
+  {
+    "id": "log.signal.highland_listening",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionAccepted",
+      "targetId": "Q18"
+    },
+    "title": "Listening from the ridge",
+    "text": "The Observatory dish is blind below the shelf. Get the sensor core up there and I can point it at the basin instead of the sky."
+  },
+  {
+    "id": "log.signal.final_frame",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "missionCompleted",
+      "targetId": "Q20"
+    },
+    "title": "The last frame",
+    "text": "We finished the survey the Survey never finished. Whatever was holding that channel open, it has our map now. That feels like an answer."
+  },
+  {
+    "id": "log.relay.forest",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "relayActivated",
+      "targetId": "relay.forest"
+    },
+    "title": "Forest relay lit",
+    "text": "First light in the trees. The eastern basin is on the network again for the first time in a decade."
+  },
+  {
+    "id": "log.relay.canyon",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "relayActivated",
+      "targetId": "relay.canyon"
+    },
+    "title": "Canyon relay lit",
+    "text": "The canyon relay is above the flood line, which is why it survived. Everything below it did not."
+  },
+  {
+    "id": "log.relay.city",
+    "speaker": "reyes",
+    "kind": "radio",
+    "trigger": {
+      "type": "relayActivated",
+      "targetId": "relay.city"
+    },
+    "title": "City relay lit",
+    "text": "The Ruins' grid is awake. Half a district of markers just started reporting positions nobody asked them for."
+  },
+  {
+    "id": "log.relay.wetlands",
+    "speaker": "vance",
+    "kind": "radio",
+    "trigger": {
+      "type": "relayActivated",
+      "targetId": "relay.wetlands"
+    },
+    "title": "Wetlands relay lit",
+    "text": "The wetland pole is standing in water again. It has been standing in water since the Survey left, and it still works."
+  },
+  {
+    "id": "log.relay.highlands",
+    "speaker": "hale",
+    "kind": "radio",
+    "trigger": {
+      "type": "relayActivated",
+      "targetId": "relay.highlands"
+    },
+    "title": "Highlands relay lit",
+    "text": "All five. The Observatory can see the whole frontier for the first time since the silence."
+  },
+  {
+    "id": "log.relicset.forest",
+    "speaker": "nair",
+    "kind": "journal",
+    "trigger": {
+      "type": "relicSetCompleted",
+      "targetId": "forest"
+    },
+    "title": "Mosswood memorabilia",
+    "text": "Five pieces of a field kit that belonged to somebody who worked in the trees. Cleaned up, they still fit the cab."
+  },
+  {
+    "id": "log.relicset.canyon",
+    "speaker": "reyes",
+    "kind": "journal",
+    "trigger": {
+      "type": "relicSetCompleted",
+      "targetId": "canyon"
+    },
+    "title": "Redscar memorabilia",
+    "text": "Canyon crew tokens, a surveyor's pin, half a drill bit. The set tells the story of one very long season."
+  },
+  {
+    "id": "log.relicset.city",
+    "speaker": "reyes",
+    "kind": "journal",
+    "trigger": {
+      "type": "relicSetCompleted",
+      "targetId": "city"
+    },
+    "title": "Meridian memorabilia",
+    "text": "Office keys for a building that was never finished, and a plaza dedication plaque with a date three weeks after the silence began."
+  },
+  {
+    "id": "log.relicset.wetlands",
+    "speaker": "vance",
+    "kind": "journal",
+    "trigger": {
+      "type": "relicSetCompleted",
+      "targetId": "wetlands"
+    },
+    "title": "Tideglass memorabilia",
+    "text": "A tide table, a hand-drawn gauge, a brass float. Whoever owned these measured this basin better than we do."
+  },
+  {
+    "id": "log.relicset.highlands",
+    "speaker": "hale",
+    "kind": "journal",
+    "trigger": {
+      "type": "relicSetCompleted",
+      "targetId": "highlands"
+    },
+    "title": "Frostline memorabilia",
+    "text": "An Observatory logbook with the last entry torn out. The binding is intact. The page is gone."
+  }
+]

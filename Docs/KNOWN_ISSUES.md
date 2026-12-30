@@ -518,3 +518,13 @@ relief to it:
 
 **Still open:** nobody has driven the corrected terrain on a device, so whether the re-authored POIs sit
 nicely on the ground, and how the new relief feels, remain bench questions (REM-003/REM-005).
+
+## KI-069 — Phase E3 field events have no in-world props yet
+
+`world_events.json` ships 18 optional events (winch obstacles, hazard surges, supply drones, Frontier
+Trials) with rewards, idempotent `reward.event.<id>` keys and journal entries, and the reward/rotation
+paths are covered by `StoryAndWorldEventTests`. Only the Frontier Trials are reachable in play (the HUD
+trial timer button). The other three types need prop anchors placed per biome and a proximity trigger in
+`VerticalSliceDriver`; until then they are content that nothing in the world points at. Not a softlock and
+not a balance change — purely an unfinished affordance.
+

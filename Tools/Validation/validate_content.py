@@ -874,6 +874,107 @@ def check_localization():
         warn(f"localization: '{key}' is defined but never requested by code")
 
 
+def check_story_and_events():
+    """Phase E3: the optional story layer and field events (absent = older build, not an error)."""
+    if not os.path.exists(os.path.join(CONTENT, "story_logs.json")):
+        warn("story_logs.json is absent — the build ships no story logs (Phase E3)")
+        return
+    story = load("story_logs.json")
+    logs = story.get("logs", story) if isinstance(story, dict) else story
+    if len(logs) != 30:
+        err(f"story_logs: expected 30 logs, found {len(logs)}")
+
+    missions = {m["displayCode"] for m in load("missions.json")}
+    relays = {s["id"] for s in load("sites.json") if s.get("kind") == "relay"}
+    biome_sets = {r["biome"] for r in load("relics.json")}
+    voices, trigger_types, seen, triggers = set(), set(), set(), set()
+    for log in logs:
+        lid = log.get("id", "")
+        if not lid:
+            err("story_logs: a log has no id")
+            continue
+        if lid in seen:
+            err(f"story_logs: duplicate id '{lid}'")
+        seen.add(lid)
+        voices.add(log.get("speaker"))
+        for field in ("title", "text"):
+            if not str(log.get(field, "")).strip():
+                err(f"story_logs: '{lid}' has an empty {field}")
+        trig = log.get("trigger") or {}
+        ttype, target = trig.get("type"), trig.get("targetId")
+        trigger_types.add(ttype)
+        # One moment may carry two voices (a radio exchange), but never the same voice twice.
+        moment = (ttype, target, log.get("speaker"))
+        if moment in triggers:
+            err(f"story_logs: '{lid}' repeats {moment[2]}'s log for {ttype}:{target}")
+        triggers.add(moment)
+        if ttype in ("missionAccepted", "missionCompleted"):
+            if target not in missions:
+                err(f"story_logs: '{lid}' triggers on unknown mission '{target}'")
+        elif ttype == "relayActivated":
+            if target not in relays:
+                err(f"story_logs: '{lid}' triggers on unknown relay '{target}'")
+        elif ttype == "relicSetCompleted":
+            if target not in biome_sets:
+                err(f"story_logs: '{lid}' triggers on unknown relic set '{target}'")
+        else:
+            err(f"story_logs: '{lid}' has unknown trigger type '{ttype}'")
+
+    if len(voices) != 4:
+        err(f"story_logs: expected 4 voices, found {len(voices)}")
+    if trigger_types != {"missionAccepted", "missionCompleted", "relayActivated", "relicSetCompleted"}:
+        err(f"story_logs: trigger types are {sorted(trigger_types)}")
+
+    if not os.path.exists(os.path.join(CONTENT, "world_events.json")):
+        warn("world_events.json is absent — the build ships no field events (Phase E3)")
+        return
+    events_doc = load("world_events.json")
+    events = events_doc.get("events", events_doc) if isinstance(events_doc, dict) else events_doc
+    if not (15 <= len(events) <= 20):
+        err(f"world_events: expected 15–20 events, found {len(events)}")
+
+    biomes = {r["biome"] for r in load("relics.json")}
+    kinds = {"frontierTrial", "winchObstacle", "hazardSurge", "supplyDrone"}
+    existing_keys = {r["rewardKey"] for r in load("relics.json") if r.get("rewardKey")}
+    for s in load("sites.json"):
+        if s.get("rewardKey"):
+            existing_keys.add(s["rewardKey"])
+    ids, keys, trials = set(), set(), {}
+    for ev in events:
+        eid = ev.get("id", "")
+        if not eid:
+            err("world_events: an event has no id")
+            continue
+        if eid in ids:
+            err(f"world_events: duplicate id '{eid}'")
+        ids.add(eid)
+        key = ev.get("rewardKey")
+        if key != f"reward.event.{eid}":
+            err(f"world_events: '{eid}' reward key should be 'reward.event.{eid}', found '{key}'")
+        if key in keys or key in existing_keys:
+            err(f"world_events: reward key '{key}' collides with another unlock")
+        keys.add(key)
+        if ev.get("type") not in kinds:
+            err(f"world_events: '{eid}' has unknown type '{ev.get('type')}'")
+        if ev.get("biome") not in biomes:
+            err(f"world_events: '{eid}' has unknown biome '{ev.get('biome')}'")
+        if ev.get("type") == "frontierTrial":
+            trials[ev.get("biome")] = trials.get(ev.get("biome"), 0) + 1
+            if float(ev.get("parSeconds", 0)) <= 0:
+                err(f"world_events: trial '{eid}' needs a positive par time")
+        reward = int(ev.get("rewardSalvage", 0))
+        if not (0 < reward <= 100):
+            err(f"world_events: '{eid}' bonus {reward} outside 1–100 (events stay optional extras)")
+        if float(ev.get("durationSeconds", 0)) <= 0:
+            err(f"world_events: '{eid}' needs a positive duration")
+        for field in ("title", "text"):
+            if not str(ev.get(field, "")).strip():
+                err(f"world_events: '{eid}' has an empty {field}")
+    for biome in sorted(biomes):
+        if trials.get(biome, 0) != 1:
+            err(f"world_events: '{biome}' needs exactly one Frontier Trial, found {trials.get(biome, 0)}")
+
+
 def main():
     check_counts()
     check_objective_reachability()
@@ -887,6 +988,7 @@ def main():
     check_dependency_scan()
     check_visual_materials()
     check_localization()
+    check_story_and_events()
 
     print(f"validate_content: {len(errors)} error(s), {len(warnings)} warning(s)")
     for e in errors:

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Wayfinder.Core;
 using Wayfinder.Persistence;
 using Wayfinder.Progression;
@@ -53,7 +54,13 @@ namespace Wayfinder.Campaign
                 visitedVolumeIds = Sorted(s.VisitedVolumes),
                 repeatableCompletionCount = s.RepeatableCompletionCount,
                 campaignCompleted = s.CampaignCompleted,
-                nextTransactionSequence = s.NextSequence
+                nextTransactionSequence = s.NextSequence,
+                heardStoryLogIds = new List<string>(s.Story.HeardOrder),
+                completedWorldEventIds = Sorted(s.WorldEvents.CompletedIds),
+                bestTrialTimesSec = s.WorldEvents.BestTrialTimes
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => new TrialTimeDto { id = pair.Key, seconds = pair.Value })
+                    .ToList()
             };
 
             p.vehicles = s.CaptureFleetDtos();
@@ -190,6 +197,17 @@ namespace Wayfinder.Campaign
             s.MapMarkers.Restore(FromMarkerDtos(world.customMarkers), world.nextCustomMarkerIndex, world.routeTargetMarkerId);
             s.RouteKnowledge.Restore(world.drivenRouteEdgeIds);
             s.Transactions.Restore(p.appliedTransactionIds);
+
+            // Phase E3 (additive): story logs and field events. An older save has neither, which leaves
+            // the services empty rather than breaking the load.
+            s.Story.Restore(p.heardStoryLogIds);
+            var eventIds = new List<string>();
+            foreach (string id in p.completedWorldEventIds ?? new List<string>())
+                if (!string.IsNullOrEmpty(id)) eventIds.Add(id);
+            var bestTimes = new List<KeyValuePair<string, float>>();
+            foreach (var t in p.bestTrialTimesSec ?? new List<TrialTimeDto>())
+                if (t != null && !string.IsNullOrEmpty(t.id)) bestTimes.Add(new KeyValuePair<string, float>(t.id, t.seconds));
+            s.WorldEvents.Restore(eventIds, bestTimes);
 
             var acceptedContracts = new List<string>();
             foreach (var c in p.acceptedContracts ?? new List<ActiveContractDto>())

@@ -101,6 +101,18 @@ namespace Wayfinder.Core
         }
 
         /// <summary>Stable object seed from chunk seed + stable candidate index (§7.3).</summary>
+        /// <summary>
+        /// Deterministic rotation offset in [0, count) for content that cycles with world state
+        /// (Phase E3 world events). Same inputs always produce the same window, on every platform.
+        /// </summary>
+        public static int RotationIndex(int worldSeed, int day, int biome, int progress, int count)
+        {
+            if (count <= 1) return 0;
+            ulong seed = ChunkSeed(worldSeed, 1, day, biome, 7);
+            ulong mixed = CandidateSeed(seed, progress * 31 + 17);
+            return (int)(mixed % (ulong)count);
+        }
+
         public static ulong CandidateSeed(ulong chunkSeed, int candidateIndex)
         {
             unchecked

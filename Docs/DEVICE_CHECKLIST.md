@@ -119,6 +119,26 @@ runtime surface. What to look for, driving one loop per biome:
 - [ ] Clear a rockfall shortcut: the boulders disappear; the bridge flag alone must not clear it.
 - [ ] If a beacon does not glow at distance, say so — that is a real-material question, not a code one.
 
+### 3d. The Meridian Silence: radio logs and field events (Phase E3)
+
+- [ ] Accept a mission at the garage: a radio banner should appear within a second, name the voice and
+      the log title, and fade on its own after 6 s (9 s for long logs). Tapping it dismisses it early.
+- [ ] Open Journal (new button, left column above WINCH): every log you have heard is listed newest
+      first with its voice. It must never be empty after the opening mission.
+- [ ] Save, quit, relaunch, continue: the journal keeps its entries and **no banner replays** — a heard
+      log must never be shown twice.
+- [ ] Turn on high contrast (§5): the banner plate should become solid black with white text.
+- [ ] Set UI scale to 150 % (§5): the journal and banner text should grow with it and stay inside the
+      plate — clipping is a real bug, report it with a screenshot.
+- [ ] Field events: the journal lists what the current biome is offering today. Note the titles you see
+      and whether they change after a day of play (the rotation is seeded by day + biome + progress).
+- [ ] Complete a supply-drone or winch event if you can reach one: its bonus should bank once, and
+      resolving it again (reloading and retrying) must **not** pay twice.
+- [ ] Run one Frontier Trial: your time, and a later personal best, appear in the journal; the bonus is
+      paid only on the first completed run.
+- [ ] Nothing here may ask for an account, a network connection or a purchase — the whole layer is local
+      content.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not

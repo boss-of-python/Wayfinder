@@ -32,6 +32,7 @@ namespace Wayfinder.Campaign
                     if (!add.Success) return add;
                 }
                 Notice(CampaignNoticeKind.MissionAccepted, $"{code} accepted", 0, code);
+                OnStoryMissionAccepted(code);   // Phase E3
                 AnnounceReadyMissions(new List<string>());
                 return CommandResult.Ok();
             });

@@ -101,6 +101,7 @@ namespace Wayfinder.Campaign
                         summary.MissionsCompleted.Add(code);
                         summary.MissionRewardSalvage += def.RewardSalvage;
                         Notice(CampaignNoticeKind.MissionCompleted, $"{code} complete (+{def.RewardSalvage} Salvage)", def.RewardSalvage, code);
+                        OnStoryMissionCompleted(code);   // Phase E3
                     }
                     else if (turnIn.Reason == FailureReason.AlreadyApplied)
                     {
