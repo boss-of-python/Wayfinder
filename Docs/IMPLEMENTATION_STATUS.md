@@ -1210,3 +1210,35 @@ the mesas' ramps are drivable where there is no road, and whether the added geom
 device questions (REM-003/REM-005, `Docs/DEVICE_CHECKLIST.md` §3b). Phase E2 part 2 — the ten curated
 micro-places (`BiomeSetPiecePlan`) and visible world rebuilding (`WorldRebuildRules`) — is not in this
 change and stays open until it lands.
+
+## 2026-12-30 (11) — Phase E2 part 2: nine micro-places, and a world that visibly rebuilds
+
+**Curated micro-places (`World/BiomeSetPiecePlan.cs`).** Nine authored places built from the Phase E1
+models, one chunk each, no procedural "maybe": Downtown Plaza and Collapsed Interchange (City); Old Logging
+Camp and Fire-Lookout Ridge (Forest); Sandstone Arch Crossing and Abandoned Mine Quarry (Canyon); Stilt
+Fishing Village (Wetlands); Alpine Cable-Car Outpost and Frontier Observatory Summit (Highlands). Placement
+is a pure function of the plan, the terrain sampler and three keep-outs: nothing within 3 m of an authored
+road edge, nothing within the 40 m garage apron (§6.4), nothing on ground steeper than 24°, nothing outside
+the world. `WorldStreamer` spawns a plan with the chunk that owns its anchor, so a place is built once and
+removed with its chunk. 29 distinct Phase E1 assets are referenced; every one is verified to exist with the
+`ground_datum_y0` pivot.
+
+**Visible rebuilding (`World/WorldRebuildRules.cs` + `Platform/WorldRebuildView.cs`).** The rule layer maps
+campaign facts to what the world shows: bridge barriers and broken spans until Q07's infrastructure flag
+exists (the timber bridge and wetlands causeway are never gated, matching `GarageService.HasInfrastructure`);
+each of the five regional relay beacons lights on its own flag, and all five is the "frontier is awake"
+state; rockfall shortcuts reopen only on their own flag. `WorldRebuildState` is an immutable, order- and
+duplicate-insensitive value, so a restored save rebuilds exactly the same world. `RequiresVisualUpdate`
+answers "did anything *drawable* change" — an unlocked garage or an unknown flag returns false — which is
+what lets `WorldStreamer.LateUpdate` poll a provider every frame without allocating or rebuilding. The view
+only toggles pre-built groups and swaps beacon colour/emission; `ApplyCount` records real rebuilds for
+profiling. `VerticalSliceDriver` feeds it the live session (`Garage.InfrastructureFlags`,
+`Missions.CompletedCodes`).
+
+Tests: 423/423 (+10 `PhaseE2SetPieceAndRebuildTests`): nine places across all five biomes, prop ids verified
+against the catalog, placement determinism and terrain-height sourcing, road/garage/slope keep-outs,
+one-chunk ownership; bridge/relay/rockfall states, transition-only rebuilding (including the rollback
+direction), and save/load restoration. `unity_type_check.py` 12/12.
+**Unverified:** nobody has looked at a micro-place or a lit beacon in a running build — the plaza could read
+as three boxes in a field, and the beacon needs a real emissive material to glow at distance
+(REM-003/REM-005, `Docs/DEVICE_CHECKLIST.md` §3c).

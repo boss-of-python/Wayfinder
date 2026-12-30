@@ -666,6 +666,8 @@ namespace Wayfinder.Editor
             streamer.PropMaterial = Material(new Color(.24f, .33f, .21f));
             streamer.WinchAnchorMaterial = Material(new Color(.84f, .62f, .18f));
             streamer.Initialize(routes, catalog: catalog);
+            foreach (var g in content.Garages.Values)
+                streamer.GarageAnchors.Add((g.Position.X, g.Position.Z));
 
             // Continental 3D POIs across all 5 regions (Home & Outpost Garages, Camps, Landmarks, Caches, Relics, Biome Landmarks)
             var poiRoot = new GameObject("ContinentalPOIs").transform;

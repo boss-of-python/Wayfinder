@@ -27,6 +27,19 @@ namespace Wayfinder.Platform
         public Material WinchAnchorMaterial;
         public int ActiveSubdivisions = 16;
 
+        /// <summary>
+        /// Phase E2: where the streamer reads the campaign facts that change how the world looks
+        /// (repaired bridges, lit relay beacons, cleared rockfalls). Optional: a world with no provider
+        /// simply never rebuilds.
+        /// </summary>
+        public System.Func<WorldRebuildState> RebuildStateProvider;
+
+        /// <summary>Garage apron centres (x, z), used for the Phase E2 set-piece 40 m keep-out (§6.4).</summary>
+        public readonly List<(float x, float z)> GarageAnchors = new List<(float, float)>();
+
+        WorldRebuildState _rebuildState;
+        WorldRebuildView _rebuildView;
+
         public ChunkStreamPlanner Planner { get; private set; }
         public MainlandRouteGraph Routes { get; private set; }
         public WorldScatterSurface ScatterSurface { get; private set; }
@@ -156,7 +169,57 @@ namespace Wayfinder.Platform
                 }
             }
 
+            // Phase E1/E2: curated biome micro-places. Each plan belongs to exactly one chunk (its
+            // anchor's), so it is spawned once as that chunk streams in and removed with it.
+            if (_catalog != null)
+            {
+                var plans = BiomeSetPiecePlan.PlansInChunk(cx, cz);
+                for (int p = 0; p < plans.Count; p++)
+                {
+                    var plan = plans[p];
+                    var placed = BiomeSetPiecePlan.Place(
+                        plan,
+                        (x, z) => HeightField.Quantize(_noise.BaseHeight(x, z)),
+                        (x, z) => ScatterSurface.DistanceToRoadEdgeMeters(x, z),
+                        GarageApronDistance,
+                        (x, z) => _noise.SlopeDegrees(x, z, 8f));
+                    for (int i = 0; i < placed.Count; i++)
+                    {
+                        var prop = placed[i];
+                        if (!_catalog.TryGetValue(prop.AssetId, out var def)) continue;
+                        var go = StreamingMeshRuntime.InstantiateModel(def, PropMaterial, root.transform, addBoxCollider: false);
+                        go.name = $"{plan.Id}_{i}_{prop.AssetId}";
+                        go.transform.position = new Vector3(prop.X, prop.Y, prop.Z);
+                        go.transform.rotation = Quaternion.Euler(0f, prop.YawDegrees, 0f);
+                        go.transform.localScale = Vector3.one * prop.Scale;
+                    }
+                }
+            }
+
             _activeObjects[(cx, cz)] = root;
+        }
+
+        /// <summary>Distance to the nearest garage apron centre; +∞ when no garages are registered.</summary>
+        float GarageApronDistance(float x, float z)
+        {
+            float best = float.PositiveInfinity;
+            foreach (var g in GarageAnchors)
+            {
+                float dx = x - g.x, dz = z - g.z;
+                float d = (float)System.Math.Sqrt(dx * dx + dz * dz);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        void LateUpdate()
+        {
+            if (RebuildStateProvider == null) return;
+            var current = RebuildStateProvider();
+            if (!WorldRebuildRules.RequiresVisualUpdate(_rebuildState, current)) return;
+            _rebuildState = current;
+            if (_rebuildView == null) _rebuildView = GetComponent<WorldRebuildView>() ?? gameObject.AddComponent<WorldRebuildView>();
+            _rebuildView.Apply(current);
         }
 
         Material TerrainMaterialFor(WorldBiome biome)
