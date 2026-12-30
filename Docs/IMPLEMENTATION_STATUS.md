@@ -1366,3 +1366,53 @@ English exactly.
 has driven a trial. Whether 200 m feels fair for the Forest Creek Sprint is a playtest question, not a
 measurement we have (`Docs/DEVICE_CHECKLIST.md` §3d).
 
+## 2026-12-30 (15) — engineering audit: chunk mesh leak, solid props, suspension centre, workflows, stale text
+
+Working through the code-review backlog (`wayfinder_issues_for_ai.txt`, section A). Five items fixed, three
+deliberately deferred with reasons rather than guessed at.
+
+**A1 (HIGH) — chunk mesh leak (`Platform/WorldStreamer.cs`).** Every streamed chunk built its own heightfield
+`Mesh` and `DespawnChunk` destroyed only the GameObject, so each chunk crossing leaked one mesh. Unloading now
+destroys the mesh as well, and destruction goes through `Application.isPlaying ? Destroy : DestroyImmediate`
+— `DestroyImmediate` in play mode stalls a frame and is unsafe from physics callbacks.
+
+**A2 (HIGH) — prop colliders (`World/ScatterColliderRules.cs`, `WorldStreamer`).** Scatter and set-piece props
+were all spawned with no collider, so the rig drove through pines, boulders, sheds and canopy posts. The new
+engine-free rule makes structures solid always, trees ≥ 3 m and rocks ≥ 1.2 m solid, and leaves reeds, scrub,
+signposts and other small props drivable. A per-chunk budget (`MaxSolidCollidersPerChunk = 48`, spread across
+the chunk instead of clustered) bounds the physics cost; both loops consult the same rule and share the budget.
+
+**A5 (MED) — suspension travel (`Simulation/SuspensionMath.cs`, `VehicleController`).** Compression was measured
+from the wheel object's origin and ignored `wheel.center.y`, so a clearance upgrade moved the centre and made the
+same bump read as less travel — skewing anti-roll force and the suspension audio. Extension is now a pure
+function of the ground hit and the wheel's real centre, pinned by the headless suite (the old formula is shown
+dropping exactly the centre offset).
+
+**A7 (MED) — duplicate APK builds.** `Build.yaml` and `android-cloud-build.yml` both built an APK on pushes to
+`main`. `Build.yaml` keeps `main`/`master`; `android-cloud-build.yml` keeps the feature-branch pushes (`arena/**`,
+which is every PR head and therefore the Unity-compile gate a merge relies on) plus the manual run. No commit
+is built twice.
+
+**A8 (LOW) — stale status text.** Four scripts still claimed "uncompiled/unverified in Unity (syntax-checked
+only)"; the 12-assembly type check and the CI APK build compile all of them, so the headers now say what is
+actually true (compiled, type-checked, built; runtime unverified). KI-037 no longer says the streaming host
+"does not exist" — it names `Platform/WorldStreamer.cs` and keeps the real remainder open (synchronous loads,
+no handle cancellation, no repeated-crossing PlayMode test).
+
+**Deferred, with reasons (not silently dropped).** **A3** (per-road grip inside a streamed chunk) needs a road
+mask per chunk — the chunk carries one `SurfaceLabel` and roads are authored as waypoint polylines, so a
+believable answer is terrain work, not a flag. **A4** (async streaming/pooling) is an architecture change that
+cannot be validated without a device profile. **A6** (reusing `ResolveStats` results) is defeated by the
+resolver's own inputs: fuel litres change every tick, so a cache keyed on inputs would almost never hit; doing
+it properly means quantising fuel, which is a physics change that needs playtesting.
+
+Tests: 455/455 (+9 `StreamingAndRigAuditTests`): unload destroys the mesh and never uses `DestroyImmediate` in
+play mode; real catalog entries classify as solid/non-solid (pine and basalt solid, reeds and signpost not,
+saplings not); the collider budget is bounded and enforced; both streamer loops consult the rule; suspension
+extension includes the wheel centre (and the old formula provably drops it); compression is clamped and never
+NaN; only one workflow builds an APK per push; no source header still claims the code is uncompiled; KI-037 no
+longer denies the host exists.
+**Unverified:** the collider budget (48 per chunk) is a guess; nobody has profiled collider count or physics
+cost on a Moto G45, and no device has confirmed that a pine now actually stops the rig or that a lifted rig's
+suspension audio tracks the bump correctly (`Docs/DEVICE_CHECKLIST.md` §3c/§5).
+

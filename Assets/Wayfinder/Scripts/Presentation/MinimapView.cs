@@ -13,7 +13,8 @@ namespace Wayfinder.Presentation
     /// via <see cref="RawImage.uvRect"/> (no second texture, no extra render), centred on the
     /// vehicle, with the player arrow, the tracked objective and the route target. Off-screen
     /// targets stick to the rim. Tap to open the full map (§13.4).
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class MinimapView : MonoBehaviour, IPointerClickHandler
     {

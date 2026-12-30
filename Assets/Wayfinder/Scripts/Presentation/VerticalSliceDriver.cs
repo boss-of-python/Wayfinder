@@ -20,7 +20,8 @@ namespace Wayfinder.Presentation
     /// vehicle telemetry + touch/keyboard input to the engine-free <see cref="SliceFieldController"/>.
     /// It contains no gameplay rules of its own — pickups, discovery, checkpoints, arrival,
     /// banking, rescue and saving are decided in Wayfinder.Campaign (headless-tested).
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class VerticalSliceDriver : MonoBehaviour
     {

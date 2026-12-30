@@ -11,7 +11,8 @@ namespace Wayfinder.Presentation
     /// Title → Save Slots (§13.1). Three slots with New / Continue / Delete; replacing or deleting
     /// an occupied slot needs a second confirming tap (§17.5). New games are saved before the
     /// slice scene loads. The proving ground remains available as a separate test rig.
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class TitleFlowHost : MonoBehaviour
     {

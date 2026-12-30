@@ -14,7 +14,8 @@ namespace Wayfinder.Platform
     /// rooted in Application.persistentDataPath and the active <see cref="CampaignSession"/>,
     /// drives the autosave debounce with unscaled time and saves on Android pause/focus loss (§16.2).
     /// All gameplay rules live in the engine-free Wayfinder.Campaign assembly (headless-tested).
-    /// Status: implemented, uncompiled/unverified in Unity (syntax-checked only).
+    /// Status: implemented; compiled headlessly, type-checked against the Unity API and built into the APK by
+    /// CI. Nothing here has been exercised on a device yet — see Docs/DEVICE_CHECKLIST.md.
     /// </summary>
     public sealed class CampaignHost : MonoBehaviour
     {

@@ -2,11 +2,14 @@
 # Manual only: Actions tab -> "Android APK (free cloud build)" -> Run workflow.
 name: Android APK (free cloud build)
 
+# Issue A7: Build.yaml and this workflow both built an APK on every push to main, wasting runner minutes and
+# producing two APKs for the same commit. Build.yaml now owns `main`/`master`; this workflow owns feature
+# branches (every `arena/**` push, i.e. every PR head — which is what keeps Unity-only code compiled before a
+# merge) plus the manual run.
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
       - 'arena/**'
     paths-ignore:
       - 'Docs/**'

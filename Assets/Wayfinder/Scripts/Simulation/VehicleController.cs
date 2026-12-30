@@ -451,8 +451,11 @@ namespace Wayfinder.Simulation
         {
             if (!wheel.GetGroundHit(out WheelHit hit)) return 0f;
             float travel = Mathf.Max(0.001f, wheel.suspensionDistance);
-            float extension = -wheel.transform.InverseTransformPoint(hit.point).y - wheel.radius;
-            return travel - Mathf.Clamp(extension, 0f, travel);
+            // A5: the hit is measured against the wheel's real centre, not the collider object's origin —
+            // clearance upgrades move that centre, and ignoring it skewed anti-roll force and audio.
+            float localHitY = wheel.transform.InverseTransformPoint(hit.point).y;
+            return SuspensionMath.CompressionMeters(
+                SuspensionMath.ExtensionMeters(localHitY, wheel.center.y, wheel.radius), travel);
         }
 
         EffectiveVehicleStats ResolveStats()
