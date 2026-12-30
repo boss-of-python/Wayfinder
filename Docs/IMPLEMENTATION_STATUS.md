@@ -1389,8 +1389,9 @@ function of the ground hit and the wheel's real centre, pinned by the headless s
 dropping exactly the centre offset).
 
 **A7 (MED) — duplicate APK builds.** `Build.yaml` and `android-cloud-build.yml` both built an APK on pushes to
-`main`. `Build.yaml` keeps the push trigger (it is the job PR checks and `Docs/ANDROID_CLOUD_BUILD.md` name);
-`android-cloud-build.yml` is now the manual fallback (`workflow_dispatch` only).
+`main`. `Build.yaml` keeps `main`/`master`; `android-cloud-build.yml` keeps the feature-branch pushes (`arena/**`,
+which is every PR head and therefore the Unity-compile gate a merge relies on) plus the manual run. No commit
+is built twice.
 
 **A8 (LOW) — stale status text.** Four scripts still claimed "uncompiled/unverified in Unity (syntax-checked
 only)"; the 12-assembly type check and the CI APK build compile all of them, so the headers now say what is

@@ -2,11 +2,17 @@
 # Manual only: Actions tab -> "Android APK (free cloud build)" -> Run workflow.
 name: Android APK (free cloud build)
 
-# Build.yaml is the push-triggered APK job (job name "Build Wayfinder-dev.apk", which the PR checks and
-# Docs/ANDROID_CLOUD_BUILD.md name). This workflow is the manual fallback only — two workflows building an
-# APK on every push to main wasted runner minutes and produced two APKs for the same commit (issue A7).
+# Issue A7: Build.yaml and this workflow both built an APK on every push to main, wasting runner minutes and
+# producing two APKs for the same commit. Build.yaml now owns `main`/`master`; this workflow owns feature
+# branches (every `arena/**` push, i.e. every PR head — which is what keeps Unity-only code compiled before a
+# merge) plus the manual run.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'arena/**'
+    paths-ignore:
+      - 'Docs/**'
 
 permissions:
   contents: read
