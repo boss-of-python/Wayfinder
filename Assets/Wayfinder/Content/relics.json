@@ -8,9 +8,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.forest.01",
     "positionHint": {
-      "x": 1550.9,
-      "y": 114.08,
-      "z": 2031.2
+      "x": 1261.1,
+      "y": 76.98,
+      "z": 1786.5
     },
     "validated": true
   },
@@ -23,9 +23,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.forest.02",
     "positionHint": {
-      "x": 2061.7,
-      "y": 91.57,
-      "z": 1993.0
+      "x": 2561.7,
+      "y": 64.43,
+      "z": 2006.8
     },
     "validated": true
   },
@@ -38,9 +38,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.forest.03",
     "positionHint": {
-      "x": 853.1,
-      "y": 146.16,
-      "z": 2817.5
+      "x": 1032.7,
+      "y": 123.39,
+      "z": 2822.8
     },
     "validated": true
   },
@@ -53,9 +53,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.forest.04",
     "positionHint": {
-      "x": 2532.8,
-      "y": 84.16,
-      "z": 2531.4
+      "x": 2261.8,
+      "y": 94.67,
+      "z": 2472.0
     },
     "validated": true
   },
@@ -68,9 +68,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.forest.05",
     "positionHint": {
-      "x": 1349.3,
-      "y": 125.31,
-      "z": 3306.2
+      "x": 1342.5,
+      "y": 176.53,
+      "z": 3368.6
     },
     "validated": true
   },
@@ -83,9 +83,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.canyon.01",
     "positionHint": {
-      "x": 4040.1,
-      "y": 164.53,
-      "z": 3831.7
+      "x": 3907.0,
+      "y": 120.61,
+      "z": 3591.9
     },
     "validated": true
   },
@@ -98,9 +98,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.canyon.02",
     "positionHint": {
-      "x": 4720.8,
-      "y": 222.15,
-      "z": 3790.4
+      "x": 5243.8,
+      "y": 158.96,
+      "z": 3805.4
     },
     "validated": true
   },
@@ -113,9 +113,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.canyon.03",
     "positionHint": {
-      "x": 3456.6,
-      "y": 251.96,
-      "z": 4577.2
+      "x": 3597.2,
+      "y": 257.84,
+      "z": 4637.8
     },
     "validated": true
   },
@@ -128,9 +128,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.canyon.04",
     "positionHint": {
-      "x": 5213.6,
-      "y": 189.35,
-      "z": 4371.9
+      "x": 4930.1,
+      "y": 182.75,
+      "z": 4307.8
     },
     "validated": true
   },
@@ -143,9 +143,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.canyon.05",
     "positionHint": {
-      "x": 3975.7,
-      "y": 208.86,
-      "z": 5208.7
+      "x": 3945.9,
+      "y": 233.19,
+      "z": 5253.5
     },
     "validated": true
   },
@@ -158,9 +158,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.city.01",
     "positionHint": {
-      "x": 3628.2,
-      "y": 33.82,
-      "z": 1695.8
+      "x": 3892.9,
+      "y": 69.23,
+      "z": 1713.2
     },
     "validated": true
   },
@@ -173,9 +173,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.city.02",
     "positionHint": {
-      "x": 5347.5,
-      "y": 75.7,
-      "z": 1657.2
+      "x": 5069.6,
+      "y": 93.0,
+      "z": 1795.4
     },
     "validated": true
   },
@@ -188,9 +188,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.city.03",
     "positionHint": {
-      "x": 3901.1,
-      "y": 72.85,
-      "z": 2520.8
+      "x": 3540.1,
+      "y": 75.13,
+      "z": 2489.0
     },
     "validated": true
   },
@@ -203,9 +203,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.city.04",
     "positionHint": {
-      "x": 5095.5,
-      "y": 85.56,
-      "z": 2247.7
+      "x": 4927.8,
+      "y": 107.15,
+      "z": 2452.2
     },
     "validated": true
   },
@@ -218,9 +218,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.city.05",
     "positionHint": {
-      "x": 3815.7,
-      "y": 96.05,
-      "z": 3104.5
+      "x": 3969.2,
+      "y": 103.81,
+      "z": 2890.2
     },
     "validated": true
   },
@@ -233,9 +233,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.01",
     "positionHint": {
-      "x": 1093.6,
-      "y": 46.39,
-      "z": 831.2
+      "x": 1103.1,
+      "y": 47.43,
+      "z": 883.6
     },
     "validated": true
   },
@@ -248,9 +248,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.02",
     "positionHint": {
-      "x": 2154.7,
-      "y": 30.23,
-      "z": 852.9
+      "x": 2158.3,
+      "y": 31.77,
+      "z": 849.4
     },
     "validated": true
   },
@@ -263,9 +263,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.03",
     "positionHint": {
-      "x": 3149.1,
-      "y": 29.98,
-      "z": 811.5
+      "x": 2939.6,
+      "y": 21.28,
+      "z": 799.2
     },
     "validated": true
   },
@@ -278,9 +278,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.04",
     "positionHint": {
-      "x": 3757.0,
-      "y": 12.21,
-      "z": 801.7
+      "x": 3851.4,
+      "y": 23.24,
+      "z": 848.3
     },
     "validated": true
   },
@@ -293,9 +293,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.05",
     "positionHint": {
-      "x": 1370.7,
-      "y": 72.29,
-      "z": 1261.4
+      "x": 1125.5,
+      "y": 69.01,
+      "z": 1527.4
     },
     "validated": true
   },
@@ -308,9 +308,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.highlands.01",
     "positionHint": {
-      "x": 1113.8,
-      "y": 176.79,
-      "z": 3930.0
+      "x": 1117.3,
+      "y": 319.1,
+      "z": 4400.2
     },
     "validated": true
   },
@@ -323,9 +323,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.highlands.02",
     "positionHint": {
-      "x": 2045.2,
-      "y": 225.44,
-      "z": 4049.8
+      "x": 1866.9,
+      "y": 333.97,
+      "z": 4412.6
     },
     "validated": true
   },
@@ -338,9 +338,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.highlands.03",
     "positionHint": {
-      "x": 2651.1,
-      "y": 195.04,
-      "z": 3973.0
+      "x": 2741.6,
+      "y": 251.33,
+      "z": 4406.2
     },
     "validated": true
   },
@@ -353,9 +353,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.highlands.04",
     "positionHint": {
-      "x": 1245.9,
-      "y": 366.01,
-      "z": 5375.3
+      "x": 1462.1,
+      "y": 515.0,
+      "z": 5281.1
     },
     "validated": true
   },
@@ -368,9 +368,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.highlands.05",
     "positionHint": {
-      "x": 1726.4,
-      "y": 358.63,
-      "z": 5025.9
+      "x": 1773.2,
+      "y": 462.75,
+      "z": 4979.0
     },
     "validated": true
   }

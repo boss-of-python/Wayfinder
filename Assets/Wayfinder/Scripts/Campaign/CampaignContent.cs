@@ -524,6 +524,15 @@ namespace Wayfinder.Campaign
             content.Slice = ParseSlice(JObject.Parse(files["vertical_slice.json"]));
             content.ParseWorldSites(JArray.Parse(files["sites.json"]));
             content.ValidateSliceReferences();
+            // Phase E2: the authored road network is also the terrain corridor source. Binding it here
+            // means every consumer of this content — countable mask, world streamer, exploration map —
+            // grades biome relief against the same roads, so heights cannot depend on load order.
+            if (!string.IsNullOrEmpty(content.RoutesJson))
+            {
+                try { TerrainCorridors.Bind(MainlandRouteGraph.FromJson(content.RoutesJson)); }
+                catch (ArgumentException) { /* malformed network: relief stays ungraded, never throw */ }
+            }
+
             return content;
         }
 

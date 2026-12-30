@@ -17,6 +17,7 @@ check that cannot fail cannot be added again.
 """
 
 import ast
+import json
 import math
 import os
 import re
@@ -280,8 +281,27 @@ def check_hash():
 
 
 # ---------- Noise mirror + seam quantization (§7.4) ----------
+def candidate_seed(seed, candidate_index):
+    """Mirror of StableHash.CandidateSeed (Core/StableHash.cs): (seed ^ FNV64_OFFSET) mixed with an index.
+
+    The authoring mirror originally reseeded octaves with chunk_seed() and hashed lattice corners
+    with a five-value chunk_seed() as well. Neither matches the C# generator, so every height this
+    file produced — and therefore every authored waypoint height, landmark position and mask in
+    Assets/Wayfinder/Content — was computed on a *different terrain* from the one the game builds.
+    Measured drift before the fix: up to 88 m at authored road waypoints (KI-068).
+    """
+    h = (seed ^ FNV64_OFFSET) & 0xFFFFFFFFFFFFFFFF
+    # StableHash.CandidateSeed takes an int and mixes (ulong)(uint)index, so the index truncates.
+    h = h ^ (candidate_index & 0xFFFFFFFF)
+    h = (h * FNV64_PRIME) & 0xFFFFFFFFFFFFFFFF
+    h ^= h >> 33
+    h = (h * FNV64_PRIME) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
 def hash01(seed, x, y):
-    h = chunk_seed(0, 0, x * 73856093 ^ y * 19349663, 0, seed & 0xFFFFFFFF)
+    """Mirror of StableRandom.Hash01 (Core/StableRandom.cs)."""
+    h = candidate_seed(seed, x * 73856093 ^ y * 19349663)
     r = (h ^ (h >> 32)) & 0xFFFFFFFF
     return (r & 0xFFFFFF) / 16777216.0
 
@@ -305,7 +325,7 @@ def fbm(x, z, octaves, seed):
     amp = 0.5
     freq = 1.0
     for i in range(octaves):
-        total += value_noise(x * freq, z * freq, chunk_seed(0, 0, i, 0, seed & 0xFFFFFFFF)) * amp
+        total += value_noise(x * freq, z * freq, candidate_seed(seed, i)) * amp
         norm += amp
         amp *= 0.5
         freq *= 2
@@ -317,7 +337,7 @@ def ridged(x, z, octaves, seed):
     amp = 0.5
     freq = 1.0
     for i in range(octaves):
-        n = value_noise(x * freq, z * freq, chunk_seed(0, 0, i, 0, seed & 0xFFFFFFFF)) * 2 - 1
+        n = value_noise(x * freq, z * freq, candidate_seed(seed, i)) * 2 - 1
         ridge = 1 - abs(n)
         total += ridge * ridge * amp
         norm += amp
@@ -334,6 +354,106 @@ def _smoothstep(e0, e1, v):
 def _gauss2(x, z, cx, cz, sigma):
     dx, dz = x - cx, z - cz
     return math.exp(-(dx * dx + dz * dz) / (2.0 * sigma * sigma))
+
+
+# ---------- Phase E2: biome relief, mirrored from NoiseField.BiomeRelief ----------
+SLICE_BOX = (512.0, 1536.0, 1792.0, 2816.0)
+RELIEF_FULL_METERS = 20.0
+RELIEF_GRADED_EDGE_METERS = 95.0
+
+
+_ROAD_CORRIDORS = None
+
+
+def _road_corridors():
+    """Authored road segments (ax, az, bx, bz, half_width) from Content/routes.json, cached."""
+    global _ROAD_CORRIDORS
+    if _ROAD_CORRIDORS is not None:
+        return _ROAD_CORRIDORS
+    import json
+    path = os.path.join(ROOT, "Assets", "Wayfinder", "Content", "routes.json")
+    segments = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        half = {"Primary": 5.5, "Secondary": 4.0, "Track": 3.0}
+        for edge in doc.get("edges", []):
+            wps = edge.get("waypoints", [])
+            hw = half.get(edge.get("roadClass", "Track"), 3.0)
+            for a, b in zip(wps, wps[1:]):
+                segments.append((a["x"], a["z"], b["x"], b["z"], hw))
+    except (OSError, ValueError):
+        segments = []
+    _ROAD_CORRIDORS = segments
+    return segments
+
+
+def distance_to_road_edge(x, z):
+    """Mirror of MainlandRouteGraph.DistanceToRoadEdgeMetersWide (Phase E2 corridors)."""
+    best = 999.0
+    for ax, az, bx, bz, hw in _road_corridors():
+        vx, vz = bx - ax, bz - az
+        wx, wz = x - ax, z - az
+        length2 = vx * vx + vz * vz
+        t = 0.0 if length2 <= 1e-4 else min(1.0, max(0.0, (wx * vx + wz * vz) / length2))
+        dx, dz = x - (ax + vx * t), z - (az + vz * t)
+        d = max(0.0, math.hypot(dx, dz) - hw)
+        if d < best:
+            best = d
+    return best
+
+
+def relief_fade(x, z):
+    """0 on and beside an authored road, 1 by RELIEF_GRADED_EDGE_METERS (TerrainCorridors.ReliefFade)."""
+    if not _road_corridors():
+        return 1.0
+    d = distance_to_road_edge(x, z)
+    if d <= RELIEF_FULL_METERS:
+        return 0.0
+    if d >= RELIEF_GRADED_EDGE_METERS:
+        return 1.0
+    return _smoothstep(RELIEF_FULL_METERS, RELIEF_GRADED_EDGE_METERS, d)
+
+
+def _slice_calm_fade(x, z):
+    min_x, max_x, min_z, max_z = SLICE_BOX
+    dx = max(0.0, max(min_x - x, x - max_x))
+    dz = max(0.0, max(min_z - z, z - max_z))
+    return _smoothstep(40.0, 240.0, math.hypot(dx, dz))
+
+
+def _terraced(v, steps):
+    scaled = min(max(v, 0.0), 1.0) * steps
+    floor = math.floor(scaled)
+    frac = scaled - floor
+    return (floor + _smoothstep(0.35, 0.65, frac)) / steps
+
+
+def biome_relief(x, z, s7, s8):
+    """Metres of Phase E2 biome relief — the Python mirror of NoiseField.BiomeRelief."""
+    w_forest = _gauss2(x, z, 1100.0, 2400.0, 1100.0)
+    w_canyon = _gauss2(x, z, 4864.0, 4608.0, 1220.0)
+    w_city = _gauss2(x, z, 4608.0, 2304.0, 950.0)
+    w_wet = _gauss2(x, z, 3328.0, 768.0, 960.0)
+    w_high = _gauss2(x, z, 1680.0, 5360.0, 1120.0)
+    weight_sum = w_forest + w_canyon + w_city + w_wet + w_high
+    if weight_sum < 1e-3:
+        return 0.0
+
+    forest = (fbm(x * 0.0017, z * 0.0017, 3, s7) - 0.5) * 46.0 - 12.0 * ridged(x * 0.0026, z * 0.0026, 2, s8)
+    mesa = 54.0 * _terraced(ridged(x * 0.0014, z * 0.0014, 3, s7), 3)
+    canyon = mesa - 26.0 * _smoothstep(0.30, 0.85, ridged(x * 0.0021, z * 0.0021, 2, s8))
+    plateau = 30.0 * _terraced(fbm(x * 0.0020 + 7.1, z * 0.0020 - 3.4, 3, s7), 4)
+    sunken = -7.0 * (1.0 - _smoothstep(60.0, 160.0, abs(z - 2304.0)))
+    city = plateau + sunken
+    braid = 5.0 * math.sin(x * 0.0042 + 1.7) * math.sin(z * 0.0037 - 0.6)
+    wetlands = braid + 3.2 * ridged(x * 0.0031, z * 0.0031, 2, s8) - 1.6
+    ridge = 86.0 * (ridged(x * 0.0011, z * 0.0011, 4, s7) - 0.34)
+    highlands = ridge + 74.0 * _gauss2(x, z, 1680.0, 5420.0, 340.0)
+
+    blended = (w_forest * forest + w_canyon * canyon + w_city * city
+               + w_wet * wetlands + w_high * highlands) / weight_sum
+    return blended * relief_fade(x, z) * _slice_calm_fade(x, z)
 
 
 def base_height(x, z, world_seed=481516, gen_ver=1):
@@ -361,6 +481,9 @@ def base_height(x, z, world_seed=481516, gen_ver=1):
     wet_w = 0.72 * _gauss2(x, z, 3328.0, 768.0, 960.0)
     marsh_ripple = (fbm(x * 0.0045, z * 0.0045, 2, s4) - 0.5) * 6.0
     interior = interior + (11.0 + marsh_ripple - interior) * wet_w
+
+    # Phase E2: biome relief rides on the macro interior before the coastline blend.
+    interior += biome_relief(x, z, chunk_seed(world_seed, gen_ver, 0, 0, 7), chunk_seed(world_seed, gen_ver, 0, 0, 8))
 
     R = 900.0
     qx = max(0.0, R - x, x - (6144.0 - R))
@@ -439,6 +562,36 @@ def check_seams():
     spread = max(samples) - min(samples)
     check("heightfield: non-degenerate relief (spread > 50 m)", spread > 50.0,
           f"spread {spread:.1f} m, range {min(samples):.1f}..{max(samples):.1f}")
+
+    # KI-068 guard: the authoring mirror and the runtime generator drifted apart once (different
+    # octave seeding, different lattice hash) and every authored height in Content/ was computed on a
+    # terrain the game never builds. Both sides now pin the same samples; change one model without the
+    # other and this fails here, or PhaseE2TerrainTests.RuntimeHeightsMatchTheAuthoringMirrorPins_KI068
+    # fails in C#.
+    pins = [(600.0, 3400.0, 156.087), (2400.0, 1800.0, 58.980), (4200.0, 4900.0, 222.769),
+            (1500.0, 4700.0, 423.288), (3500.0, 900.0, 25.822), (5000.0, 2500.0, 110.649)]
+    worst = max(abs(base_height(x, z) - expected) for x, z, expected in pins)
+    check("heightfield: authoring mirror matches the runtime generator pins (±1 cm)",
+          worst <= 0.01, f"worst pin drift {worst * 1000:.2f} mm")
+
+    # Phase E2: relief is graded to zero on authored roads and inside the LEVEL 0 slice.
+    slice_worst = 0.0
+    for x in range(512, 1537, 32):
+        for z in range(1792, 2817, 32):
+            rel = biome_relief(x, z, chunk_seed(481516, 1, 0, 0, 7), chunk_seed(481516, 1, 0, 0, 8))
+            slice_worst = max(slice_worst, abs(rel))
+    check("relief: the LEVEL 0 vertical slice is untouched (relief exactly 0)", slice_worst == 0.0,
+          f"worst |relief| {slice_worst:.6f} m in the slice")
+
+    with open(os.path.join(ROOT, "Assets", "Wayfinder", "Content", "routes.json"), encoding="utf-8") as fh:
+        routes_doc = json.load(fh)
+    road_worst = 0.0
+    for edge in routes_doc["edges"]:
+        for wp in edge["waypoints"]:
+            rel = biome_relief(wp["x"], wp["z"], chunk_seed(481516, 1, 0, 0, 7), chunk_seed(481516, 1, 0, 0, 8))
+            road_worst = max(road_worst, abs(rel))
+    check("relief: every authored road waypoint keeps its authored surface (relief 0)",
+          road_worst < 1e-9, f"worst |relief| {road_worst:.6f} m on a road")
 
 
 def check_world_apron_clearance():

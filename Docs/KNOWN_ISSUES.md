@@ -480,3 +480,41 @@ touch a destroyed object. Two tests hold it: `AudioClipLifetimeTests` (EditMode,
 sources and fails if any `AudioSource` field is not released in `OnDestroy` — including a new audio view
 that forgets — and `AudioClipLifetimePlayModeTests` builds the real views, keeps the clips, tears the
 objects down and asserts they are destroyed (editor-run; not executed in this environment, KI-057).
+
+## KI-068 — the authoring mirror and the runtime generator were building different worlds (found + fixed 2026-12-30)
+
+`Tools/Validation/formula_checks.py` exists so content can be authored and validated without Unity: it
+re-implements `NoiseField.BaseHeight` in Python, `Tools/Content/author_world_layout.py` bakes the countable
+mask from it and places all 100 landmarks, 120 caches, 25 relics, 68 contract sockets, the 5 garages and the
+26 route polylines (waypoint **heights**) on the surface it produces.
+
+It did not match the C# generator. Two independent differences:
+
+* octave reseeding — Python called `chunk_seed(0, 0, i, 0, seed)` per octave, C# calls
+  `StableHash.CandidateSeed(seed, i)` (a `seed ^ FNV64_OFFSET` mix);
+* lattice hashing — Python hashed corners with a five-value `chunk_seed()`, C# with
+  `StableRandom.Hash01` → `CandidateSeed(seed, x*73856093 ^ y*19349663)`.
+
+Every noise layer differed, so every authored height was computed on terrain the game never builds. Measured
+on the shipped content before the fix: the home garage was authored at **132.88 m** while the runtime surface
+there is **106.86 m**; the worst road waypoint was off by **88 m**; the authored mask had **7,518** countable
+cells where the runtime mask has **7,362**. In other words the "< 16° route grade", "≥ 40 m garage clearance"
+and "67.05% coverage" numbers were all statements about the Python surface, not about the game. Nothing crashed
+and no test failed, because both sides were internally consistent — the only witnesses were the pins nobody had
+written.
+
+**Resolved 2026-12-30** as part of Phase E2, which needed the terrain to be trustworthy before it could add
+relief to it:
+
+* `formula_checks.py` now mirrors `CandidateSeed`/`Hash01` exactly (`candidate_seed`, `hash01`, octave seeding),
+  and the two models agree to **0.41 mm** worst-case across the pinned samples;
+* both sides pin the same six heights (`PhaseE2TerrainTests.RuntimeHeightsMatchTheAuthoringMirrorPins_KI068`
+  and the `authoring mirror matches the runtime generator pins` check), so the models cannot silently drift
+  apart again;
+* `author_world_layout.py` was re-run against the corrected mirror, so `routes.json` waypoint heights,
+  `garages.json` hints, and every landmark/cache/site/relic position are now authored on the real surface.
+  Re-measured on the corrected model: **403 waypoints**, max route grade **15.44°** (< 16°), countable mask
+  **7,362**, vehicle-only coverage **68.04%** (71.71% with vistas).
+
+**Still open:** nobody has driven the corrected terrain on a device, so whether the re-authored POIs sit
+nicely on the ground, and how the new relief feels, remain bench questions (REM-003/REM-005).

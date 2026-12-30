@@ -44,6 +44,7 @@ namespace Wayfinder.Platform
         {
             Planner = new ChunkStreamPlanner();
             Routes = routes ?? new MainlandRouteGraph();
+            TerrainCorridors.Bind(Routes);   // Phase E2: grade relief away from authored roads before baking
             ScatterSurface = new WorldScatterSurface(Routes, reservedSockets, _noise);
             _catalog = catalog ?? StreamingMeshRuntime.LoadDefaultCatalog();
         }
