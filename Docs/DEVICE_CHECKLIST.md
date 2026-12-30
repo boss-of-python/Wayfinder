@@ -237,6 +237,21 @@ a screenshot.
       at once. The frame-time graph should show a smaller spike than before, with no popping props in front of
       you and no props left behind by a chunk that unloaded.
 
+### 3i. Driving feel and touch pedals (device hotfix: coasting, 2H, pedals)
+
+- [ ] Accelerate to ~40 km/h on packed dirt, release Gas, touch nothing: the truck must slow down and stop on
+      its own in roughly six to nine seconds. It must not glide, and it must not stop like it hit a wall.
+- [ ] Do the same on asphalt (a little longer glide), gravel (shorter), and in deep mud (much shorter).
+- [ ] Release Gas going downhill with 4L engaged: engine braking should be noticeably stronger than on the flat,
+      and on an uphill climb it must not bite at all. A camber (side-slope) must not trigger it either.
+- [ ] From a crawl, release everything: the rig should settle to a crisp stop, not creep forward for metres.
+- [ ] Put the drivetrain in 2H and climb a loose slope: only the rear wheels should spin. Switch to 4H and the
+      front should pull too.
+- [ ] Hold Gas, slide your thumb a centimetre off the pedal and keep holding: throttle must stay applied. Lift
+      the finger, background the app, or open the map: throttle must drop immediately, every time.
+- [ ] Fit a set of researched mud tires and drive into mud: grip should clearly beat all-terrains (the unlock
+      used to be discarded before it reached the physics).
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not

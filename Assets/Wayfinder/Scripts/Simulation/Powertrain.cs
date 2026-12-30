@@ -188,6 +188,37 @@ namespace Wayfinder.Simulation
         /// A slipping wheel cannot receive unlimited extra force: per-wheel share is capped
         /// by the nominal share × 1.6 (traction assist envelope, §4.3).
         /// </summary>
+        /// <summary>
+        /// Splits drive torque for the engaged drivetrain (hotfix, Bug 4). In 2H (<paramref name="awdEngaged"/>
+        /// false) the front axle is disengaged: it gets exactly zero motor torque and the whole demand goes to
+        /// the grounded rear wheels. In 4H/4L this is <see cref="SplitAwdTorque"/> unchanged, so the existing
+        /// calibration and its tests still describe 4WD exactly.
+        /// </summary>
+        public static void SplitDriveTorque(
+            float totalTorqueNm,
+            Span<bool> grounded,
+            Span<float> slipRatio,
+            Span<float> wheelTorqueOut,
+            bool awdEngaged,
+            bool diffLockEngaged)
+        {
+            int n = grounded.Length;
+            if (wheelTorqueOut.Length != n) throw new ArgumentException("Output span length mismatch.");
+
+            if (awdEngaged)
+            {
+                SplitAwdTorque(totalTorqueNm, grounded, slipRatio, wheelTorqueOut, diffLockEngaged);
+                return;
+            }
+
+            // Index convention throughout the rig: 0 = front-left, 1 = front-right, 2 = rear-left, 3 = rear-right.
+            Span<bool> rearOnly = stackalloc bool[n];
+            for (int i = 0; i < n; i++) rearOnly[i] = i >= 2 && grounded[i];
+            SplitAwdTorque(totalTorqueNm, rearOnly, slipRatio, wheelTorqueOut, diffLockEngaged);
+            if (n > 0) wheelTorqueOut[0] = 0f;
+            if (n > 1) wheelTorqueOut[1] = 0f;
+        }
+
         public static void SplitAwdTorque(
             float totalTorqueNm,
             Span<bool> grounded,

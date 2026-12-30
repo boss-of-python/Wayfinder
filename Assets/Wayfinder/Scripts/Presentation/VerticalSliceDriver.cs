@@ -394,9 +394,30 @@ namespace Wayfinder.Presentation
             vehicle.SetCargoMass(_session.Inventory.TotalMassKg(CampaignSession.Cargo));
             vehicle.ApplyEffectiveStats(_session.ResolveStats());
             _relicSetCount = _session.CompletedRelicSets().Count;
+            SyncResearchedTires();
             if (_session.Damage.EngineCondition > 0) vehicle.RestartAfterWaterRecovery();
             SyncVehicleModel();
             ApplySettingsToUi();
+        }
+
+        /// <summary>
+        /// Hotfix, Bug 5: the physics tick used to resolve tire sets with mud/rock/winter hardcoded to false, so
+        /// researched tires never reached the grip model. This is the only place that translation happens.
+        /// </summary>
+        void SyncResearchedTires()
+        {
+            bool mud = false, rock = false, snow = false;
+            var unlocked = _session.Research.UnlockedTireSets();
+            for (int i = 0; i < unlocked.Count; i++)
+            {
+                switch (unlocked[i])
+                {
+                    case TireSet.Mud: mud = true; break;
+                    case TireSet.Rock: rock = true; break;
+                    case TireSet.Snow: snow = true; break;
+                }
+            }
+            vehicle.SetUnlockedTireSets(mud, rock, snow);
         }
 
         /// <summary>
@@ -661,15 +682,21 @@ namespace Wayfinder.Presentation
             _cruiseButton.onClick.AddListener(ToggleCruise);
             _cruiseLabel = _cruiseButton.GetComponentInChildren<Text>(true);
             if (_cruiseLabel != null) _cruiseText = _cruiseLabel.text;
-            Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value);
-            Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f), value => _gas = value);
+            // Hotfix, Bug 7: the pedals no longer cut out when a thumb drifts a centimetre off the rectangle.
+            // Pointer-up, disable, pause and focus loss still release them immediately (QA Case 15).
+            Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value,
+                releaseOnPointerExit: false);
+            Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f), value => _gas = value,
+                releaseOnPointerExit: false);
         }
 
-        Button Hold(string label, Vector2 min, Vector2 max, Action<bool> assign)
+        Button Hold(string label, Vector2 min, Vector2 max, Action<bool> assign,
+            bool releaseOnPointerExit = true)
         {
             var button = PrototypeUi.Button(_drivePanel, label, min, max);
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             var hold = button.gameObject.AddComponent<TouchHoldButton>();
+            hold.releaseOnPointerExit = releaseOnPointerExit;
             hold.Changed += value =>
             {
                 assign(!_paused && value);

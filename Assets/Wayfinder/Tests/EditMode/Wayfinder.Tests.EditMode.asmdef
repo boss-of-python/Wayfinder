@@ -10,6 +10,7 @@
         "Wayfinder.Campaign",
         "Wayfinder.Platform",
         "Wayfinder.Presentation",
+        "UnityEngine.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

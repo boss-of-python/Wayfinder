@@ -154,16 +154,15 @@ namespace Wayfinder.Platform
         /// </summary>
         float ApplyTiltSteer(float fallback)
         {
-            if (!SystemInfo.supportsGyroscope && Accelerometer.current == null) return fallback;
-            Vector3 acc = Accelerometer.current != null
-                ? Accelerometer.current.acceleration.ReadValue()
-                : UnityEngine.InputSystem.Gyroscope.current != null
-                    ? UnityEngine.InputSystem.Gyroscope.current.angularVelocity.ReadValue()
-                    : Vector3.zero;
+            // Hotfix, Bug 6: tilt needs a gravity vector. The gyroscope's angular velocity is a rotation rate in
+            // rad/s, and feeding it to Atan2 produced random steering the moment the device rotated. No
+            // accelerometer means no tilt — the caller's fallback (touch or stick) is already a valid answer.
+            var accelerometer = Accelerometer.current;
+            if (accelerometer == null) return fallback;
+            Vector3 acc = accelerometer.acceleration.ReadValue();
 
-            float raw = Mathf.Atan2(acc.x, Mathf.Max(0.01f, -acc.y)) * Mathf.Rad2Deg;
-            float deadzoned = Mathf.Abs(raw) < 2f ? 0f : raw;
-            float target = Mathf.Clamp(deadzoned / 22f, -1f, 1f);
+            // The 2° dead zone and ±22° full-lock maths live in the engine-free TiltSteerMath (hotfix, Bug 6).
+            float target = TiltSteerMath.SteerFromGravity(acc.x, acc.y);
             _tiltFiltered = Mathf.Lerp(_tiltFiltered, target, MathUtil.SmoothFactor(0.10f, Time.deltaTime));
             return Mathf.Abs(_tiltFiltered) > 0.01f ? _tiltFiltered : fallback;
         }
