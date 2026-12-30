@@ -27,6 +27,13 @@ namespace Wayfinder.Editor
             Directory.CreateDirectory("Logs");
 
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+            // Phase E2: grade relief against the authored roads before a single sample is taken, so the
+            // baked tiles match what the runtime streamer builds.
+            string authoredRoutes = Path.Combine(ProjectSetup.CanonicalContentDir, "routes.json");
+            if (File.Exists(authoredRoutes))
+                TerrainCorridors.Bind(MainlandRouteGraph.FromFile(authoredRoutes));
+
             var noise = new NoiseField(WorldConstants.CanonicalWorldSeed, WorldConstants.GeneratorVersion);
             var field = new HeightField(noise);
             field.Bake();

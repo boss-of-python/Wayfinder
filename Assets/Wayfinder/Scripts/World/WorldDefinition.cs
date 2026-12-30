@@ -76,8 +76,105 @@ namespace Wayfinder.World
         public ulong LayerSeed(int layerId) =>
             StableHash.ChunkSeed(_worldSeed, _generatorVersion, 0, 0, layerId);
 
-        /// <summary>Continental macro height in metres for a world position (§6.1, −20..520 m band).</summary>
-        public float BaseHeight(float x, float z)
+        /// <summary>
+        /// The LEVEL 0 vertical slice box (§21.3, 1,024 m around the home forest). Phase E2 relief is
+        /// faded to exactly zero here so the shipped slice terrain is bit-identical to LEVEL 0 parity.
+        /// </summary>
+        public const float SliceMinX = 512f, SliceMaxX = 1536f, SliceMinZ = 1792f, SliceMaxZ = 2816f;
+
+        /// <summary>
+        /// Metres of Phase E2 biome relief added on top of the continental macro height, before road
+        /// corridor grading and slice calming. Split out so tests can prove the slice is untouched.
+        /// </summary>
+        public float ReliefContribution(float x, float z) => BiomeRelief(x, z, LayerSeed(7), LayerSeed(8));
+
+        /// <summary>
+        /// Phase E2 biome relief in metres: rolling wooded hills and creek hollows (Mosswood Forest),
+        /// flat-topped mesas with stepped terraces over a deeper cut (Redscar Canyon), terraced urban
+        /// plateaus with a sunken highway corridor (Meridian Ruins), braided channels, levees and marsh
+        /// islands (Tideglass Wetlands), and a sharp alpine ridge system crowned by the Frontier
+        /// Observatory summit (Frostline Highlands). Biome weights are the same Gaussians the macro
+        /// height uses, normalised, so relief crosses biome borders smoothly instead of stepping.
+        /// </summary>
+        float BiomeRelief(float x, float z, ulong s7, ulong s8)
+        {
+            float wForest = Gauss2(x, z, 1100f, 2400f, 1100f);
+            float wCanyon = Gauss2(x, z, 4864f, 4608f, 1220f);
+            float wCity = Gauss2(x, z, 4608f, 2304f, 950f);
+            float wWet = Gauss2(x, z, 3328f, 768f, 960f);
+            float wHigh = Gauss2(x, z, 1680f, 5360f, 1120f);
+            float wSum = wForest + wCanyon + wCity + wWet + wHigh;
+            if (wSum < 1e-3f) return 0f;
+
+            // Mosswood Forest: rolling wooded hills with carved creek hollows.
+            float forest = (Fbm(x * 0.0017f, z * 0.0017f, 3, s7) - 0.5f) * 46f
+                           - 12f * Ridged(x * 0.0026f, z * 0.0026f, 2, s8);
+
+            // Redscar Canyon: flat-topped mesas (terraced, so tops are flat and edges are ramps, never
+            // vertical) cut by a deeper slot channel.
+            float mesa = 54f * Terraced(Ridged(x * 0.0014f, z * 0.0014f, 3, s7), 3);
+            float canyon = mesa - 26f * SmoothStep(0.30f, 0.85f, Ridged(x * 0.0021f, z * 0.0021f, 2, s8));
+
+            // Meridian Ruins: terraced urban plateaus plus a shallow sunken highway corridor on the
+            // east–west relay line (the corridor is 7 m lower at its floor and 160 m wide).
+            float plateau = 30f * Terraced(Fbm(x * 0.0020f + 7.1f, z * 0.0020f - 3.4f, 3, s7), 4);
+            float sunken = -7f * (1f - SmoothStep(60f, 160f, Math.Abs(z - 2304f)));
+            float city = plateau + sunken;
+
+            // Tideglass Wetlands: low braided channels, levees and marsh islands (never more than a
+            // couple of metres either way — this is the flat water country).
+            float braid = 5.0f * (float)Math.Sin(x * 0.0042f + 1.7f) * (float)Math.Sin(z * 0.0037f - 0.6f);
+            float wetlands = braid + 3.2f * Ridged(x * 0.0031f, z * 0.0031f, 2, s8) - 1.6f;
+
+            // Frostline Highlands: alpine ridges (switchback climbs come from the ridge spacing) plus
+            // the Frontier Observatory summit ridge.
+            float ridge = 86f * (Ridged(x * 0.0011f, z * 0.0011f, 4, s7) - 0.34f);
+            float summit = 74f * Gauss2(x, z, 1680f, 5420f, 340f);
+            float highlands = ridge + summit;
+
+            float blended = (wForest * forest + wCanyon * canyon + wCity * city
+                             + wWet * wetlands + wHigh * highlands) / wSum;
+
+            blended *= TerrainCorridors.ReliefFade(x, z);
+            blended *= SliceCalmFade(x, z);
+            return blended;
+        }
+
+        /// <summary>0 inside the LEVEL 0 slice box, ramping to 1 well outside it, so the slice is untouched.</summary>
+        static float SliceCalmFade(float x, float z)
+        {
+            float dx = Math.Max(0f, Math.Max(SliceMinX - x, x - SliceMaxX));
+            float dz = Math.Max(0f, Math.Max(SliceMinZ - z, z - SliceMaxZ));
+            float outside = (float)Math.Sqrt(dx * dx + dz * dz);
+            return SmoothStep(40f, 240f, outside);
+        }
+
+        /// <summary>
+        /// A 0..1 terraced profile: flat treads with smoothstep risers between them. Used for mesas and
+        /// urban plateaus so they read as flat-topped steps while staying continuous everywhere.
+        /// </summary>
+        static float Terraced(float v, int steps)
+        {
+            float scaled = MathUtil.Clamp01(v) * steps;
+            float floor = (float)Math.Floor(scaled);
+            float frac = scaled - floor;
+            return (floor + SmoothStep(0.35f, 0.65f, frac)) / steps;
+        }
+
+        /// <summary>
+        /// Continental height in metres including Phase E2 biome relief (§6.1, −20..520 m band).
+        /// Equal to <see cref="MacroHeight"/> on road corridors and inside the LEVEL 0 slice.
+        /// </summary>
+        public float BaseHeight(float x, float z) => ComputeHeight(x, z, includeRelief: true);
+
+        /// <summary>
+        /// The pre-E2 continental macro height: everything except biome relief. Kept as a separate
+        /// accessor so tests can prove relief never moves authored roads or the LEVEL 0 slice instead
+        /// of asserting it in a comment.
+        /// </summary>
+        public float MacroHeight(float x, float z) => ComputeHeight(x, z, includeRelief: false);
+
+        float ComputeHeight(float x, float z, bool includeRelief)
         {
             ulong s1 = LayerSeed(1);
             ulong s2 = LayerSeed(2);
@@ -117,6 +214,11 @@ namespace Wayfinder.World
 
             float headland = SmoothStep(0.52f, 0.70f, Fbm(x * 0.00062f + 11.3f, z * 0.00062f - 4.7f, 3, s6));
             float cliffBench = headland * 62f * SmoothStep(205f, 255f, m) * (1f - 0.35f * SmoothStep(340f, 520f, m));
+
+            // Phase E2: biome relief rides on the macro interior, then the coastline blend keeps the
+            // sea and the decorative headland cliffs exactly as they were.
+            if (includeRelief)
+                interior += BiomeRelief(x, z, LayerSeed(7), LayerSeed(8));
 
             float landBlend = SmoothStep(150f, 390f, m);
             float seabed = -16.5f + (Fbm(x * 0.0018f, z * 0.0018f, 2, s4) - 0.5f) * 5f;

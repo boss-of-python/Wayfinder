@@ -4,7 +4,7 @@
     "biome": "forest",
     "positionHint": {
       "x": 1024.0,
-      "y": 132.88,
+      "y": 106.86,
       "z": 2304.0
     },
     "isHome": true,
@@ -28,7 +28,7 @@
     "biome": "canyon",
     "positionHint": {
       "x": 4800.0,
-      "y": 227.12,
+      "y": 186.84,
       "z": 4400.0
     },
     "isHome": false,
@@ -52,7 +52,7 @@
     "biome": "city",
     "positionHint": {
       "x": 4600.0,
-      "y": 76.18,
+      "y": 78.23,
       "z": 2300.0
     },
     "isHome": false,
@@ -76,7 +76,7 @@
     "biome": "wetlands",
     "positionHint": {
       "x": 3300.0,
-      "y": 15.77,
+      "y": 19.6,
       "z": 800.0
     },
     "isHome": false,
@@ -100,7 +100,7 @@
     "biome": "highlands",
     "positionHint": {
       "x": 1800.0,
-      "y": 367.75,
+      "y": 448.04,
       "z": 5100.0
     },
     "isHome": false,

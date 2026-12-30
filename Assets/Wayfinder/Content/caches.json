@@ -5,7 +5,7 @@
     "kind": "small",
     "positionHint": {
       "x": 1073.0,
-      "y": 132.94,
+      "y": 96.16,
       "z": 2139.0
     },
     "salvageUnits": 77,
@@ -20,7 +20,7 @@
     "kind": "small",
     "positionHint": {
       "x": 1016.0,
-      "y": 132.18,
+      "y": 97.27,
       "z": 2131.0
     },
     "salvageUnits": 91,
@@ -34,9 +34,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 716.2,
-      "y": 70.48,
-      "z": 1772.9
+      "x": 724.2,
+      "y": 94.09,
+      "z": 1780.4
     },
     "salvageUnits": 100,
     "materials": [],
@@ -49,9 +49,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1012.8,
-      "y": 106.44,
-      "z": 1781.5
+      "x": 1237.1,
+      "y": 78.4,
+      "z": 1783.5
     },
     "salvageUnits": 73,
     "materials": [],
@@ -64,9 +64,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1424.4,
-      "y": 113.7,
-      "z": 1786.0
+      "x": 1637.9,
+      "y": 78.54,
+      "z": 1750.8
     },
     "salvageUnits": 82,
     "materials": [],
@@ -79,9 +79,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1892.7,
-      "y": 80.79,
-      "z": 1832.2
+      "x": 2057.0,
+      "y": 79.31,
+      "z": 1864.3
     },
     "salvageUnits": 96,
     "materials": [],
@@ -95,7 +95,7 @@
     "kind": "small",
     "positionHint": {
       "x": 959.0,
-      "y": 128.2,
+      "y": 96.49,
       "z": 2123.0
     },
     "salvageUnits": 64,
@@ -109,9 +109,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 2385.1,
-      "y": 105.73,
-      "z": 1944.8
+      "x": 2280.8,
+      "y": 63.86,
+      "z": 1885.0
     },
     "salvageUnits": 99,
     "materials": [],
@@ -125,7 +125,7 @@
     "kind": "small",
     "positionHint": {
       "x": 825.0,
-      "y": 130.9,
+      "y": 109.34,
       "z": 2361.0
     },
     "salvageUnits": 67,
@@ -140,7 +140,7 @@
     "kind": "small",
     "positionHint": {
       "x": 863.0,
-      "y": 129.67,
+      "y": 110.74,
       "z": 2366.0
     },
     "salvageUnits": 68,
@@ -154,9 +154,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 2797.7,
-      "y": 82.77,
-      "z": 1916.9
+      "x": 2825.6,
+      "y": 50.55,
+      "z": 1821.6
     },
     "salvageUnits": 100,
     "materials": [],
@@ -169,9 +169,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 473.4,
-      "y": 81.11,
-      "z": 2308.9
+      "x": 487.6,
+      "y": 106.01,
+      "z": 2368.1
     },
     "salvageUnits": 86,
     "materials": [],
@@ -184,9 +184,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1539.7,
-      "y": 120.3,
-      "z": 2206.1
+      "x": 1551.5,
+      "y": 135.72,
+      "z": 2306.4
     },
     "salvageUnits": 77,
     "materials": [],
@@ -199,9 +199,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1540.3,
-      "y": 123.91,
-      "z": 2253.0
+      "x": 1551.5,
+      "y": 139.31,
+      "z": 2336.5
     },
     "salvageUnits": 63,
     "materials": [],
@@ -214,9 +214,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1987.3,
-      "y": 94.27,
-      "z": 2203.7
+      "x": 2044.0,
+      "y": 88.26,
+      "z": 2297.4
     },
     "salvageUnits": 95,
     "materials": [],
@@ -230,7 +230,7 @@
     "kind": "small",
     "positionHint": {
       "x": 977.0,
-      "y": 132.57,
+      "y": 116.08,
       "z": 2383.0
     },
     "salvageUnits": 81,
@@ -244,9 +244,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 2421.2,
-      "y": 76.62,
-      "z": 2217.6
+      "x": 2361.7,
+      "y": 74.76,
+      "z": 2261.3
     },
     "salvageUnits": 72,
     "materials": [],
@@ -259,9 +259,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 2771.8,
-      "y": 86.97,
-      "z": 2266.5
+      "x": 2777.2,
+      "y": 65.29,
+      "z": 2340.4
     },
     "salvageUnits": 78,
     "materials": [],
@@ -274,9 +274,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 885.9,
-      "y": 143.77,
-      "z": 2837.4
+      "x": 804.3,
+      "y": 131.8,
+      "z": 2844.3
     },
     "salvageUnits": 69,
     "materials": [],
@@ -289,9 +289,9 @@
     "biome": "forest",
     "kind": "small",
     "positionHint": {
-      "x": 1299.1,
-      "y": 134.67,
-      "z": 2817.9
+      "x": 1308.5,
+      "y": 147.75,
+      "z": 2825.5
     },
     "salvageUnits": 60,
     "materials": [],
@@ -305,7 +305,7 @@
     "kind": "standard",
     "positionHint": {
       "x": 919.0,
-      "y": 127.5,
+      "y": 103.59,
       "z": 2289.0
     },
     "salvageUnits": 142,
@@ -325,7 +325,7 @@
     "kind": "standard",
     "positionHint": {
       "x": 738.0,
-      "y": 99.9,
+      "y": 87.02,
       "z": 2091.0
     },
     "salvageUnits": 138,
@@ -344,9 +344,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 1540.9,
-      "y": 130.06,
-      "z": 2611.2
+      "x": 1660.9,
+      "y": 138.07,
+      "z": 2624.9
     },
     "salvageUnits": 134,
     "materials": [
@@ -364,9 +364,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 1900.0,
-      "y": 103.0,
-      "z": 2669.1
+      "x": 2056.7,
+      "y": 92.65,
+      "z": 2560.9
     },
     "salvageUnits": 130,
     "materials": [
@@ -384,9 +384,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 2275.1,
-      "y": 102.9,
-      "z": 2672.9
+      "x": 2358.7,
+      "y": 88.71,
+      "z": 2672.3
     },
     "salvageUnits": 126,
     "materials": [
@@ -404,9 +404,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 2694.0,
-      "y": 86.1,
-      "z": 2737.0
+      "x": 2764.8,
+      "y": 58.12,
+      "z": 2581.2
     },
     "salvageUnits": 122,
     "materials": [
@@ -424,9 +424,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 759.1,
-      "y": 110.79,
-      "z": 3157.1
+      "x": 680.1,
+      "y": 124.45,
+      "z": 2982.7
     },
     "salvageUnits": 179,
     "materials": [
@@ -445,7 +445,7 @@
     "kind": "standard",
     "positionHint": {
       "x": 852.0,
-      "y": 119.17,
+      "y": 92.77,
       "z": 2108.0
     },
     "salvageUnits": 175,
@@ -464,9 +464,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 1090.1,
-      "y": 113.33,
-      "z": 3102.6
+      "x": 1213.8,
+      "y": 154.5,
+      "z": 3127.0
     },
     "salvageUnits": 171,
     "materials": [
@@ -484,9 +484,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 1656.8,
-      "y": 111.1,
-      "z": 3069.4
+      "x": 1634.3,
+      "y": 159.08,
+      "z": 3072.6
     },
     "salvageUnits": 126,
     "materials": [
@@ -504,9 +504,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 1879.5,
-      "y": 110.25,
-      "z": 2967.5
+      "x": 1972.6,
+      "y": 114.12,
+      "z": 2959.6
     },
     "salvageUnits": 130,
     "materials": [
@@ -524,9 +524,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 2343.3,
-      "y": 99.1,
-      "z": 3065.8
+      "x": 2385.9,
+      "y": 102.42,
+      "z": 2968.9
     },
     "salvageUnits": 134,
     "materials": [
@@ -544,9 +544,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 2796.1,
-      "y": 79.71,
-      "z": 3017.5
+      "x": 2643.9,
+      "y": 103.11,
+      "z": 3097.5
     },
     "salvageUnits": 138,
     "materials": [
@@ -565,7 +565,7 @@
     "kind": "standard",
     "positionHint": {
       "x": 921.0,
-      "y": 126.45,
+      "y": 96.51,
       "z": 2117.0
     },
     "salvageUnits": 171,
@@ -584,9 +584,9 @@
     "biome": "forest",
     "kind": "standard",
     "positionHint": {
-      "x": 768.9,
-      "y": 128.58,
-      "z": 3546.9
+      "x": 825.4,
+      "y": 182.61,
+      "z": 3450.9
     },
     "salvageUnits": 175,
     "materials": [
@@ -604,9 +604,9 @@
     "biome": "forest",
     "kind": "remote",
     "positionHint": {
-      "x": 1134.0,
-      "y": 119.72,
-      "z": 3380.1
+      "x": 1097.1,
+      "y": 194.28,
+      "z": 3470.3
     },
     "salvageUnits": 238,
     "materials": [
@@ -629,7 +629,7 @@
     "kind": "remote",
     "positionHint": {
       "x": 864.0,
-      "y": 120.87,
+      "y": 93.34,
       "z": 2109.0
     },
     "salvageUnits": 234,
@@ -652,9 +652,9 @@
     "biome": "forest",
     "kind": "remote",
     "positionHint": {
-      "x": 1529.6,
-      "y": 128.75,
-      "z": 3425.4
+      "x": 1661.3,
+      "y": 178.73,
+      "z": 3365.2
     },
     "salvageUnits": 262,
     "materials": [
@@ -677,7 +677,7 @@
     "kind": "remote",
     "positionHint": {
       "x": 978.0,
-      "y": 129.45,
+      "y": 96.98,
       "z": 2126.0
     },
     "salvageUnits": 258,
@@ -700,9 +700,9 @@
     "biome": "forest",
     "kind": "remote",
     "positionHint": {
-      "x": 2021.4,
-      "y": 123.78,
-      "z": 3409.9
+      "x": 2010.1,
+      "y": 200.56,
+      "z": 3531.9
     },
     "salvageUnits": 222,
     "materials": [
@@ -724,9 +724,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3322.9,
-      "y": 155.98,
-      "z": 3610.4
+      "x": 3323.7,
+      "y": 135.15,
+      "z": 3548.4
     },
     "salvageUnits": 68,
     "materials": [],
@@ -739,9 +739,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3596.6,
-      "y": 146.43,
-      "z": 3579.0
+      "x": 3783.6,
+      "y": 115.09,
+      "z": 3551.1
     },
     "salvageUnits": 95,
     "materials": [],
@@ -754,9 +754,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3951.5,
-      "y": 150.28,
-      "z": 3553.4
+      "x": 4116.4,
+      "y": 146.31,
+      "z": 3510.7
     },
     "salvageUnits": 86,
     "materials": [],
@@ -769,9 +769,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4344.9,
-      "y": 180.8,
-      "z": 3584.0
+      "x": 4492.2,
+      "y": 168.69,
+      "z": 3612.9
     },
     "salvageUnits": 78,
     "materials": [],
@@ -784,9 +784,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4786.4,
-      "y": 205.11,
-      "z": 3685.4
+      "x": 4692.9,
+      "y": 163.58,
+      "z": 3631.5
     },
     "salvageUnits": 69,
     "materials": [],
@@ -799,9 +799,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 5156.3,
-      "y": 162.77,
-      "z": 3660.3
+      "x": 5181.3,
+      "y": 158.99,
+      "z": 3574.5
     },
     "salvageUnits": 96,
     "materials": [],
@@ -814,9 +814,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 5424.2,
-      "y": 136.19,
-      "z": 3594.1
+      "x": 5542.5,
+      "y": 122.36,
+      "z": 3623.8
     },
     "salvageUnits": 87,
     "materials": [],
@@ -829,9 +829,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3337.4,
-      "y": 182.72,
-      "z": 3902.8
+      "x": 3350.1,
+      "y": 183.78,
+      "z": 3956.1
     },
     "salvageUnits": 67,
     "materials": [],
@@ -844,9 +844,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3741.4,
-      "y": 199.7,
-      "z": 3920.5
+      "x": 3752.0,
+      "y": 196.85,
+      "z": 4010.8
     },
     "salvageUnits": 99,
     "materials": [],
@@ -859,9 +859,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3971.5,
-      "y": 192.08,
-      "z": 3962.7
+      "x": 4039.0,
+      "y": 194.66,
+      "z": 4037.8
     },
     "salvageUnits": 73,
     "materials": [],
@@ -874,9 +874,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4429.7,
-      "y": 221.88,
-      "z": 3918.4
+      "x": 4480.5,
+      "y": 214.63,
+      "z": 4002.7
     },
     "salvageUnits": 82,
     "materials": [],
@@ -889,9 +889,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4818.7,
-      "y": 224.82,
-      "z": 3930.8
+      "x": 4797.4,
+      "y": 176.85,
+      "z": 3970.2
     },
     "salvageUnits": 96,
     "materials": [],
@@ -904,9 +904,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 5133.1,
-      "y": 190.12,
-      "z": 3974.8
+      "x": 5137.9,
+      "y": 176.13,
+      "z": 4041.4
     },
     "salvageUnits": 64,
     "materials": [],
@@ -919,9 +919,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 5490.6,
-      "y": 173.59,
-      "z": 3970.1
+      "x": 5534.9,
+      "y": 145.36,
+      "z": 3898.1
     },
     "salvageUnits": 68,
     "materials": [],
@@ -934,9 +934,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3356.4,
-      "y": 224.89,
-      "z": 4280.8
+      "x": 3315.3,
+      "y": 226.53,
+      "z": 4287.0
     },
     "salvageUnits": 81,
     "materials": [],
@@ -949,9 +949,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3747.5,
-      "y": 223.13,
-      "z": 4313.1
+      "x": 3735.3,
+      "y": 251.78,
+      "z": 4270.1
     },
     "salvageUnits": 91,
     "materials": [],
@@ -964,9 +964,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 3972.1,
-      "y": 211.47,
-      "z": 4285.0
+      "x": 4137.0,
+      "y": 200.89,
+      "z": 4297.4
     },
     "salvageUnits": 100,
     "materials": [],
@@ -979,9 +979,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4351.5,
-      "y": 188.79,
-      "z": 4337.2
+      "x": 4491.9,
+      "y": 214.32,
+      "z": 4239.8
     },
     "salvageUnits": 67,
     "materials": [],
@@ -994,9 +994,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 4687.8,
-      "y": 229.94,
-      "z": 4340.6
+      "x": 4794.7,
+      "y": 185.93,
+      "z": 4340.1
     },
     "salvageUnits": 76,
     "materials": [],
@@ -1009,9 +1009,9 @@
     "biome": "canyon",
     "kind": "small",
     "positionHint": {
-      "x": 5063.4,
-      "y": 202.4,
-      "z": 4398.3
+      "x": 5126.8,
+      "y": 174.37,
+      "z": 4258.0
     },
     "salvageUnits": 70,
     "materials": [],
@@ -1024,9 +1024,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 5553.4,
-      "y": 178.41,
-      "z": 4401.9
+      "x": 5489.9,
+      "y": 197.84,
+      "z": 4271.5
     },
     "salvageUnits": 130,
     "materials": [
@@ -1044,9 +1044,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 3328.5,
-      "y": 271.29,
-      "z": 4776.4
+      "x": 3280.3,
+      "y": 261.22,
+      "z": 4642.1
     },
     "salvageUnits": 134,
     "materials": [
@@ -1064,9 +1064,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 3625.3,
-      "y": 245.62,
-      "z": 4727.4
+      "x": 3736.2,
+      "y": 269.02,
+      "z": 4749.3
     },
     "salvageUnits": 138,
     "materials": [
@@ -1084,9 +1084,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4133.4,
-      "y": 221.95,
-      "z": 4697.4
+      "x": 4113.2,
+      "y": 230.97,
+      "z": 4700.3
     },
     "salvageUnits": 142,
     "materials": [
@@ -1104,9 +1104,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4333.1,
-      "y": 182.74,
-      "z": 4605.7
+      "x": 4416.5,
+      "y": 182.12,
+      "z": 4598.7
     },
     "salvageUnits": 146,
     "materials": [
@@ -1124,9 +1124,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4748.9,
-      "y": 237.11,
-      "z": 4694.3
+      "x": 4757.5,
+      "y": 215.71,
+      "z": 4619.2
     },
     "salvageUnits": 150,
     "materials": [
@@ -1144,9 +1144,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 5154.9,
-      "y": 208.72,
-      "z": 4650.8
+      "x": 5050.4,
+      "y": 194.57,
+      "z": 4722.8
     },
     "salvageUnits": 154,
     "materials": [
@@ -1164,9 +1164,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 5532.5,
-      "y": 186.92,
-      "z": 4675.1
+      "x": 5535.9,
+      "y": 169.81,
+      "z": 4589.0
     },
     "salvageUnits": 158,
     "materials": [
@@ -1184,9 +1184,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 3337.3,
-      "y": 273.37,
-      "z": 5127.2
+      "x": 3388.0,
+      "y": 264.69,
+      "z": 5040.9
     },
     "salvageUnits": 162,
     "materials": [
@@ -1204,9 +1204,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 3664.6,
-      "y": 260.72,
-      "z": 4977.1
+      "x": 3631.6,
+      "y": 236.13,
+      "z": 5058.3
     },
     "salvageUnits": 126,
     "materials": [
@@ -1224,9 +1224,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4019.3,
-      "y": 215.97,
-      "z": 5017.8
+      "x": 4137.4,
+      "y": 214.6,
+      "z": 4963.7
     },
     "salvageUnits": 122,
     "materials": [
@@ -1244,9 +1244,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4460.3,
-      "y": 175.38,
-      "z": 5003.9
+      "x": 4450.1,
+      "y": 216.01,
+      "z": 5113.7
     },
     "salvageUnits": 179,
     "materials": [
@@ -1264,9 +1264,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 4673.2,
-      "y": 162.97,
-      "z": 5006.9
+      "x": 4692.3,
+      "y": 192.06,
+      "z": 4982.9
     },
     "salvageUnits": 175,
     "materials": [
@@ -1284,9 +1284,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 5093.2,
-      "y": 198.37,
-      "z": 5034.6
+      "x": 5147.2,
+      "y": 194.41,
+      "z": 5031.7
     },
     "salvageUnits": 142,
     "materials": [
@@ -1304,9 +1304,9 @@
     "biome": "canyon",
     "kind": "standard",
     "positionHint": {
-      "x": 5415.3,
-      "y": 184.91,
-      "z": 5012.3
+      "x": 5431.4,
+      "y": 193.5,
+      "z": 5134.9
     },
     "salvageUnits": 138,
     "materials": [
@@ -1324,9 +1324,9 @@
     "biome": "canyon",
     "kind": "remote",
     "positionHint": {
-      "x": 3255.4,
-      "y": 256.61,
-      "z": 5345.9
+      "x": 3416.9,
+      "y": 250.47,
+      "z": 5314.8
     },
     "salvageUnits": 247,
     "materials": [
@@ -1348,9 +1348,9 @@
     "biome": "canyon",
     "kind": "remote",
     "positionHint": {
-      "x": 3671.5,
-      "y": 218.25,
-      "z": 5349.4
+      "x": 3675.1,
+      "y": 178.29,
+      "z": 5471.8
     },
     "salvageUnits": 251,
     "materials": [
@@ -1372,9 +1372,9 @@
     "biome": "canyon",
     "kind": "remote",
     "positionHint": {
-      "x": 3989.7,
-      "y": 185.76,
-      "z": 5481.7
+      "x": 4002.9,
+      "y": 197.04,
+      "z": 5458.5
     },
     "salvageUnits": 223,
     "materials": [
@@ -1396,9 +1396,9 @@
     "biome": "canyon",
     "kind": "remote",
     "positionHint": {
-      "x": 4368.3,
-      "y": 187.65,
-      "z": 5310.2
+      "x": 4423.3,
+      "y": 238.36,
+      "z": 5313.0
     },
     "salvageUnits": 227,
     "materials": [
@@ -1420,9 +1420,9 @@
     "biome": "canyon",
     "kind": "remote",
     "positionHint": {
-      "x": 4697.1,
-      "y": 154.16,
-      "z": 5308.0
+      "x": 4775.6,
+      "y": 170.41,
+      "z": 5417.3
     },
     "salvageUnits": 293,
     "materials": [
@@ -1444,9 +1444,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3435.0,
-      "y": 30.69,
-      "z": 1544.8
+      "x": 3481.2,
+      "y": 46.16,
+      "z": 1641.5
     },
     "salvageUnits": 78,
     "materials": [],
@@ -1459,9 +1459,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3754.5,
-      "y": 31.69,
-      "z": 1603.0
+      "x": 3825.1,
+      "y": 63.5,
+      "z": 1627.2
     },
     "salvageUnits": 87,
     "materials": [],
@@ -1474,9 +1474,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4091.1,
-      "y": 48.44,
-      "z": 1647.9
+      "x": 4091.9,
+      "y": 61.61,
+      "z": 1654.3
     },
     "salvageUnits": 96,
     "materials": [],
@@ -1489,9 +1489,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4350.5,
-      "y": 60.82,
-      "z": 1576.8
+      "x": 4527.8,
+      "y": 62.19,
+      "z": 1660.2
     },
     "salvageUnits": 64,
     "materials": [],
@@ -1504,9 +1504,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4687.0,
-      "y": 66.87,
-      "z": 1532.6
+      "x": 4843.3,
+      "y": 67.89,
+      "z": 1666.0
     },
     "salvageUnits": 73,
     "materials": [],
@@ -1519,9 +1519,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 5059.9,
-      "y": 70.61,
-      "z": 1581.9
+      "x": 5199.5,
+      "y": 102.88,
+      "z": 1583.5
     },
     "salvageUnits": 82,
     "materials": [],
@@ -1534,9 +1534,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 5478.5,
-      "y": 71.77,
-      "z": 1691.4
+      "x": 5389.8,
+      "y": 115.46,
+      "z": 1628.0
     },
     "salvageUnits": 91,
     "materials": [],
@@ -1549,9 +1549,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3374.4,
-      "y": 55.6,
-      "z": 1895.9
+      "x": 3348.7,
+      "y": 55.14,
+      "z": 1849.5
     },
     "salvageUnits": 79,
     "materials": [],
@@ -1564,9 +1564,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3776.9,
-      "y": 44.09,
-      "z": 1950.2
+      "x": 3713.1,
+      "y": 59.87,
+      "z": 1853.3
     },
     "salvageUnits": 88,
     "materials": [],
@@ -1579,9 +1579,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4104.8,
-      "y": 60.64,
-      "z": 1901.3
+      "x": 4116.9,
+      "y": 77.3,
+      "z": 1883.6
     },
     "salvageUnits": 69,
     "materials": [],
@@ -1594,9 +1594,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4487.8,
-      "y": 80.15,
-      "z": 1933.6
+      "x": 4497.9,
+      "y": 74.29,
+      "z": 2007.3
     },
     "salvageUnits": 60,
     "materials": [],
@@ -1609,9 +1609,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4706.0,
-      "y": 83.87,
-      "z": 2020.5
+      "x": 4769.9,
+      "y": 85.75,
+      "z": 1970.6
     },
     "salvageUnits": 92,
     "materials": [],
@@ -1624,9 +1624,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 5140.3,
-      "y": 88.96,
-      "z": 2014.5
+      "x": 5158.9,
+      "y": 111.64,
+      "z": 1922.3
     },
     "salvageUnits": 83,
     "materials": [],
@@ -1639,9 +1639,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 5509.1,
-      "y": 82.35,
-      "z": 1954.5
+      "x": 5458.5,
+      "y": 124.18,
+      "z": 1981.2
     },
     "salvageUnits": 64,
     "materials": [],
@@ -1654,9 +1654,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3421.6,
-      "y": 52.23,
-      "z": 2263.5
+      "x": 3461.3,
+      "y": 59.16,
+      "z": 2208.0
     },
     "salvageUnits": 96,
     "materials": [],
@@ -1669,9 +1669,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 3813.0,
-      "y": 50.14,
-      "z": 2235.4
+      "x": 3844.3,
+      "y": 68.23,
+      "z": 2210.5
     },
     "salvageUnits": 87,
     "materials": [],
@@ -1684,9 +1684,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4122.8,
-      "y": 60.85,
-      "z": 2212.5
+      "x": 4053.5,
+      "y": 82.69,
+      "z": 2174.4
     },
     "salvageUnits": 78,
     "materials": [],
@@ -1699,9 +1699,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4493.5,
-      "y": 72.98,
-      "z": 2239.9
+      "x": 4482.0,
+      "y": 76.52,
+      "z": 2265.7
     },
     "salvageUnits": 79,
     "materials": [],
@@ -1714,9 +1714,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 4706.5,
-      "y": 80.25,
-      "z": 2330.4
+      "x": 4862.9,
+      "y": 89.07,
+      "z": 2282.3
     },
     "salvageUnits": 70,
     "materials": [],
@@ -1729,9 +1729,9 @@
     "biome": "city",
     "kind": "small",
     "positionHint": {
-      "x": 5066.1,
-      "y": 84.45,
-      "z": 2308.0
+      "x": 5199.3,
+      "y": 100.21,
+      "z": 2231.4
     },
     "salvageUnits": 69,
     "materials": [],
@@ -1744,9 +1744,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 5385.0,
-      "y": 96.51,
-      "z": 2248.9
+      "x": 5456.0,
+      "y": 98.87,
+      "z": 2275.4
     },
     "salvageUnits": 121,
     "materials": [
@@ -1764,9 +1764,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 3394.3,
-      "y": 61.77,
-      "z": 2524.8
+      "x": 3427.2,
+      "y": 76.54,
+      "z": 2572.3
     },
     "salvageUnits": 133,
     "materials": [
@@ -1784,9 +1784,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 3752.3,
-      "y": 68.19,
-      "z": 2540.5
+      "x": 3846.4,
+      "y": 79.8,
+      "z": 2621.2
     },
     "salvageUnits": 129,
     "materials": [
@@ -1804,9 +1804,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4096.4,
-      "y": 82.74,
-      "z": 2578.2
+      "x": 4029.3,
+      "y": 88.25,
+      "z": 2645.4
     },
     "salvageUnits": 141,
     "materials": [
@@ -1824,9 +1824,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4377.8,
-      "y": 94.92,
-      "z": 2538.6
+      "x": 4482.9,
+      "y": 97.52,
+      "z": 2614.0
     },
     "salvageUnits": 137,
     "materials": [
@@ -1844,9 +1844,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4859.4,
-      "y": 101.49,
-      "z": 2549.7
+      "x": 4840.3,
+      "y": 105.54,
+      "z": 2584.9
     },
     "salvageUnits": 149,
     "materials": [
@@ -1864,9 +1864,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 5048.7,
-      "y": 103.09,
-      "z": 2589.1
+      "x": 5127.8,
+      "y": 109.29,
+      "z": 2648.6
     },
     "salvageUnits": 145,
     "materials": [
@@ -1884,9 +1884,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 5442.9,
-      "y": 111.58,
-      "z": 2584.9
+      "x": 5479.1,
+      "y": 117.38,
+      "z": 2520.6
     },
     "salvageUnits": 157,
     "materials": [
@@ -1904,9 +1904,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 3502.6,
-      "y": 70.52,
-      "z": 2862.5
+      "x": 3423.2,
+      "y": 83.39,
+      "z": 2868.0
     },
     "salvageUnits": 153,
     "materials": [
@@ -1924,9 +1924,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 3730.3,
-      "y": 76.93,
-      "z": 2891.3
+      "x": 3673.7,
+      "y": 85.16,
+      "z": 2852.9
     },
     "salvageUnits": 172,
     "materials": [
@@ -1944,9 +1944,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4104.7,
-      "y": 94.57,
-      "z": 2866.3
+      "x": 4152.7,
+      "y": 119.99,
+      "z": 2877.3
     },
     "salvageUnits": 176,
     "materials": [
@@ -1964,9 +1964,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4415.0,
-      "y": 101.88,
-      "z": 2912.9
+      "x": 4383.7,
+      "y": 106.97,
+      "z": 2825.8
     },
     "salvageUnits": 164,
     "materials": [
@@ -1984,9 +1984,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 4751.3,
-      "y": 114.55,
-      "z": 2915.9
+      "x": 4863.2,
+      "y": 130.75,
+      "z": 2915.5
     },
     "salvageUnits": 168,
     "materials": [
@@ -2004,9 +2004,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 5169.3,
-      "y": 122.87,
-      "z": 2967.4
+      "x": 5159.7,
+      "y": 118.4,
+      "z": 2842.1
     },
     "salvageUnits": 156,
     "materials": [
@@ -2024,9 +2024,9 @@
     "biome": "city",
     "kind": "standard",
     "positionHint": {
-      "x": 5371.1,
-      "y": 113.95,
-      "z": 2970.7
+      "x": 5389.2,
+      "y": 112.14,
+      "z": 2854.2
     },
     "salvageUnits": 160,
     "materials": [
@@ -2044,9 +2044,9 @@
     "biome": "city",
     "kind": "remote",
     "positionHint": {
-      "x": 3449.4,
-      "y": 118.56,
-      "z": 3305.3
+      "x": 3494.7,
+      "y": 116.53,
+      "z": 3165.1
     },
     "salvageUnits": 251,
     "materials": [
@@ -2068,9 +2068,9 @@
     "biome": "city",
     "kind": "remote",
     "positionHint": {
-      "x": 3844.9,
-      "y": 108.54,
-      "z": 3261.5
+      "x": 3725.1,
+      "y": 109.04,
+      "z": 3281.1
     },
     "salvageUnits": 247,
     "materials": [
@@ -2092,9 +2092,9 @@
     "biome": "city",
     "kind": "remote",
     "positionHint": {
-      "x": 4027.0,
-      "y": 124.02,
-      "z": 3234.7
+      "x": 4152.1,
+      "y": 128.39,
+      "z": 3237.3
     },
     "salvageUnits": 259,
     "materials": [
@@ -2116,9 +2116,9 @@
     "biome": "city",
     "kind": "remote",
     "positionHint": {
-      "x": 4421.5,
-      "y": 126.19,
-      "z": 3152.8
+      "x": 4424.9,
+      "y": 136.23,
+      "z": 3146.5
     },
     "salvageUnits": 255,
     "materials": [
@@ -2140,9 +2140,9 @@
     "biome": "city",
     "kind": "remote",
     "positionHint": {
-      "x": 4723.2,
-      "y": 135.12,
-      "z": 3231.9
+      "x": 4735.7,
+      "y": 135.2,
+      "z": 3153.9
     },
     "salvageUnits": 290,
     "materials": [
@@ -2164,9 +2164,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 898.4,
-      "y": 35.55,
-      "z": 669.5
+      "x": 1046.5,
+      "y": 37.97,
+      "z": 674.3
     },
     "salvageUnits": 85,
     "materials": [],
@@ -2179,9 +2179,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1251.8,
-      "y": 29.6,
-      "z": 694.6
+      "x": 1384.2,
+      "y": 45.98,
+      "z": 661.2
     },
     "salvageUnits": 76,
     "materials": [],
@@ -2194,9 +2194,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1648.6,
-      "y": 20.63,
-      "z": 672.8
+      "x": 1564.5,
+      "y": 51.01,
+      "z": 682.4
     },
     "salvageUnits": 67,
     "materials": [],
@@ -2209,9 +2209,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1980.9,
-      "y": 21.28,
-      "z": 713.4
+      "x": 2003.4,
+      "y": 40.34,
+      "z": 637.6
     },
     "salvageUnits": 89,
     "materials": [],
@@ -2224,9 +2224,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2221.7,
-      "y": 19.35,
-      "z": 716.0
+      "x": 2327.9,
+      "y": 19.57,
+      "z": 715.6
     },
     "salvageUnits": 80,
     "materials": [],
@@ -2239,9 +2239,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2651.1,
-      "y": 45.13,
-      "z": 760.9
+      "x": 2568.0,
+      "y": 18.87,
+      "z": 651.8
     },
     "salvageUnits": 71,
     "materials": [],
@@ -2254,9 +2254,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2897.3,
-      "y": 44.02,
-      "z": 763.7
+      "x": 2976.0,
+      "y": 22.49,
+      "z": 662.3
     },
     "salvageUnits": 62,
     "materials": [],
@@ -2269,9 +2269,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 3150.6,
-      "y": 36.84,
-      "z": 723.4
+      "x": 3230.4,
+      "y": 21.98,
+      "z": 685.6
     },
     "salvageUnits": 84,
     "materials": [],
@@ -2284,9 +2284,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 3624.7,
-      "y": 12.54,
-      "z": 667.6
+      "x": 3494.9,
+      "y": 24.17,
+      "z": 772.6
     },
     "salvageUnits": 75,
     "materials": [],
@@ -2299,9 +2299,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 3865.4,
-      "y": 13.45,
-      "z": 705.5
+      "x": 3822.6,
+      "y": 21.52,
+      "z": 730.0
     },
     "salvageUnits": 90,
     "materials": [],
@@ -2314,9 +2314,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 4162.7,
-      "y": 23.77,
-      "z": 638.1
+      "x": 4220.4,
+      "y": 24.32,
+      "z": 731.5
     },
     "salvageUnits": 99,
     "materials": [],
@@ -2329,9 +2329,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 916.4,
-      "y": 60.92,
-      "z": 1055.0
+      "x": 976.9,
+      "y": 48.56,
+      "z": 932.9
     },
     "salvageUnits": 67,
     "materials": [],
@@ -2344,9 +2344,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1328.0,
-      "y": 49.28,
-      "z": 1016.8
+      "x": 1373.7,
+      "y": 41.81,
+      "z": 1033.9
     },
     "salvageUnits": 76,
     "materials": [],
@@ -2359,9 +2359,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1677.6,
-      "y": 48.16,
-      "z": 993.6
+      "x": 1629.7,
+      "y": 54.8,
+      "z": 995.8
     },
     "salvageUnits": 85,
     "materials": [],
@@ -2374,9 +2374,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 1960.1,
-      "y": 38.25,
-      "z": 922.2
+      "x": 1964.4,
+      "y": 50.56,
+      "z": 916.7
     },
     "salvageUnits": 94,
     "materials": [],
@@ -2389,9 +2389,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2281.3,
-      "y": 36.1,
-      "z": 991.1
+      "x": 2321.1,
+      "y": 25.65,
+      "z": 923.2
     },
     "salvageUnits": 62,
     "materials": [],
@@ -2404,9 +2404,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2558.4,
-      "y": 52.71,
-      "z": 957.3
+      "x": 2622.8,
+      "y": 26.53,
+      "z": 1013.3
     },
     "salvageUnits": 71,
     "materials": [],
@@ -2419,9 +2419,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 2858.4,
-      "y": 42.58,
-      "z": 976.2
+      "x": 2905.3,
+      "y": 21.71,
+      "z": 932.2
     },
     "salvageUnits": 80,
     "materials": [],
@@ -2434,9 +2434,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 3222.5,
-      "y": 15.11,
-      "z": 935.0
+      "x": 3229.5,
+      "y": 23.51,
+      "z": 932.8
     },
     "salvageUnits": 89,
     "materials": [],
@@ -2449,9 +2449,9 @@
     "biome": "wetlands",
     "kind": "small",
     "positionHint": {
-      "x": 3601.5,
-      "y": 13.67,
-      "z": 1048.2
+      "x": 3499.5,
+      "y": 25.82,
+      "z": 905.3
     },
     "salvageUnits": 94,
     "materials": [],
@@ -2464,9 +2464,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 3949.0,
-      "y": 15.42,
-      "z": 966.2
+      "x": 3849.5,
+      "y": 24.83,
+      "z": 956.9
     },
     "salvageUnits": 149,
     "materials": [
@@ -2484,9 +2484,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 4235.4,
-      "y": 35.75,
-      "z": 955.3
+      "x": 4187.2,
+      "y": 28.71,
+      "z": 913.5
     },
     "salvageUnits": 137,
     "materials": [
@@ -2504,9 +2504,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 916.8,
-      "y": 69.72,
-      "z": 1327.9
+      "x": 1065.1,
+      "y": 51.86,
+      "z": 1260.7
     },
     "salvageUnits": 141,
     "materials": [
@@ -2524,9 +2524,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1257.7,
-      "y": 66.13,
-      "z": 1211.1
+      "x": 1383.9,
+      "y": 46.62,
+      "z": 1274.2
     },
     "salvageUnits": 129,
     "materials": [
@@ -2544,9 +2544,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1560.0,
-      "y": 62.12,
-      "z": 1242.8
+      "x": 1627.3,
+      "y": 53.44,
+      "z": 1200.7
     },
     "salvageUnits": 133,
     "materials": [
@@ -2564,9 +2564,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1897.4,
-      "y": 49.47,
-      "z": 1232.0
+      "x": 1954.5,
+      "y": 56.74,
+      "z": 1317.3
     },
     "salvageUnits": 121,
     "materials": [
@@ -2584,9 +2584,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2337.7,
-      "y": 51.31,
-      "z": 1234.3
+      "x": 2280.7,
+      "y": 42.45,
+      "z": 1215.6
     },
     "salvageUnits": 125,
     "materials": [
@@ -2604,9 +2604,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2621.8,
-      "y": 63.01,
-      "z": 1255.8
+      "x": 2664.4,
+      "y": 35.49,
+      "z": 1253.5
     },
     "salvageUnits": 177,
     "materials": [
@@ -2624,9 +2624,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2905.9,
-      "y": 39.67,
-      "z": 1238.5
+      "x": 2819.6,
+      "y": 30.94,
+      "z": 1333.8
     },
     "salvageUnits": 120,
     "materials": [
@@ -2644,9 +2644,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 3181.2,
-      "y": 22.21,
-      "z": 1268.0
+      "x": 3153.7,
+      "y": 29.81,
+      "z": 1303.5
     },
     "salvageUnits": 145,
     "materials": [
@@ -2664,9 +2664,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 3625.7,
-      "y": 18.67,
-      "z": 1302.8
+      "x": 3523.8,
+      "y": 35.9,
+      "z": 1242.3
     },
     "salvageUnits": 141,
     "materials": [
@@ -2684,9 +2684,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 3792.9,
-      "y": 17.22,
-      "z": 1199.4
+      "x": 3845.8,
+      "y": 38.17,
+      "z": 1208.9
     },
     "salvageUnits": 153,
     "materials": [
@@ -2704,9 +2704,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 4256.8,
-      "y": 45.13,
-      "z": 1260.8
+      "x": 4110.8,
+      "y": 33.64,
+      "z": 1200.3
     },
     "salvageUnits": 149,
     "materials": [
@@ -2724,9 +2724,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1061.8,
-      "y": 82.72,
-      "z": 1497.9
+      "x": 1043.7,
+      "y": 62.28,
+      "z": 1464.2
     },
     "salvageUnits": 161,
     "materials": [
@@ -2744,9 +2744,9 @@
     "biome": "wetlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1241.2,
-      "y": 88.24,
-      "z": 1500.7
+      "x": 1316.2,
+      "y": 67.71,
+      "z": 1595.9
     },
     "salvageUnits": 157,
     "materials": [
@@ -2764,9 +2764,9 @@
     "biome": "wetlands",
     "kind": "remote",
     "positionHint": {
-      "x": 1614.9,
-      "y": 84.64,
-      "z": 1603.5
+      "x": 1649.2,
+      "y": 69.12,
+      "z": 1585.5
     },
     "salvageUnits": 237,
     "materials": [
@@ -2788,9 +2788,9 @@
     "biome": "wetlands",
     "kind": "remote",
     "positionHint": {
-      "x": 1979.7,
-      "y": 54.18,
-      "z": 1470.2
+      "x": 1857.0,
+      "y": 66.51,
+      "z": 1472.4
     },
     "salvageUnits": 241,
     "materials": [
@@ -2812,9 +2812,9 @@
     "biome": "wetlands",
     "kind": "remote",
     "positionHint": {
-      "x": 2319.0,
-      "y": 65.26,
-      "z": 1468.5
+      "x": 2333.0,
+      "y": 56.9,
+      "z": 1544.0
     },
     "salvageUnits": 293,
     "materials": [
@@ -2836,9 +2836,9 @@
     "biome": "wetlands",
     "kind": "remote",
     "positionHint": {
-      "x": 2542.5,
-      "y": 79.98,
-      "z": 1611.9
+      "x": 2515.2,
+      "y": 50.32,
+      "z": 1512.3
     },
     "salvageUnits": 297,
     "materials": [
@@ -2860,9 +2860,9 @@
     "biome": "wetlands",
     "kind": "remote",
     "positionHint": {
-      "x": 2848.0,
-      "y": 66.99,
-      "z": 1545.4
+      "x": 2959.2,
+      "y": 37.66,
+      "z": 1518.4
     },
     "salvageUnits": 288,
     "materials": [
@@ -2884,9 +2884,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 805.4,
-      "y": 168.36,
-      "z": 3933.4
+      "x": 955.1,
+      "y": 228.34,
+      "z": 3789.5
     },
     "salvageUnits": 62,
     "materials": [],
@@ -2899,9 +2899,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1254.0,
-      "y": 178.06,
-      "z": 3888.4
+      "x": 1159.0,
+      "y": 258.18,
+      "z": 3908.5
     },
     "salvageUnits": 89,
     "materials": [],
@@ -2914,9 +2914,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1629.8,
-      "y": 181.72,
-      "z": 3861.0
+      "x": 1655.2,
+      "y": 251.7,
+      "z": 3863.6
     },
     "salvageUnits": 80,
     "materials": [],
@@ -2929,9 +2929,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1902.0,
-      "y": 182.4,
-      "z": 3776.9
+      "x": 2022.2,
+      "y": 225.0,
+      "z": 3770.5
     },
     "salvageUnits": 76,
     "materials": [],
@@ -2944,9 +2944,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2387.6,
-      "y": 163.97,
-      "z": 3858.1
+      "x": 2293.6,
+      "y": 226.08,
+      "z": 3778.1
     },
     "salvageUnits": 67,
     "materials": [],
@@ -2959,9 +2959,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2665.9,
-      "y": 182.02,
-      "z": 3818.2
+      "x": 2755.0,
+      "y": 198.3,
+      "z": 3884.2
     },
     "salvageUnits": 94,
     "materials": [],
@@ -2974,9 +2974,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2952.4,
-      "y": 185.4,
-      "z": 3840.5
+      "x": 3042.6,
+      "y": 183.31,
+      "z": 3788.7
     },
     "salvageUnits": 85,
     "materials": [],
@@ -2989,9 +2989,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 891.6,
-      "y": 201.87,
-      "z": 4255.0
+      "x": 943.3,
+      "y": 271.19,
+      "z": 4175.8
     },
     "salvageUnits": 81,
     "materials": [],
@@ -3004,9 +3004,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1286.8,
-      "y": 216.18,
-      "z": 4117.4
+      "x": 1232.7,
+      "y": 293.88,
+      "z": 4191.8
     },
     "salvageUnits": 72,
     "materials": [],
@@ -3019,9 +3019,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1606.2,
-      "y": 235.09,
-      "z": 4154.7
+      "x": 1611.1,
+      "y": 291.68,
+      "z": 4105.1
     },
     "salvageUnits": 71,
     "materials": [],
@@ -3034,9 +3034,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1969.4,
-      "y": 242.12,
-      "z": 4142.0
+      "x": 2014.5,
+      "y": 307.03,
+      "z": 4242.6
     },
     "salvageUnits": 80,
     "materials": [],
@@ -3049,9 +3049,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2305.4,
-      "y": 233.72,
-      "z": 4167.3
+      "x": 2355.6,
+      "y": 259.48,
+      "z": 4122.6
     },
     "salvageUnits": 94,
     "materials": [],
@@ -3064,9 +3064,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2622.0,
-      "y": 228.38,
-      "z": 4170.1
+      "x": 2675.0,
+      "y": 227.47,
+      "z": 4167.4
     },
     "salvageUnits": 62,
     "materials": [],
@@ -3079,9 +3079,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 3033.7,
-      "y": 212.6,
-      "z": 4149.6
+      "x": 3041.6,
+      "y": 225.25,
+      "z": 4262.0
     },
     "salvageUnits": 66,
     "materials": [],
@@ -3094,9 +3094,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 812.1,
-      "y": 210.7,
-      "z": 4455.4
+      "x": 954.8,
+      "y": 291.31,
+      "z": 4415.7
     },
     "salvageUnits": 75,
     "materials": [],
@@ -3109,9 +3109,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1153.8,
-      "y": 255.71,
-      "z": 4458.6
+      "x": 1275.2,
+      "y": 394.41,
+      "z": 4616.1
     },
     "salvageUnits": 89,
     "materials": [],
@@ -3124,9 +3124,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 1535.4,
-      "y": 306.07,
-      "z": 4579.9
+      "x": 1631.9,
+      "y": 373.2,
+      "z": 4558.6
     },
     "salvageUnits": 98,
     "materials": [],
@@ -3139,9 +3139,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2033.2,
-      "y": 291.06,
-      "z": 4422.7
+      "x": 1968.8,
+      "y": 343.36,
+      "z": 4425.3
     },
     "salvageUnits": 81,
     "materials": [],
@@ -3154,9 +3154,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2354.5,
-      "y": 279.9,
-      "z": 4420.7
+      "x": 2402.6,
+      "y": 310.66,
+      "z": 4509.7
     },
     "salvageUnits": 90,
     "materials": [],
@@ -3169,9 +3169,9 @@
     "biome": "highlands",
     "kind": "small",
     "positionHint": {
-      "x": 2675.7,
-      "y": 287.13,
-      "z": 4589.7
+      "x": 2578.1,
+      "y": 293.98,
+      "z": 4472.4
     },
     "salvageUnits": 71,
     "materials": [],
@@ -3184,9 +3184,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2987.0,
-      "y": 256.77,
-      "z": 4511.3
+      "x": 2955.9,
+      "y": 249.04,
+      "z": 4479.6
     },
     "salvageUnits": 172,
     "materials": [
@@ -3204,9 +3204,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 793.4,
-      "y": 269.54,
-      "z": 4828.1
+      "x": 878.2,
+      "y": 341.65,
+      "z": 4924.3
     },
     "salvageUnits": 176,
     "materials": [
@@ -3224,9 +3224,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1215.9,
-      "y": 308.72,
-      "z": 4762.4
+      "x": 1266.9,
+      "y": 420.21,
+      "z": 4912.5
     },
     "salvageUnits": 180,
     "materials": [
@@ -3244,9 +3244,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1628.4,
-      "y": 341.53,
-      "z": 4856.5
+      "x": 1489.7,
+      "y": 420.71,
+      "z": 4918.8
     },
     "salvageUnits": 123,
     "materials": [
@@ -3264,9 +3264,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2012.1,
-      "y": 369.91,
-      "z": 4788.6
+      "x": 2027.9,
+      "y": 420.55,
+      "z": 4800.1
     },
     "salvageUnits": 127,
     "materials": [
@@ -3284,9 +3284,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2264.8,
-      "y": 345.87,
-      "z": 4856.7
+      "x": 2204.4,
+      "y": 424.57,
+      "z": 4792.1
     },
     "salvageUnits": 131,
     "materials": [
@@ -3304,9 +3304,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2610.2,
-      "y": 334.32,
-      "z": 4878.9
+      "x": 2736.0,
+      "y": 322.28,
+      "z": 4807.0
     },
     "salvageUnits": 135,
     "materials": [
@@ -3324,9 +3324,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2970.5,
-      "y": 306.78,
-      "z": 4869.1
+      "x": 3089.8,
+      "y": 283.43,
+      "z": 4898.2
     },
     "salvageUnits": 136,
     "materials": [
@@ -3344,9 +3344,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 922.7,
-      "y": 333.92,
-      "z": 5238.1
+      "x": 944.4,
+      "y": 357.9,
+      "z": 5155.7
     },
     "salvageUnits": 140,
     "materials": [
@@ -3364,9 +3364,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1139.0,
-      "y": 336.01,
-      "z": 5077.0
+      "x": 1146.2,
+      "y": 382.03,
+      "z": 5179.0
     },
     "salvageUnits": 168,
     "materials": [
@@ -3384,9 +3384,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1565.7,
-      "y": 374.97,
-      "z": 5235.3
+      "x": 1620.5,
+      "y": 515.0,
+      "z": 5162.2
     },
     "salvageUnits": 164,
     "materials": [
@@ -3404,9 +3404,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 1893.0,
-      "y": 370.2,
-      "z": 5121.6
+      "x": 1909.3,
+      "y": 446.59,
+      "z": 5102.1
     },
     "salvageUnits": 160,
     "materials": [
@@ -3424,9 +3424,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2327.8,
-      "y": 357.72,
-      "z": 5172.8
+      "x": 2255.7,
+      "y": 421.15,
+      "z": 5215.2
     },
     "salvageUnits": 156,
     "materials": [
@@ -3444,9 +3444,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 2579.9,
-      "y": 345.45,
-      "z": 5195.3
+      "x": 2690.0,
+      "y": 364.54,
+      "z": 5083.1
     },
     "salvageUnits": 123,
     "materials": [
@@ -3464,9 +3464,9 @@
     "biome": "highlands",
     "kind": "standard",
     "positionHint": {
-      "x": 3088.9,
-      "y": 275.18,
-      "z": 5243.4
+      "x": 2994.6,
+      "y": 322.92,
+      "z": 5086.8
     },
     "salvageUnits": 180,
     "materials": [
@@ -3484,9 +3484,9 @@
     "biome": "highlands",
     "kind": "remote",
     "positionHint": {
-      "x": 829.2,
-      "y": 298.92,
-      "z": 5517.0
+      "x": 885.1,
+      "y": 319.69,
+      "z": 5562.5
     },
     "salvageUnits": 293,
     "materials": [
@@ -3508,9 +3508,9 @@
     "biome": "highlands",
     "kind": "remote",
     "positionHint": {
-      "x": 1163.2,
-      "y": 336.95,
-      "z": 5576.7
+      "x": 1402.5,
+      "y": 491.95,
+      "z": 5411.1
     },
     "salvageUnits": 297,
     "materials": [
@@ -3532,9 +3532,9 @@
     "biome": "highlands",
     "kind": "remote",
     "positionHint": {
-      "x": 1648.4,
-      "y": 379.57,
-      "z": 5539.7
+      "x": 1501.2,
+      "y": 505.16,
+      "z": 5492.8
     },
     "salvageUnits": 232,
     "materials": [
@@ -3556,9 +3556,9 @@
     "biome": "highlands",
     "kind": "remote",
     "positionHint": {
-      "x": 1929.5,
-      "y": 378.03,
-      "z": 5416.7
+      "x": 1977.2,
+      "y": 497.43,
+      "z": 5581.6
     },
     "salvageUnits": 236,
     "materials": [
@@ -3580,9 +3580,9 @@
     "biome": "highlands",
     "kind": "remote",
     "positionHint": {
-      "x": 2394.6,
-      "y": 340.52,
-      "z": 5523.8
+      "x": 2375.4,
+      "y": 426.59,
+      "z": 5536.3
     },
     "salvageUnits": 299,
     "materials": [

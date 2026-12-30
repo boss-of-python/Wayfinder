@@ -409,6 +409,34 @@ namespace Wayfinder.World
             return best;
         }
 
+        /// <summary>
+        /// Distance to the nearest road edge looking at the 3×3 neighbourhood of spatial buckets.
+        /// <see cref="DistanceToRoadEdgeMeters"/> only reads the bucket the point sits in, so it can
+        /// report "far" next to a road that crosses the bucket border — fine for scatter keep-out,
+        /// wrong for terrain grading, which must see every road within
+        /// <see cref="TerrainCorridors.GradedEdgeMeters"/> (Phase E2).
+        /// </summary>
+        public float DistanceToRoadEdgeMetersWide(float x, float z)
+        {
+            int bx = Math.Max(0, Math.Min(23, (int)Math.Floor(x / BucketMeters)));
+            int bz = Math.Max(0, Math.Min(23, (int)Math.Floor(z / BucketMeters)));
+            float best = 999f;
+            for (int oz = -1; oz <= 1; oz++)
+            for (int ox = -1; ox <= 1; ox++)
+            {
+                int cx = bx + ox, cz = bz + oz;
+                if (cx < 0 || cx > 23 || cz < 0 || cz > 23) continue;
+                if (!_spatialBuckets.TryGetValue(cz * 24 + cx, out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var s = list[i];
+                    float edgeDist = Math.Max(0f, DistancePointToSegment(x, z, s.Ax, s.Az, s.Bx, s.Bz) - s.HalfWidth);
+                    if (edgeDist < best) best = edgeDist;
+                }
+            }
+            return best;
+        }
+
         static float DistancePointToSegment(float px, float pz, float ax, float az, float bx, float bz)
         {
             float vx = bx - ax, vz = bz - az;

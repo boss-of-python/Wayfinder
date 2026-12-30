@@ -652,6 +652,7 @@ namespace Wayfinder.Editor
             var catalog = content.StreamingAssets;
             var routes = MainlandRouteGraph.FromFile(
                 Path.Combine(ProjectSetup.CanonicalContentDir, "routes.json"));
+            TerrainCorridors.Bind(routes);   // Phase E2: relief is graded against these roads
             var noise = new NoiseField();
 
             var root = new GameObject("WorldShell").transform;

@@ -1162,3 +1162,51 @@ in a running build. Silhouette quality, how the new scatter densities feel to dr
 extra ~30 instances per chunk cost frame time are all bench questions — they need the APK installed on the
 Moto G45 (`Docs/DEVICE_CHECKLIST.md`, REM-003/REM-005). The triangle counts above are model facts, not
 frame-rate claims.
+
+## 2026-12-30 (10) — Phase E2 part 1: the mainland gets relief, and the two terrains become one
+
+Phase E2 asked for more dramatic hills, passes, biome places and world rebuilding. Part 1 delivers the
+terrain half — and on the way it found and fixed a defect that invalidated the authored terrain numbers.
+
+**The finding (KI-068).** The authoring mirror `Tools/Validation/formula_checks.py` and the runtime
+generator `NoiseField.BaseHeight` disagreed: Python reseeded fBm octaves and hashed lattice corners
+differently from C#. Every authored height in `Content/` — all 403 route waypoints, every landmark, cache,
+relic and site — was therefore computed on a surface the game never builds. Measured: the home garage was
+authored at 132.88 m against a runtime surface of 106.86 m, the worst waypoint was 88 m off, and the
+authored mask had 7,518 countable cells against the runtime mask's 7,362. The mirror now reproduces
+`StableHash.CandidateSeed`/`StableRandom.Hash01` exactly (**0.41 mm** worst drift over the pinned samples),
+both models pin the same six heights so they can never silently diverge again, and
+`author_world_layout.py` was re-run so the whole content set is authored on the real terrain. Corrected
+numbers, all measured on the fixed model: **403 waypoints**, max route grade **15.44° < 16°**, countable
+mask **7,362 / 9,216**, vehicle-only coverage **68.04 %** (71.71 % with vistas), `>= 40 m` garage clearance
+intact (`relay.wetlands <-> garage.wetlands 42.5 m`).
+
+**Biome relief.** `NoiseField` now adds deterministic, biome-weighted relief inside the existing −20..520 m
+band: rolling wooded hills with carved creek hollows (Mosswood Forest), flat-topped mesas with stepped
+terraces over a deeper cut (Redscar Canyon), terraced urban plateaus with a sunken highway corridor
+(Meridian Ruins), braided channels/levees/marsh islands (Tideglass Wetlands), and an alpine ridge system
+crowned by a sharp Frontier Observatory summit (Frostline Highlands). Weights are the same Gaussians the
+macro height uses, normalised, so relief crosses biome borders smoothly. Measured relief spreads: highlands
+**~50+ m**, canyon **~35 m**, forest **~20 m**, wetlands **< 18 m** — the flat water country stays flat.
+
+**Graded, not painted over.** Relief fades to exactly zero within 20 m of an authored road edge and reaches
+full strength by 95 m (`TerrainCorridors`), and it is exactly zero inside the LEVEL 0 slice box
+(512..1536 × 1792..2816). This is not cosmetic: the authored waypoint heights, the Q07 bridge route and the
+relay routes were authored against the pre-relief surface, so the road *is* bit-identical to before while
+the ground either side grows ridges. `TerrainCorridors` is bound by `CampaignContent` (so the countable
+mask, streamer and map all agree), by `WorldStreamer.Initialize`, `SceneBuilder`, `WorldBaker` and
+`CampaignSession.EnsureRoutes`; the mask cache is keyed on the binding so an ungraded mask can never be
+reused for a graded world.
+
+**Tests.** Five new EditMode tests (`PhaseE2TerrainTests`) and three new `formula_checks` checks pin:
+relief is exactly 0 in the slice and on all 403 authored waypoints; relief returns (≥ 5 m) 212 m off the
+network; biome drama ordering (highlands and canyon ≫ wetlands); determinism, finiteness and band limits;
+cross-language height pins; and that the countable mask still clears 7,000 cells with the home relay
+reachable.
+
+Tests: 413/413 (+5). `validate_content.py` 0 errors / 0 warnings, `formula_checks.py` 0 failures.
+**Unverified:** the relief has never been *seen* in a running build. Whether the mesas read as mesas, whether
+the mesas' ramps are drivable where there is no road, and whether the added geometry costs frame time are all
+device questions (REM-003/REM-005, `Docs/DEVICE_CHECKLIST.md` §3b). Phase E2 part 2 — the ten curated
+micro-places (`BiomeSetPiecePlan`) and visible world rebuilding (`WorldRebuildRules`) — is not in this
+change and stays open until it lands.

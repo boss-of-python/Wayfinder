@@ -137,12 +137,16 @@ namespace Wayfinder.Progression
         static BitGrid _cachedMask;
         static int _cachedSeed = int.MinValue;
         static int _cachedVersion = int.MinValue;
+        static bool _cachedWithCorridors;
 
         static bool TryCachedMask(int seed, int version, out BitGrid mask)
         {
             lock (MaskCacheLock)
             {
-                if (_cachedMask != null && _cachedSeed == seed && _cachedVersion == version)
+                // Phase E2: biome relief is graded against the authored roads, so a mask baked with
+                // corridors bound is a different terrain from one baked without. Keep them apart.
+                if (_cachedMask != null && _cachedSeed == seed && _cachedVersion == version &&
+                    _cachedWithCorridors == TerrainCorridors.IsBound)
                 {
                     mask = _cachedMask;
                     return true;
@@ -159,6 +163,7 @@ namespace Wayfinder.Progression
                 _cachedMask = mask.Clone();
                 _cachedSeed = seed;
                 _cachedVersion = version;
+                _cachedWithCorridors = TerrainCorridors.IsBound;
             }
         }
 

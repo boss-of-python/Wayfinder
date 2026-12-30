@@ -89,6 +89,22 @@ answer is whether they *look* right, so each biome needs one drive-through with 
 - [ ] Note the coarse triangle count of the densest biome (Canyon and City scatter the most) and
       whether driving through it changes frame pacing — again, describe it, do not invent an FPS.
 
+### 3b. Terrain relief and re-authored content (Phase E2, KI-068)
+
+The mainland now has biome relief, and every authored road/lane/POI height was re-derived on the real
+runtime surface. What to look for, driving one loop per biome:
+
+- [ ] Roads still feel *exactly* as they did: the corridor is graded flat, so no bump, step or lip should
+      appear on any authored surface, including the Q07 canyon bridge approach.
+- [ ] Forest: rolling hills with creek hollows, not a flat blanket. Highlands: the Frontier Observatory
+      summit should read as a summit from a distance.
+- [ ] Canyon: mesas should look flat-topped from above and like ramps from beside — if any face looks
+      vertical or the truck cannot climb them at all, note where.
+- [ ] Wetlands: still flat and braided. If it reads hilly, that is a bug, not a feature.
+- [ ] Every garage, camp, landmark, cache and contract socket sits on the ground (KI-068 re-authoring):
+      nothing floating, nothing buried. Name the id of any that does not.
+- [ ] Note whether the relief changes frame pacing at any visual tier — describe it, never quantify it.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not

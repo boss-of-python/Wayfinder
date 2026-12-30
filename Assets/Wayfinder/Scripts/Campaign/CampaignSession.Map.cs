@@ -96,6 +96,10 @@ namespace Wayfinder.Campaign
                 try { Routes = Wayfinder.World.MainlandRouteGraph.FromJson(Content.RoutesJson); }
                 catch (ArgumentException) { /* malformed network: stay off-road, never throw into the map */ }
             }
+
+            // Phase E2: the authored network is also the terrain corridor source, so relief never
+            // moves the ground under a road whose waypoint heights were authored against it.
+            if (Routes != null) Wayfinder.World.TerrainCorridors.Bind(Routes);
             return Routes;
         }
 
