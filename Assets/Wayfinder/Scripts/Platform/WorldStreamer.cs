@@ -34,11 +34,25 @@ namespace Wayfinder.Platform
         /// </summary>
         public System.Func<WorldRebuildState> RebuildStateProvider;
 
-        /// <summary>Garage apron centres (x, z), used for the Phase E2 set-piece 40 m keep-out (§6.4).</summary>
-        public readonly List<(float x, float z)> GarageAnchors = new List<(float, float)>();
+        /// <summary>
+        /// Optional zero-allocation change token for <see cref="RebuildStateProvider"/> (PR #57 hotfix,
+        /// BUG 4). When set, the streamer polls this instead of the provider every frame and only builds a
+        /// <see cref="WorldRebuildState"/> (which sorts and copies) when the token actually changes.
+        /// </summary>
+        public System.Func<int> RebuildTokenProvider;
+
+        /// <summary>
+        /// Garage apron centres (x.z as a <see cref="Vector2"/>), used for the Phase E2 set-piece 40 m
+        /// keep-out (§6.4). A non-readonly <c>List&lt;Vector2&gt;</c> on purpose: Unity serializes neither
+        /// <c>readonly</c> fields nor <c>ValueTuple</c>s, so the old field loaded empty in a built scene and
+        /// silently disabled the keep-out (BUG 3).
+        /// </summary>
+        public List<Vector2> GarageAnchors = new List<Vector2>();
 
         WorldRebuildState _rebuildState;
         WorldRebuildView _rebuildView;
+        int _lastRebuildToken;
+        bool _rebuildPolledOnce;
 
         public ChunkStreamPlanner Planner { get; private set; }
         public MainlandRouteGraph Routes { get; private set; }
@@ -203,23 +217,60 @@ namespace Wayfinder.Platform
         float GarageApronDistance(float x, float z)
         {
             float best = float.PositiveInfinity;
-            foreach (var g in GarageAnchors)
+            if (GarageAnchors == null) return best;
+            for (int i = 0; i < GarageAnchors.Count; i++)
             {
-                float dx = x - g.x, dz = z - g.z;
+                var g = GarageAnchors[i];
+                float dx = x - g.x, dz = z - g.y;   // Vector2 carries (x, z) in .x/.y
                 float d = (float)System.Math.Sqrt(dx * dx + dz * dz);
                 if (d < best) best = d;
             }
             return best;
         }
 
-        void LateUpdate()
+        /// <summary>The view that owns this world's rebuildable objects (created once, on demand).</summary>
+        public WorldRebuildView RebuildView
+        {
+            get
+            {
+                if (_rebuildView == null)
+                    _rebuildView = GetComponent<WorldRebuildView>() ?? gameObject.AddComponent<WorldRebuildView>();
+                return _rebuildView;
+            }
+        }
+
+        /// <summary>
+        /// Applies the current campaign state once, ignoring the change token. Called on scene load so a
+        /// save's repaired bridge and lit relays are already drawn in the first frame (BUG 1.3).
+        /// </summary>
+        public void ApplyRebuildStateNow()
         {
             if (RebuildStateProvider == null) return;
             var current = RebuildStateProvider();
+            _rebuildState = current;
+            _lastRebuildToken = RebuildTokenProvider != null ? RebuildTokenProvider() : 0;
+            _rebuildPolledOnce = true;
+            RebuildView.ApplyInitial(current);
+        }
+
+        void LateUpdate()
+        {
+            if (RebuildStateProvider == null) return;
+
+            // BUG 4: poll cheap facts first. Building a WorldRebuildState sorts and copies both lists, so
+            // it must not happen once per frame; with a token provider an unchanged world costs one int.
+            if (RebuildTokenProvider != null)
+            {
+                int token = RebuildTokenProvider();
+                if (_rebuildPolledOnce && token == _lastRebuildToken) return;
+                _lastRebuildToken = token;
+            }
+            _rebuildPolledOnce = true;
+
+            var current = RebuildStateProvider();
             if (!WorldRebuildRules.RequiresVisualUpdate(_rebuildState, current)) return;
             _rebuildState = current;
-            if (_rebuildView == null) _rebuildView = GetComponent<WorldRebuildView>() ?? gameObject.AddComponent<WorldRebuildView>();
-            _rebuildView.Apply(current);
+            RebuildView.Apply(current);
         }
 
         Material TerrainMaterialFor(WorldBiome biome)

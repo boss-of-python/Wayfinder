@@ -64,8 +64,12 @@ namespace Wayfinder.Presentation
         float _radioTimer;
         int _radioShown;
         Button _trialButton;
-        string _trialId = string.Empty;
-        double _trialStartedAt;
+        // BUG 5: a run is a TrialRun, not a bare id + timestamp — it knows how far it has driven and
+        // whether it may be finished at all.
+        readonly TrialRun _trialRun = new TrialRun();
+        Vector3 _lastTrialPosition;
+        bool _hasTrialPosition;
+        WorldBiome _trialBiome;
 
         void Start()
         {
@@ -100,7 +104,22 @@ namespace Wayfinder.Presentation
                 // the world's visuals on an actual transition.
                 var session = _session;
                 streamer.RebuildStateProvider = () => WorldRebuildRules.Capture(
-                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodes);
+                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodeSet);
+
+                // PR #57 hotfix BUG 4: the state above sorts and copies, so poll a change token first —
+                // an unchanged world then costs one allocation-free int per frame instead of two arrays.
+                streamer.RebuildTokenProvider = () => WorldRebuildRules.ChangeToken(
+                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodeSet);
+
+                // BUG 3: a scene built before garage anchors were serializable loads with none. Refill from
+                // the save's garages so the 40 m set-piece keep-out is never silently disabled.
+                if (streamer.GarageAnchors == null) streamer.GarageAnchors = new List<Vector2>();
+                if (streamer.GarageAnchors.Count == 0 && session.Content != null)
+                    foreach (var garage in session.Content.Garages.Values)
+                        streamer.GarageAnchors.Add(new Vector2(garage.Position.X, garage.Position.Z));
+
+                // BUG 1.3: draw the save's repaired bridge and lit relays before the first frame.
+                streamer.ApplyRebuildStateNow();
             }
             BuildDriveUi();
             BuildAudio();
@@ -139,6 +158,7 @@ namespace Wayfinder.Presentation
                 _toast.text = _toasts.Count > 0 ? _toasts.Dequeue() : string.Empty;
                 _toastTimer = _toast.text.Length > 0 ? 3f : 0f;
             }
+            TickTrialRun();
             TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
@@ -291,6 +311,12 @@ namespace Wayfinder.Presentation
             }
             // REM-010: a language change has to reach the controls the HUD built once, not just
             // the panel that was rebuild. Anything stored in a field is re-labelled here.
+            if (_journalButton != null)
+            {
+                var journalLabel = _journalButton.GetComponentInChildren<Text>();
+                if (journalLabel != null) journalLabel.text = Loc.Get("hud.journal", "Journal");
+            }
+            RefreshTrialButton();
             if (_pauseButton != null)
             {
                 var pauseLabel = _pauseButton.GetComponentInChildren<Text>();
@@ -659,20 +685,62 @@ namespace Wayfinder.Presentation
         void RefreshTrialButton()
         {
             if (_trialButton == null || _session == null) return;
-            var trial = _trialId.Length > 0 ? _session.WorldEvents.Find(_trialId) : ActiveTrial();
+            var trial = _trialRun.Active ? _session.WorldEvents.Find(_trialRun.EventId) : ActiveTrial();
             bool show = trial != null && _session.Expedition.IsActive;
             if (_trialButton.gameObject.activeSelf != show) _trialButton.gameObject.SetActive(show);
             if (!show) return;
 
             var label = _trialButton.GetComponentInChildren<Text>();
             if (label == null) return;
-            if (_trialId.Length == 0)
+            if (!_trialRun.Active)
             {
                 label.text = Loc.Get("hud.trial", "Start trial");
                 return;
             }
-            double elapsed = Math.Max(0.0, _session.Clock.ElapsedSimulationSeconds - _trialStartedAt);
-            label.text = Loc.Format("hud.trial.running", "TRIAL {0}", TimeText(elapsed));
+            label.text = Loc.Format("hud.trial.running", "TRIAL {0}",
+                TimeText(_trialRun.ElapsedSeconds(_session.Clock.ElapsedSimulationSeconds)));
+        }
+
+        /// <summary>
+        /// Accumulates driven distance and cancels a run that stopped being a run: the expedition ended
+        /// (garage return or rescue) or the vehicle left the trial's biome. A cancelled run banks nothing
+        /// and never resumes on the next trip (BUG 5).
+        /// </summary>
+        void TickTrialRun()
+        {
+            if (!_trialRun.Active || _session == null) return;
+
+            if (!_session.Expedition.IsActive)
+            {
+                CancelTrialRun(Loc.Get("hud.trial.cancelled", "Trial cancelled"));
+                return;
+            }
+
+            var position = vehicle.transform.position;
+            var biome = WorldHydrology.NearestBiome(position.x, position.z);
+            if (biome != _trialBiome)
+            {
+                CancelTrialRun(Loc.Get("hud.trial.cancelled", "Trial cancelled"));
+                return;
+            }
+
+            if (_hasTrialPosition)
+            {
+                float step = Vector3.Distance(new Vector3(position.x, 0f, position.z),
+                    new Vector3(_lastTrialPosition.x, 0f, _lastTrialPosition.z));
+                // A teleport (rescue, garage respawn, scene reload) is not driving.
+                if (step < 50f) _trialRun.AddDistance(step);
+            }
+            _lastTrialPosition = position;
+            _hasTrialPosition = true;
+        }
+
+        void CancelTrialRun(string reason)
+        {
+            _trialRun.Cancel();
+            _hasTrialPosition = false;
+            if (!string.IsNullOrEmpty(reason)) _toasts.Enqueue(reason);
+            RefreshTrialButton();
         }
 
         static string TimeText(double seconds)
@@ -685,20 +753,35 @@ namespace Wayfinder.Presentation
         void OnTrialButton()
         {
             if (_session == null || _trialButton == null) return;
-            if (_trialId.Length == 0)
+            double now = _session.Clock.ElapsedSimulationSeconds;
+
+            if (!_trialRun.Active)
             {
                 var trial = ActiveTrial();
                 if (trial == null) return;
-                _trialId = trial.Id;
-                _trialStartedAt = _session.Clock.ElapsedSimulationSeconds;
+                _trialRun.Start(trial, now);
+                _trialBiome = WorldHydrology.NearestBiome(vehicle.transform.position.x, vehicle.transform.position.z);
+                _lastTrialPosition = vehicle.transform.position;
+                _hasTrialPosition = true;
                 _toasts.Enqueue(Loc.Format("hud.trial.started", "Trial started: {0}", trial.Title));
                 RefreshTrialButton();
                 return;
             }
 
-            string finished = _trialId;
-            double elapsed = Math.Max(0.0, _session.Clock.ElapsedSimulationSeconds - _trialStartedAt);
-            _trialId = string.Empty;
+            // BUG 5: parked double-taps bank nothing. A run must actually be driven.
+            if (!_trialRun.CanFinish(now))
+            {
+                int remaining = Mathf.CeilToInt(_trialRun.RemainingDistanceMeters());
+                if (remaining > 0)
+                    _toasts.Enqueue(Loc.Format("hud.trial.need_distance",
+                        "Drive {0} m more to finish the trial", remaining));
+                return;
+            }
+
+            string finished = _trialRun.EventId;
+            double elapsed = _trialRun.ElapsedSeconds(now);
+            _trialRun.Cancel();
+            _hasTrialPosition = false;
             var result = _session.RecordTrialRun(finished, (float)elapsed, out bool newBest);
             if (!result.Success) _toasts.Enqueue(result.Detail);
             else if (newBest)
@@ -708,14 +791,12 @@ namespace Wayfinder.Presentation
 
         // ------------------------------------------------------------------ UI: story & events (Phase E3)
 
-        /// <summary>Body text size honouring the 100–150 % UI scale setting (§3.5).</summary>
-        int UiFont(int baseSize)
-        {
-            float scale = _session?.Settings?.uiScale ?? 1f;
-            if (scale < 1f) scale = 1f;
-            if (scale > 1.5f) scale = 1.5f;
-            return Mathf.RoundToInt(baseSize * scale);
-        }
+        /// <summary>
+        /// Authored text size at 100 % UI scale. BUG 6: do NOT multiply by <c>Settings.uiScale</c> here —
+        /// <see cref="ApplySettingsToUi"/> already sets <c>CanvasScaler.scaleFactor</c>, which scales the
+        /// whole canvas (HUD, banner and journal) uniformly. Doing both made 150 % render at 225 % and clip.
+        /// </summary>
+        static int UiFont(int baseSize) => baseSize;
 
         /// <summary>High contrast asks for an opaque plate behind the transmission (§3.6).</summary>
         Color BannerColor()

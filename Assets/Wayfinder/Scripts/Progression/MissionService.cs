@@ -373,6 +373,13 @@ namespace Wayfinder.Progression
             return codes;
         }
 
+        /// <summary>
+        /// The completed set itself, with no copy and no sort. <see cref="CompletedCodes"/> allocates a
+        /// list per access, which is fine for a save but not for a once-per-frame change token (PR #57
+        /// hotfix, BUG 4). Read-only by interface; iteration order is unspecified, as the set's is.
+        /// </summary>
+        public IReadOnlyCollection<string> CompletedCodeSet => _completedCodes;
+
         public IEnumerable<string> CompletedCodes
         {
             get

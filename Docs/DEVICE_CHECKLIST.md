@@ -134,8 +134,13 @@ runtime surface. What to look for, driving one loop per biome:
       and whether they change after a day of play (the rotation is seeded by day + biome + progress).
 - [ ] Complete a supply-drone or winch event if you can reach one: its bonus should bank once, and
       resolving it again (reloading and retrying) must **not** pay twice.
-- [ ] Run one Frontier Trial: your time, and a later personal best, appear in the journal; the bonus is
-      paid only on the first completed run.
+- [ ] Run one Frontier Trial: tap start, drive at least 200 m (the button tells you how much further you
+      owe), then tap again. Your time, and a later personal best, appear in the journal; the bonus is paid
+      only on the first completed run.
+- [ ] Tap start and immediately tap again while parked: it must refuse ("drive N m more"), bank nothing, and
+      save no best time.
+- [ ] Start a trial, then return to the garage (or trigger a rescue): the timer must be gone on the next
+      expedition, not still counting.
 - [ ] Nothing here may ask for an account, a network connection or a purchase — the whole layer is local
       content.
 

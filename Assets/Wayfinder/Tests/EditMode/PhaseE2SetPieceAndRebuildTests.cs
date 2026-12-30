@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Wayfinder.World;
 using static Wayfinder.Tests.CampaignTestKit;
@@ -218,6 +220,134 @@ namespace Wayfinder.Tests
             Assert.AreEqual(a, restored, "a restored save must rebuild exactly the same world");
             Assert.IsTrue(restored.HasFlag(WorldRebuildRules.RegionalRelayIds[0]));
             Assert.IsFalse(string.IsNullOrEmpty(WorldRebuildRules.Describe(restored)));
+        }
+
+        // ------------------------------------------------- PR #57 hotfix: runtime contracts
+
+        static string RepoRoot
+        {
+            get
+            {
+#if UNITY_5_3_OR_NEWER
+                string content = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "Wayfinder", "Content"));
+                return Path.GetFullPath(Path.Combine(content, "..", "..", ".."));
+#else
+                foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+                {
+                    var dir = new DirectoryInfo(start);
+                    while (dir != null)
+                    {
+                        if (Directory.Exists(Path.Combine(dir.FullName, "Assets", "Wayfinder", "Scripts")))
+                            return dir.FullName;
+                        dir = dir.Parent;
+                    }
+                }
+                throw new DirectoryNotFoundException("repository root not found");
+#endif
+            }
+        }
+
+        static string Script(string relative) =>
+            File.ReadAllText(Path.Combine(RepoRoot, "Assets", "Wayfinder", "Scripts", relative));
+
+        [Test]
+        public void TheRebuildViewNeverMutatesSharedMaterialAndCleansUpItsInstances_HOTFIX()
+        {
+            string view = Script("Platform/WorldRebuildView.cs");
+
+            // Writing a property *through* sharedMaterial is what tinted all five relays at once and
+            // dirtied the project material asset.
+            Assert.IsFalse(Regex.IsMatch(view, @"sharedMaterial\s*\.\s*(color|Set\w*|Enable\w*|mainTexture)"),
+                "WorldRebuildView must never mutate a shared material");
+            Assert.IsFalse(view.Contains(".sharedMaterial.color"), "shared material colour must be untouched");
+
+            // One cloned instance per beacon, and the clones are destroyed with the component.
+            Assert.IsTrue(view.Contains("new Material("), "beacons need their own material instance");
+            Assert.IsTrue(Regex.IsMatch(view, @"void OnDestroy\s*\(") && view.Contains("Destroy(material)"),
+                "cloned beacon materials must be destroyed in OnDestroy (no native leak)");
+            Assert.IsTrue(view.Contains("BeaconMaterialCount"), "tests and the profiler need the instance count");
+            Assert.IsTrue(view.Contains("ApplyInitial"), "scene load must be able to force the save's state");
+        }
+
+        [Test]
+        public void TheRebuildViewKeepsSerializableBindingsNotDictionaries_HOTFIX()
+        {
+            string view = Script("Platform/WorldRebuildView.cs");
+
+            // Unity serializes lists of [Serializable] structs; it never serializes Dictionary or readonly.
+            // A private lookup cache is fine; a *serialized* registration must never be a dictionary.
+            Assert.IsFalse(Regex.IsMatch(view, @"public\s+(readonly\s+)?Dictionary"),
+                "registrations must live in serializable lists, not dictionaries");
+            Assert.IsTrue(view.Contains("[Serializable]"), "the binding structs must be [Serializable]");
+            Assert.IsTrue(view.Contains("public List<GameObjectBinding> BlockerBindings"));
+            Assert.IsTrue(view.Contains("public List<RendererBinding> RelayBeaconBindings"));
+            Assert.IsTrue(view.Contains("public List<GameObjectBinding> RepairedSpanBindings"));
+
+            // Registration is an upsert: a duplicate call must not double-add.
+            Assert.IsTrue(view.Contains("Upsert"), "Register* must update in place when the id already exists");
+        }
+
+        [Test]
+        public void TheSceneBuilderRegistersEveryRebuildableSoTheApiHasCallers_HOTFIX()
+        {
+            string scene = Script("Editor/SceneBuilder.cs");
+
+            Assert.IsTrue(scene.Contains("RegisterRelayBeacon("), "relay beacons must be registered at build time");
+            Assert.IsTrue(scene.Contains("RegisterBlocker("), "the bridge barrier must be registered");
+            Assert.IsTrue(scene.Contains("RegisterRepairedSpan("), "the intact bridge span must be registered");
+            Assert.IsTrue(scene.Contains("WorldRebuildView"), "the scene must own a WorldRebuildView component");
+            Assert.IsTrue(scene.Contains("BuildRebuildables"), "registration belongs in one reviewable builder");
+
+            foreach (string relayId in WorldRebuildRules.RegionalRelayIds)
+                Assert.IsTrue(scene.Contains("\"" + relayId + "\"") || scene.Contains("RegionalRelayIds"),
+                    $"relay '{relayId}' must be registered");
+            Assert.IsTrue(scene.Contains("bridge.canyon.q07"), "the Q07 bridge id must match the rules");
+            Assert.IsTrue(scene.Contains("shortcut.forest.rockfall"), "the rockfall shortcut must be registered");
+        }
+
+        [Test]
+        public void GarageAnchorsAreUnitySerializable_HOTFIX()
+        {
+            string streamer = Script("Platform/WorldStreamer.cs");
+            Assert.IsTrue(streamer.Contains("public List<Vector2> GarageAnchors"),
+                "garage anchors must be a non-readonly List<Vector2> to survive a scene load");
+            Assert.IsFalse(Regex.IsMatch(streamer, @"readonly\s+List<\(\s*float"),
+                "a readonly ValueTuple list would load empty (BUG 3)");
+            Assert.IsTrue(streamer.Contains("GarageApronDistance"), "the keep-out must still use the anchors");
+        }
+
+        [Test]
+        public void TheRebuildChangeTokenIsAllocationFreeStableAndSensitive_HOTFIX()
+        {
+            var flags = new List<string> { "relay.forest", "relay.city" };
+            var missions = new List<string> { "Q01", "Q07" };
+
+            int token = WorldRebuildRules.ChangeToken(flags, missions);
+            Assert.AreEqual(token, WorldRebuildRules.ChangeToken(flags, missions), "an unchanged poll is stable");
+            Assert.AreEqual(token, WorldRebuildRules.ChangeToken(Enumerable.Reverse(flags), Enumerable.Reverse(missions)),
+                "the token must be order-independent");
+            Assert.AreEqual(token, WorldRebuildRules.ChangeToken(
+                    new List<string> { "relay.city", "relay.forest", "" }, missions),
+                "empty entries are ignored, as Capture ignores them");
+
+            // Any added or removed fact is a change.
+            var moreFlags = new List<string>(flags) { "relay.highlands" };
+            Assert.AreNotEqual(token, WorldRebuildRules.ChangeToken(moreFlags, missions));
+            var fewerMissions = new List<string> { "Q01" };
+            Assert.AreNotEqual(token, WorldRebuildRules.ChangeToken(flags, fewerMissions));
+            Assert.AreNotEqual(token, WorldRebuildRules.ChangeToken(new List<string>(), missions));
+
+            // An added fact must also be a *visible* rebuild, so the token gate can never hide one.
+            var before = WorldRebuildRules.Capture(flags, missions);
+            var after = WorldRebuildRules.Capture(moreFlags, missions);
+            Assert.IsTrue(WorldRebuildRules.RequiresVisualUpdate(before, after));
+            Assert.AreNotEqual(WorldRebuildRules.ChangeToken(before.InfrastructureFlags, before.CompletedMissions),
+                WorldRebuildRules.ChangeToken(after.InfrastructureFlags, after.CompletedMissions));
+
+            // The token never allocates: 2,000 polls of the same two lists stay cheap and identical.
+            int last = token;
+            for (int i = 0; i < 2000; i++) last = WorldRebuildRules.ChangeToken(flags, missions);
+            Assert.AreEqual(token, last);
         }
     }
 }

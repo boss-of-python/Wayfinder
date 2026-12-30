@@ -666,8 +666,9 @@ namespace Wayfinder.Editor
             streamer.PropMaterial = Material(new Color(.24f, .33f, .21f));
             streamer.WinchAnchorMaterial = Material(new Color(.84f, .62f, .18f));
             streamer.Initialize(routes, catalog: catalog);
+            // BUG 3: Vector2 (x, z) — a Unity-serializable list that survives a built scene.
             foreach (var g in content.Garages.Values)
-                streamer.GarageAnchors.Add((g.Position.X, g.Position.Z));
+                streamer.GarageAnchors.Add(new Vector2(g.Position.X, g.Position.Z));
 
             // Continental 3D POIs across all 5 regions (Home & Outpost Garages, Camps, Landmarks, Caches, Relics, Biome Landmarks)
             var poiRoot = new GameObject("ContinentalPOIs").transform;
@@ -729,6 +730,8 @@ namespace Wayfinder.Editor
             PlaceWorldSetpiece(poiRoot, "env.tree.highland_larch", "HighlandWindsweptLarch", 4945f, 5135f, new Color(.24f, .38f, .26f), noise, catalog);
             PlaceWorldSetpiece(poiRoot, "env.rock.basalt_column_cluster", "HighlandBasaltColumns", 4960f, 5150f, new Color(.28f, .29f, .32f), noise, catalog);
 
+            BuildRebuildables(root, streamer, poiRoot, content, noise, catalog);
+
             var home = content.Garages["garage.home"].Position;
             float groundY = noise.BaseHeight(home.X, home.Z);
             streamer.StepAt(home.X, home.Z);
@@ -752,6 +755,70 @@ namespace Wayfinder.Editor
                 new Vector3(WorldConstants.CityRelayAnchor.x - 400f, cityY, WorldConstants.CityRelayAnchor.z),
                 new Vector3(WorldConstants.CityRelayAnchor.x + 400f, cityY, WorldConstants.CityRelayAnchor.z));
             Save("WorldShell");
+        }
+
+        /// <summary>
+        /// BUG 1 hotfix: author the objects the world rebuilds and register them on the
+        /// <see cref="WorldRebuildView"/> that lives on the streamer's own GameObject. Without this the
+        /// registration API had no callers and every scene loaded with an empty view.
+        /// <para>
+        /// The five regional relay towers stand at their authored sites; the Q07 Canyon bridge gets both a
+        /// barrier (removed by <c>site.canyon.bridge</c>) and an intact span (shown by it); a forest rockfall
+        /// pile is registered against <c>shortcut.forest.rockfall</c>. Relay towers are the only props whose
+        /// look changes, and the view clones their material before tinting, so nothing here shares a mutable
+        /// material with the rest of the world.
+        /// </para>
+        /// </summary>
+        static void BuildRebuildables(
+            Transform root,
+            WorldStreamer streamer,
+            Transform poiRoot,
+            CampaignContent content,
+            NoiseField noise,
+            IReadOnlyDictionary<string, StreamingAssetDefinition> catalog)
+        {
+            var view = streamer.gameObject.GetComponent<WorldRebuildView>()
+                       ?? streamer.gameObject.AddComponent<WorldRebuildView>();
+
+            var rebuildRoot = new GameObject("Rebuildables").transform;
+            rebuildRoot.SetParent(root, false);
+
+            foreach (string relayId in WorldRebuildRules.RegionalRelayIds)
+            {
+                if (!content.Sites.TryGetValue(relayId, out var site)) continue;
+                var tower = SpawnAsset(rebuildRoot, StreamingAssetBindings.RelayTowerAssetId, "RelayTower " + relayId,
+                    new Vector3(site.Position.X, noise.BaseHeight(site.Position.X, site.Position.Z), site.Position.Z),
+                    new Color(.42f, .44f, .46f), addCollider: true, catalog: catalog);
+                var beacon = tower.GetComponentInChildren<Renderer>();
+                if (beacon != null) view.RegisterRelayBeacon(relayId, beacon);
+            }
+
+            if (content.Sites.TryGetValue("site.canyon.bridge", out var bridgeSite))
+            {
+                float bx = bridgeSite.Position.X, bz = bridgeSite.Position.Z;
+                float by = noise.BaseHeight(bx, bz);
+                var barrier = SpawnAsset(rebuildRoot, StreamingAssetBindings.CityConcreteBarrierAssetId,
+                    "BridgeBarrier bridge.canyon.q07", new Vector3(bx, by, bz + 6f),
+                    new Color(.55f, .50f, .45f), addCollider: true, catalog: catalog);
+                view.RegisterBlocker("bridge.canyon.q07", barrier);
+
+                var span = SpawnAsset(rebuildRoot, StreamingAssetBindings.BridgeSpanAssetId,
+                    "BridgeSpan bridge.canyon.q07", new Vector3(bx, by + .4f, bz),
+                    new Color(.62f, .58f, .52f), addCollider: true, catalog: catalog);
+                span.SetActive(false);              // the scene starts unrepaired; the save decides
+                view.RegisterRepairedSpan("bridge.canyon.q07", span);
+            }
+
+            // Authored rockfall shortcut, kept 25 m off the forest route so a blocked pile never closes a
+            // drivable road. Visual only until content grants its flag (Docs/KNOWN_ISSUES.md KI-070).
+            if (content.Sites.TryGetValue("relay.forest", out var forestRelay))
+            {
+                float rx = forestRelay.Position.X + 25f, rz = forestRelay.Position.Z - 18f;
+                var rocks = SpawnAsset(rebuildRoot, "env.rock.mossy_cluster", "Rockfall shortcut.forest.rockfall",
+                    new Vector3(rx, noise.BaseHeight(rx, rz), rz), new Color(.34f, .38f, .30f),
+                    addCollider: true, catalog: catalog);
+                view.RegisterBlocker("shortcut.forest.rockfall", rocks);
+            }
         }
 
         static void PlaceWorldSetpiece(

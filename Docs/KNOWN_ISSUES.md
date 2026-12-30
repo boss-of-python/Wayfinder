@@ -528,3 +528,11 @@ trial timer button). The other three types need prop anchors placed per biome an
 `VerticalSliceDriver`; until then they are content that nothing in the world points at. Not a softlock and
 not a balance change — purely an unfinished affordance.
 
+## KI-070 — `shortcut.forest.rockfall` is drawn but nothing grants it
+
+The PR #57 hotfix registers a rockfall pile against `shortcut.forest.rockfall` so the rebuild path is wired
+end to end, but no mission, site or upgrade in the content sets that infrastructure flag: the pile is
+permanent scenery in play. It sits 25 m off the forest relay so it never blocks a drivable road. Either a
+mission should grant the flag (a content change, so it needs the economy/balance review) or the prop should be
+dropped; until then the registration is a proof of wiring, not a mechanic.
+

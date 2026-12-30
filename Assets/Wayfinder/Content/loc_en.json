@@ -88,5 +88,7 @@
   "hud.trial.running": "TRIAL {0}",
   "hud.trial.started": "Trial started: {0}",
   "hud.trial.best": "New best: {0}",
-  "a11y.hud.trial": "Frontier Trial timer"
+  "a11y.hud.trial": "Frontier Trial timer",
+  "hud.trial.need_distance": "Drive {0} m more to finish the trial",
+  "hud.trial.cancelled": "Trial cancelled"
 }

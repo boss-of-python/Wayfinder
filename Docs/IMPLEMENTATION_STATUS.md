@@ -1294,3 +1294,75 @@ Spanish strings are unreviewed machine-quality text and fall under KI-066 exactl
 entries, but their in-world props/anchors are not placed yet — the journal names them and the payout path is
 tested, yet a player cannot reach one in the world. Only the Frontier Trials are playable end to end.
 
+## 2026-12-30 (13) — PR #57 runtime hotfix: four bugs the headless suite could not see
+
+None of these were caught by 433 green tests, because headless NUnit never serializes a scene and never
+renders a shared material. All four are now covered by source-contract tests.
+
+**BUG 1 — dead registration API (`Platform/WorldRebuildView.cs`, `Editor/SceneBuilder.cs`).**
+`RegisterBlocker` / `RegisterRepairedSpan` / `RegisterRelayBeacon` had zero callers, and the registrations
+lived in `readonly Dictionary<…>` fields, which Unity never serializes into a `.unity` scene: every built
+scene loaded with an empty view and nothing in the world ever rebuilt. The bindings are now
+`[Serializable]` structs (`GameObjectBinding`, `RendererBinding`) in plain `List<>` fields, registered at
+build time by a new `SceneBuilder.BuildRebuildables`: five relay towers at their authored sites, the Q07
+bridge barrier plus its intact span, and a forest rockfall pile 25 m off the road. `Register*` is an upsert,
+and `WorldStreamer.ApplyRebuildStateNow()` (called from `VerticalSliceDriver.Start`) forces the save's state
+onto the freshly loaded scene instead of trusting the scene's authored default.
+
+**BUG 2 — shared-material corruption.** `Apply` wrote `renderer.sharedMaterial.color` and `_EmissionColor`,
+and `SceneBuilder.Material(color)` returns one project asset per colour — so restoring one relay lit every
+tower sharing that material and dirtied the asset in the Editor. The view now clones exactly one material
+instance per beacon (lazily, with `_EMISSION` enabled and black default emission) and destroys the clones in
+`OnDestroy`. Nothing in the class touches `sharedMaterial`'s properties anymore.
+
+**BUG 3 — garage anchors lost on load (`Platform/WorldStreamer.cs`).** `readonly List<(float x, float z)>`
+is serialized by neither rule (no `readonly`, and Unity does not serialize `ValueTuple`), so
+`GarageAnchors.Count == 0` in a built scene and the 40 m `BiomeSetPiecePlan` keep-out was silently off. It is
+now `public List<Vector2> GarageAnchors` (x, z in `.x/.y`), with a runtime refill from
+`session.Content.Garages` when a scene built by an older pipeline loads empty.
+
+**BUG 4 — per-frame allocations (`WorldStreamer.LateUpdate`).** The driver's `RebuildStateProvider`
+allocated two sorted arrays per frame inside `WorldRebuildRules.Capture`. `WorldRebuildRules.ChangeToken`
+now hashes the two fact lists without allocating (order-independent XOR + sum + counts), `MissionService`
+exposes `CompletedCodeSet` (the set itself, no copy and no sort), and `WorldStreamer` only builds a state
+when the token changes. Steady state costs one int per frame.
+
+Tests: 438/438 (+5 `PhaseE2SetPieceAndRebuildTests` hotfix contracts): no `sharedMaterial` mutation and
+cloned instances destroyed in `OnDestroy`; serializable bindings rather than dictionaries with upsert
+semantics; `SceneBuilder` actually registers all five relays, the bridge and the rockfall; `GarageAnchors`
+is a serializable `List<Vector2>`; and the change token is stable, order-independent and changes on any
+added/removed flag or mission (including one that `RequiresVisualUpdate` also reports).
+`run_all_checks.py` 7/7, `validate_content.py` 0/0, `formula_checks.py` 0 failures, `unity_type_check` OK.
+**Unverified:** still nobody has seen the beacons glow, the bridge swap, or a boulder pile disappear, and the
+allocation fix is reasoned from the code, not measured — no profiler trace exists yet
+(`Docs/DEVICE_CHECKLIST.md` §3c, REM-003/REM-005).
+
+## 2026-12-30 (14) — PR #58 runtime hotfix: the trial exploit, double scaling and a stale label
+
+**BUG 5 — Frontier Trial instant win (`Campaign/TrialRun.cs`).** Tapping "Start trial" and tapping again
+while parked finished the run, banked its Salvage and saved a 0.1 s personal best; and because `_trialId`
+survived a garage return, an unfinished run resumed counting on a later expedition in another biome. A run is
+now a `TrialRun`: it accumulates distance driven in the simulation, requires a floor (200 m, or 2.5 m per
+second of the trial's par time — whichever is larger) plus at least 1.5 s, and cancels — banking nothing —
+when the expedition ends, the player is rescued, or the vehicle leaves the trial's biome. A short tap now
+says how much further to drive. `CampaignSession.RecordTrialRun` additionally refuses any run under 1.5 s,
+so even a scripted caller cannot bank the bonus, save a fake best or consume the reward key.
+
+**BUG 6 — double UI scaling.** `ApplySettingsToUi` already sets `CanvasScaler.scaleFactor = uiScale`, and the
+Phase E3 banner/journal also multiplied their font sizes by `uiScale`: 150 % rendered at 225 % and clipped on a
+720p phone. `UiFont` now returns the authored size and the canvas scaler owns all scaling.
+
+**BUG 7 — stale journal label.** `ApplySettingsToUi` re-labelled the interact and pause buttons but not the
+journal button (nor the trial button's idle label), so an English↔Spanish switch left them in the old
+language until a scene reload. Both are re-labelled now.
+
+Tests: 446/446 (+8 `TrialRunAndUiContractTests`): a parked double-tap cannot finish; the distance floor
+scales with par time; cancel clears distance and refuses stale input (negative/NaN/infinite deltas ignored);
+the session refuses a 0.1 s run without paying, banking a best or consuming the reward key; `UiFont` never
+reads `uiScale` while `CanvasScaler` does; `ApplySettingsToUi` relabels the journal button and refreshes the
+trial button; the trial flow cancels on expedition end and biome change; every `loc_*.json` still mirrors
+English exactly.
+**Unverified:** the distance floor and the cancel path have never been exercised on a device — no Moto G45 run
+has driven a trial. Whether 200 m feels fair for the Forest Creek Sprint is a playtest question, not a
+measurement we have (`Docs/DEVICE_CHECKLIST.md` §3d).
+
