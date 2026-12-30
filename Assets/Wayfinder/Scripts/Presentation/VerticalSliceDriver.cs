@@ -7,6 +7,7 @@ using UnityEngine.UI;
 using Wayfinder.Campaign;
 using Wayfinder.Core;
 using Wayfinder.Platform;
+using Wayfinder.World;
 using Wayfinder.Progression;
 using Wayfinder.Simulation;
 // UnityEngine also defines a Pose struct; the alias makes every use below resolve to the campaign type.
@@ -82,6 +83,15 @@ namespace Wayfinder.Presentation
             // no streamer, so the map keeps its honest dashed estimate there (KI-030).
             var streamer = FindFirstObjectByType<WorldStreamer>();
             if (streamer != null && streamer.Routes != null) _session.Routes = streamer.Routes;
+            if (streamer != null)
+            {
+                // Phase E2: repaired bridges, lit relay beacons and cleared rockfalls follow campaign
+                // progress. The streamer polls this once a frame, compares structs, and only rebuilds
+                // the world's visuals on an actual transition.
+                var session = _session;
+                streamer.RebuildStateProvider = () => WorldRebuildRules.Capture(
+                    session.Garage.InfrastructureFlags, session.Missions.CompletedCodes);
+            }
             BuildDriveUi();
             BuildAudio();
             _mapPresenter = new MapPresenter(_session);

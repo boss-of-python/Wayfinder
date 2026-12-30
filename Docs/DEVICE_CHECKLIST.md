@@ -105,6 +105,20 @@ runtime surface. What to look for, driving one loop per biome:
       nothing floating, nothing buried. Name the id of any that does not.
 - [ ] Note whether the relief changes frame pacing at any visual tier — describe it, never quantify it.
 
+### 3c. Micro-places and visible rebuilding (Phase E2 part 2)
+
+- [ ] Visit all nine: Downtown Plaza, Collapsed Interchange, Old Logging Camp, Fire-Lookout Ridge,
+      Sandstone Arch Crossing, Abandoned Mine Quarry, Stilt Fishing Village, Alpine Cable-Car Outpost,
+      Frontier Observatory Summit. Each should read as a *place* (several props, one silhouette family),
+      not as one lonely model.
+- [ ] Nothing in a micro-place may stand in the road, inside a garage apron, or tilted into a hillside.
+- [ ] Repair the Q07 bridge: its barriers should disappear and the intact span appear on the next chunk
+      build — once, not every frame.
+- [ ] Activate a regional relay: its beacon lights immediately; activate all five and confirm all beacons
+      stay lit after a save/reload (the state must come back with the save).
+- [ ] Clear a rockfall shortcut: the boulders disappear; the bridge flag alone must not clear it.
+- [ ] If a beacon does not glow at distance, say so — that is a real-material question, not a code one.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
