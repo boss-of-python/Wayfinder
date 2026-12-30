@@ -115,5 +115,20 @@
   "a11y.settings.haptics.hint": "Vibration feedback for impacts and warnings",
   "settings.drivetrain.auto": "Auto drivetrain: {0}",
   "a11y.settings.drivetrain.auto": "Automatic drivetrain",
-  "a11y.settings.drivetrain.auto.hint": "Engages all-wheel drive when the rig bogs down"
+  "a11y.settings.drivetrain.auto.hint": "Engages all-wheel drive when the rig bogs down",
+  "hud.cruise": "Cruise: {0}",
+  "a11y.hud.cruise": "Cruise control",
+  "a11y.hud.cruise.hint": "Holds a steady throttle until you brake or stop",
+  "settings.steering": "Steering: {0}",
+  "settings.steering.buttons": "Buttons",
+  "settings.steering.wheel": "Virtual wheel",
+  "settings.steering.tilt": "Tilt",
+  "a11y.settings.steering": "Steering mode",
+  "a11y.settings.steering.hint": "Buttons, virtual wheel or tilt",
+  "hint.first_drive": "Drive toward the ridge marker to start mapping.",
+  "hint.map_reveal": "New ground is appearing on your map — open it any time.",
+  "hint.drivetrain": "Loose ground: try 4H, or 4L on a climb.",
+  "hint.winch": "Stuck? A winch anchor within reach will pull you out.",
+  "hint.fuel_camp": "Fuel is low — a camp or garage can top you up.",
+  "hint.bank_salvage": "Loose Salvage is at risk until you bank it."
 }

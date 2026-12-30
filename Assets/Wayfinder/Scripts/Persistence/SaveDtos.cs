@@ -73,6 +73,13 @@ namespace Wayfinder.Persistence
         public List<string> completedWorldEventIds = new List<string>();
         /// <summary>Personal best Frontier Trial times, keyed by event id. Empty on an older save.</summary>
         public List<TrialTimeDto> bestTrialTimesSec = new List<TrialTimeDto>();
+
+        // ---- Phase F2 (additive) ----
+        /// <summary>
+        /// Onboarding hints the player has already been shown ("hint.first_drive", …). An older save has
+        /// none, which is exactly right: nobody has been taught anything yet in that game.
+        /// </summary>
+        public List<string> seenOnboardingHintIds = new List<string>();
     }
 
     [Serializable]
@@ -231,6 +238,11 @@ namespace Wayfinder.Persistence
         /// <summary>Interface bus (taps, confirms). Additive (ISS-030).</summary>
         public float uiVolume = 0.9f;
         public bool tiltSteering;
+        /// <summary>
+        /// Phase F2 steering mode: "buttons" (default), "wheel" or "tilt". A string so a future mode can be
+        /// added without a schema bump; an older settings file reads the default.
+        /// </summary>
+        public string steeringMode = "buttons";
         public bool holdToInteract = true;     // false = tap alternative
         public bool leftHandedLayout;
         public bool hapticsEnabled = true;

@@ -56,6 +56,7 @@ namespace Wayfinder.Campaign
                 campaignCompleted = s.CampaignCompleted,
                 nextTransactionSequence = s.NextSequence,
                 heardStoryLogIds = new List<string>(s.Story.HeardOrder),
+                seenOnboardingHintIds = new List<string>(s.OnboardingHintIds),
                 completedWorldEventIds = Sorted(s.WorldEvents.CompletedIds),
                 bestTrialTimesSec = s.WorldEvents.BestTrialTimes
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
@@ -201,6 +202,7 @@ namespace Wayfinder.Campaign
             // Phase E3 (additive): story logs and field events. An older save has neither, which leaves
             // the services empty rather than breaking the load.
             s.Story.Restore(p.heardStoryLogIds);
+            s.RestoreOnboardingHints(p.seenOnboardingHintIds);
             var eventIds = new List<string>();
             foreach (string id in p.completedWorldEventIds ?? new List<string>())
                 if (!string.IsNullOrEmpty(id)) eventIds.Add(id);

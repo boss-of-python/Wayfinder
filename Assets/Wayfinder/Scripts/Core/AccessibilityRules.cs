@@ -106,6 +106,8 @@ namespace Wayfinder.Core
             new Entry("hud.drivetrain.awd", "a11y.hud.awd", "a11y.hud.drivetrain.hint"),
             new Entry("hud.drivetrain.low", "a11y.hud.low", "a11y.hud.drivetrain.hint"),
             new Entry("hud.drivetrain.diff", "a11y.hud.diff", "a11y.hud.drivetrain.hint"),
+            new Entry("hud.cruise", "a11y.hud.cruise", "a11y.hud.cruise.hint"),
+            new Entry("settings.steering", "a11y.settings.steering", "a11y.settings.steering.hint"),
             new Entry("settings.haptics", "a11y.settings.haptics", "a11y.settings.haptics.hint"),
             new Entry("settings.drivetrain.auto", "a11y.settings.drivetrain.auto", "a11y.settings.drivetrain.auto.hint"),
         };

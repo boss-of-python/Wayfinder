@@ -1515,3 +1515,53 @@ save and every new string and hit area is in both tables.
 Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
 **Unverified on device (KI-071):** nobody has felt 4L, seen the cable, or received a pulse — see
 `Docs/DEVICE_CHECKLIST.md` §3f.
+
+## 2026-12-27 (18) — Phase F2: a compass that cannot lie, three ways to steer, and a first minute that teaches
+
+Additive again: one new settings string (`steeringMode`, default `"buttons"`), one new save list
+(`seenOnboardingHintIds`), a compass strip, an edge rim, a wheel pad and a cruise pill. No existing field
+changed meaning, so an older save loads with buttons, no hints seen, and every new view behaving as if it had
+never been there.
+
+**Compass ribbon.** `Campaign/CompassRibbonModel.cs` is engine-free and owns the whole contract: bearings are
+degrees clockwise from +Z (the same convention Unity's yaw uses), the arc is ±75°, and a target behind the rig
+is *absent* rather than pinned to the edge. Bearings wrap correctly — 359° → 1° is +2°, not -358° — which is the
+bug every hand-written compass has. Objectives show at any range; relays and field events only inside the 260 m
+radar, matching the sensor layer's honesty. Distance reads "180 m" below a kilometre and "1.2 km" above it, and
+the formatted string is cached per slot and rebuilt only when the rounded value changes, so a steady frame
+allocates nothing. `CompassRibbonView` is a pool of eight labels repositioned from the model — a target that
+leaves the arc hides its label instead of destroying it. It is fed from the map's own marker set, so the ribbon
+can never disagree with the map, and it hides under overlays, the map and photo mode.
+
+**Steering modes.** `Simulation/SteeringInputRules.cs` (engine-free) defines the three modes and their maths:
+the button ramps stay exactly as they were; "wheel" turns a drag from where the thumb landed into steering with
+a 1 % dead zone and a smooth return to centre; "tilt" converts device roll with the asked-for ±4° dead zone,
+full lock at 22° and a hard ±1 clamp. `SettingsFile.steeringMode` persists the choice, the Settings row cycles
+it, and `VerticalSliceDriver` swaps the two steer buttons for `VirtualWheelSteerPad` or hands the accelerometer
+to the input router (which already falls back cleanly on a device without one).
+
+**Cruise.** A pill beside the pedals holds `SteeringInputRules.CruiseThrottle` (55 %). It cancels on brake,
+pause, a water stall or the rig stopping, because a held throttle the player forgot about is the worst thing a
+convenience feature can do on a phone.
+
+**Diegetic edge warnings.** `Core/DiegeticWarningRules.cs` decides *how alarmed* the player should be — fuel
+below 20 %, water past 75 % of the safe wading depth, chassis damage past 70 % — and picks the strongest single
+warning so three problems do not become a disco. `DiegeticWarningView` renders four thin bars at ≤30 % alpha,
+never taking a touch, and under reduced camera motion the tint is **static**: `EdgeAlpha` returns a constant, so
+the accessibility setting that exists to remove motion removes this motion too.
+
+**Onboarding.** `Campaign/OnboardingPromptRules.cs` holds six one-line hints that fire the first time the player
+actually meets the moment — 40 m driven, the map opened, loose ground, being stuck, fuel under 45 %, escrowed
+Salvage — each exactly once, none blocking a control. Seen ids persist in `SavePayload.seenOnboardingHintIds` via
+`CampaignSession.Onboarding.cs`, and a save with a completed mission is a veteran save: it is never toured.
+
+Tests: **486/486** (+10 `IntuitiveUxAndOnboardingTests`): bearing wrap in all four quadrants and across north;
+the ±75° arc's edges and the behind-the-rig exclusion; cardinals, range rules and honest distance text; the
+distance-string cache actually reusing the same string; all three steering modes parse/cycle/persist and an
+unknown mode falls back to buttons; tilt dead zone, full lock and clamp; wheel drag dead zone, convergence and
+smooth return; cruise cancels on brake, pause, stall and standstill; the strongest edge warning wins and every
+threshold is exact; reduced motion makes the rim static; the six hints fire once, in order, never for a veteran
+save, and survive a reload.
+Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
+**Unverified on device:** whether the ribbon is readable at arm's length, whether the wheel pad feels right, and
+whether the rim is visible without being annoying — `Docs/DEVICE_CHECKLIST.md` §3g.
