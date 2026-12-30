@@ -1275,7 +1275,9 @@ honours the high-contrast setting and the 100–150 % UI scale, and a Journal ov
 heard plus the events the current biome is offering today. Every new string goes through `loc_en.json` /
 `loc_es.json` via `Loc.Get`/`Loc.Format`; the two new controls (`hud.journal`, `hud.radio`) and the journal's
 close button are registered in `AccessibleControls.All`, and the banner/overlay stay out of the way of
-driving (no modal, no simulation pause).
+driving (no modal, no simulation pause). A **Frontier Trial timer** button appears only when the biome the
+player is standing in is offering its trial today: one tap starts the run, the next records it, and the time
+comes from the simulation clock (so pausing freezes it, like every other timing rule in the game).
 
 Tests: 433/433 (+10 `StoryAndWorldEventTests`): table shape (30 logs, 4 voices, 4 trigger kinds, five
 relay/set logs), trigger targets resolving against real content, one-shot firing and no re-spam, journal
@@ -1288,4 +1290,7 @@ reward-key integrity, one trial per biome, bonus bounds); `formula_checks.py` 0 
 arm's length in daylight, whether 150 % UI scale clips the journal on a 720p screen, and whether the event
 rotation *feels* like it changes the world are device questions (`Docs/DEVICE_CHECKLIST.md` §3d). The ten new
 Spanish strings are unreviewed machine-quality text and fall under KI-066 exactly like the rest of `loc_es.json`.
+**Also open (KI-069):** winch obstacles, hazard surges and supply drones exist as data, rewards and journal
+entries, but their in-world props/anchors are not placed yet — the journal names them and the payout path is
+tested, yet a player cannot reach one in the world. Only the Frontier Trials are playable end to end.
 

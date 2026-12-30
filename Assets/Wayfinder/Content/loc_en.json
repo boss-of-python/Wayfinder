@@ -83,5 +83,10 @@
   "story.voice.vance": "Vance",
   "story.voice.hale": "Hale",
   "story.voice.nair": "Nair",
-  "a11y.hud.radio": "Dismiss the radio transmission"
+  "a11y.hud.radio": "Dismiss the radio transmission",
+  "hud.trial": "Start trial",
+  "hud.trial.running": "TRIAL {0}",
+  "hud.trial.started": "Trial started: {0}",
+  "hud.trial.best": "New best: {0}",
+  "a11y.hud.trial": "Frontier Trial timer"
 }

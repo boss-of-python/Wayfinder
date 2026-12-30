@@ -63,6 +63,9 @@ namespace Wayfinder.Presentation
         Text _radioTitle, _radioText;
         float _radioTimer;
         int _radioShown;
+        Button _trialButton;
+        string _trialId = string.Empty;
+        double _trialStartedAt;
 
         void Start()
         {
@@ -144,6 +147,7 @@ namespace Wayfinder.Presentation
                 _objective.text = _hud.ObjectiveLine;
                 _status.text = $"{_hud.FuelLine}{(_hud.FuelWarning ? " ⚠" : "")}\n{_hud.CargoLine}{(_hud.CargoWarning ? " ⚠" : "")}\n" +
                                $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h";
+                RefreshTrialButton();
             }
         }
 
@@ -398,6 +402,12 @@ namespace Wayfinder.Presentation
             AccessibleControl.Apply(_journalButton, "hud.journal", _drivePanel.GetComponentInParent<Canvas>());
             _journalButton.onClick.AddListener(ShowJournal);
 
+            _trialButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.trial", "Start trial"),
+                new Vector2(.80f, .29f), new Vector2(.98f, .43f));
+            AccessibleControl.Apply(_trialButton, "hud.trial", _drivePanel.GetComponentInParent<Canvas>());
+            _trialButton.onClick.AddListener(OnTrialButton);
+            _trialButton.gameObject.SetActive(false);
+
             _radioPanel = PrototypeUi.Rect("Radio", _drivePanel, new Vector2(.18f, .40f), new Vector2(.82f, .52f));
             var radioBackground = _radioPanel.gameObject.AddComponent<Image>();
             radioBackground.color = BannerColor();
@@ -628,6 +638,72 @@ namespace Wayfinder.Presentation
                 CloseOverlay();
                 _drivePanel.gameObject.SetActive(true);
             }
+        }
+
+        // ------------------------------------------------------------------ UI: Frontier Trials (Phase E3)
+
+        /// <summary>The Frontier Trial this biome is offering today, or null when it offers none.</summary>
+        WorldEventDefinition ActiveTrial()
+        {
+            if (_session == null) return null;
+            var biome = WorldHydrology.NearestBiome(vehicle.transform.position.x, vehicle.transform.position.z);
+            var active = _session.ActiveWorldEvents(biome);
+            for (int i = 0; i < active.Count; i++) if (active[i].IsTrial) return active[i];
+            return null;
+        }
+
+        /// <summary>
+        /// Shows the trial button only when the current biome offers a trial; while a run is timed it
+        /// counts the simulation clock (so pausing freezes the clock, like every other timing rule).
+        /// </summary>
+        void RefreshTrialButton()
+        {
+            if (_trialButton == null || _session == null) return;
+            var trial = _trialId.Length > 0 ? _session.WorldEvents.Find(_trialId) : ActiveTrial();
+            bool show = trial != null && _session.Expedition.IsActive;
+            if (_trialButton.gameObject.activeSelf != show) _trialButton.gameObject.SetActive(show);
+            if (!show) return;
+
+            var label = _trialButton.GetComponentInChildren<Text>();
+            if (label == null) return;
+            if (_trialId.Length == 0)
+            {
+                label.text = Loc.Get("hud.trial", "Start trial");
+                return;
+            }
+            double elapsed = Math.Max(0.0, _session.Clock.ElapsedSimulationSeconds - _trialStartedAt);
+            label.text = Loc.Format("hud.trial.running", "TRIAL {0}", TimeText(elapsed));
+        }
+
+        static string TimeText(double seconds)
+        {
+            int total = Mathf.FloorToInt((float)seconds);
+            return $"{total / 60:00}:{total % 60:00}.{Mathf.FloorToInt((float)(seconds - total) * 10f)}";
+        }
+
+        /// <summary>Starts a timed run, or finishes one and records the personal best.</summary>
+        void OnTrialButton()
+        {
+            if (_session == null || _trialButton == null) return;
+            if (_trialId.Length == 0)
+            {
+                var trial = ActiveTrial();
+                if (trial == null) return;
+                _trialId = trial.Id;
+                _trialStartedAt = _session.Clock.ElapsedSimulationSeconds;
+                _toasts.Enqueue(Loc.Format("hud.trial.started", "Trial started: {0}", trial.Title));
+                RefreshTrialButton();
+                return;
+            }
+
+            string finished = _trialId;
+            double elapsed = Math.Max(0.0, _session.Clock.ElapsedSimulationSeconds - _trialStartedAt);
+            _trialId = string.Empty;
+            var result = _session.RecordTrialRun(finished, (float)elapsed, out bool newBest);
+            if (!result.Success) _toasts.Enqueue(result.Detail);
+            else if (newBest)
+                _toasts.Enqueue(Loc.Format("hud.trial.best", "New best: {0}", TimeText(elapsed)));
+            RefreshTrialButton();
         }
 
         // ------------------------------------------------------------------ UI: story & events (Phase E3)

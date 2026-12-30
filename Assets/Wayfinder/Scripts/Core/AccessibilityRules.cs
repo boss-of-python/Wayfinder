@@ -95,6 +95,7 @@ namespace Wayfinder.Core
             new Entry("hud.journal", "a11y.hud.journal", "a11y.hud.journal.hint"),
             new Entry("journal.close", "a11y.journal.close"),
             new Entry("hud.radio", "a11y.hud.radio"),
+            new Entry("hud.trial", "a11y.hud.trial"),
             new Entry("title.new_game", "a11y.title.new_game"),
             new Entry("title.continue", "a11y.title.continue"),
             new Entry("settings.contrast", "a11y.settings.contrast"),

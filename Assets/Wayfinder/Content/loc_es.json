@@ -83,5 +83,10 @@
   "story.voice.vance": "Vance",
   "story.voice.hale": "Hale",
   "story.voice.nair": "Nair",
-  "a11y.hud.radio": "Descartar la transmisión de radio"
+  "a11y.hud.radio": "Descartar la transmisión de radio",
+  "hud.trial": "Empezar prueba",
+  "hud.trial.running": "PRUEBA {0}",
+  "hud.trial.started": "Prueba iniciada: {0}",
+  "hud.trial.best": "Nuevo récord: {0}",
+  "a11y.hud.trial": "Cronómetro de la prueba de la frontera"
 }
