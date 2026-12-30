@@ -1337,3 +1337,32 @@ added/removed flag or mission (including one that `RequiresVisualUpdate` also re
 allocation fix is reasoned from the code, not measured — no profiler trace exists yet
 (`Docs/DEVICE_CHECKLIST.md` §3c, REM-003/REM-005).
 
+## 2026-12-30 (14) — PR #58 runtime hotfix: the trial exploit, double scaling and a stale label
+
+**BUG 5 — Frontier Trial instant win (`Campaign/TrialRun.cs`).** Tapping "Start trial" and tapping again
+while parked finished the run, banked its Salvage and saved a 0.1 s personal best; and because `_trialId`
+survived a garage return, an unfinished run resumed counting on a later expedition in another biome. A run is
+now a `TrialRun`: it accumulates distance driven in the simulation, requires a floor (200 m, or 2.5 m per
+second of the trial's par time — whichever is larger) plus at least 1.5 s, and cancels — banking nothing —
+when the expedition ends, the player is rescued, or the vehicle leaves the trial's biome. A short tap now
+says how much further to drive. `CampaignSession.RecordTrialRun` additionally refuses any run under 1.5 s,
+so even a scripted caller cannot bank the bonus, save a fake best or consume the reward key.
+
+**BUG 6 — double UI scaling.** `ApplySettingsToUi` already sets `CanvasScaler.scaleFactor = uiScale`, and the
+Phase E3 banner/journal also multiplied their font sizes by `uiScale`: 150 % rendered at 225 % and clipped on a
+720p phone. `UiFont` now returns the authored size and the canvas scaler owns all scaling.
+
+**BUG 7 — stale journal label.** `ApplySettingsToUi` re-labelled the interact and pause buttons but not the
+journal button (nor the trial button's idle label), so an English↔Spanish switch left them in the old
+language until a scene reload. Both are re-labelled now.
+
+Tests: 446/446 (+8 `TrialRunAndUiContractTests`): a parked double-tap cannot finish; the distance floor
+scales with par time; cancel clears distance and refuses stale input (negative/NaN/infinite deltas ignored);
+the session refuses a 0.1 s run without paying, banking a best or consuming the reward key; `UiFont` never
+reads `uiScale` while `CanvasScaler` does; `ApplySettingsToUi` relabels the journal button and refreshes the
+trial button; the trial flow cancels on expedition end and biome change; every `loc_*.json` still mirrors
+English exactly.
+**Unverified:** the distance floor and the cancel path have never been exercised on a device — no Moto G45 run
+has driven a trial. Whether 200 m feels fair for the Forest Creek Sprint is a playtest question, not a
+measurement we have (`Docs/DEVICE_CHECKLIST.md` §3d).
+

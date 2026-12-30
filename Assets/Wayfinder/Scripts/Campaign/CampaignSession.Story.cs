@@ -120,6 +120,11 @@ namespace Wayfinder.Campaign
             if (def == null) return CommandResult.Fail(FailureReason.InvalidTarget, $"unknown world event '{eventId}'");
             if (!def.IsTrial) return CommandResult.Fail(FailureReason.WrongState, "not a timed trial");
             if (elapsedSeconds <= 0f) return CommandResult.Fail(FailureReason.InvalidTarget, "elapsed time must be positive");
+            // BUG 5 (PR #58 hotfix): a parked double-tap used to bank the bonus with a 0.1 s "best". The
+            // presentation layer also requires real distance (TrialRun); this is the last line of defence.
+            if (elapsedSeconds < TrialRun.MinimumElapsedSeconds)
+                return CommandResult.Fail(FailureReason.WrongState,
+                    $"a trial run of {elapsedSeconds:0.0}s is too short to count");
 
             bool first = false;
             bool best = false;

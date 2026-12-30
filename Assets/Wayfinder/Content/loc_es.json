@@ -88,5 +88,7 @@
   "hud.trial.running": "PRUEBA {0}",
   "hud.trial.started": "Prueba iniciada: {0}",
   "hud.trial.best": "Nuevo récord: {0}",
-  "a11y.hud.trial": "Cronómetro de la prueba de la frontera"
+  "a11y.hud.trial": "Cronómetro de la prueba de la frontera",
+  "hud.trial.need_distance": "Conduce {0} m más para terminar la prueba",
+  "hud.trial.cancelled": "Prueba cancelada"
 }
