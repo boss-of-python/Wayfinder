@@ -14,8 +14,15 @@ namespace Wayfinder.Simulation
         public const float DownshiftRpm = 1600f;
         public const float ShiftCooldownSeconds = 0.6f;
         public const float TorqueTransitionSeconds = 0.2f;
-        public const float LowRangeRatio = 1.8f;
-        public const float LowRangeSpeedCapKph = 25f;
+        /// <summary>
+        /// Low-range wheel-torque multiplier. Phase F1 moved the number into
+        /// <see cref="DrivetrainModeRules"/> so the powertrain, the HUD and the tests cannot drift
+        /// apart; the legacy 1.8 was never reachable, because nothing ever called
+        /// <see cref="SetLowRange"/>. 4L is now a real switch and it means 1.45×.
+        /// </summary>
+        public const float LowRangeRatio = DrivetrainModeRules.LowGearTorqueMultiplier;
+        /// <summary>Low-range top speed; torque is cut above it (§F1 asks for ~24 km/h).</summary>
+        public const float LowRangeSpeedCapKph = DrivetrainModeRules.LowGearTopSpeedKph;
         public const float ReverseStallGuardSpeedMs = 0.3f;
         public const float ReverseStallGuardSeconds = 0.4f;
 
@@ -240,6 +247,17 @@ namespace Wayfinder.Simulation
 
         public void SetLowRange(bool engaged) => LowRangeEngaged = engaged;
         public void SetDiffLock(bool engaged) => DiffLockEngaged = engaged;
+
+        /// <summary>
+        /// Applies the HUD's drivetrain switches (Phase F1). The sanitising — a low gear the rig has
+        /// not researched, a diff lock with no driven front axle — happens in
+        /// <see cref="DrivetrainModeRules"/>, so this is a plain assignment of an already-legal state.
+        /// </summary>
+        public void SetDrivetrain(in DrivetrainState state)
+        {
+            LowRangeEngaged = state.LowGear;
+            DiffLockEngaged = state.DiffLock;
+        }
 
         public float LastCommandedTorque => _lastCommandedTorque;
 

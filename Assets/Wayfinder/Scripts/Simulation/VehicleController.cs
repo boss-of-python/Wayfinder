@@ -256,6 +256,9 @@ namespace Wayfinder.Simulation
 
         /// <summary>Tank capacity after research (not the base spec), used for every fuel clamp.</summary>
         public float FuelCapacityLiters => spec == null ? 0f : ResolveStats().FuelCapacityLiters;
+
+        /// <summary>Intake height after research — the depth the rig may wade before it drowns (§5.5).</summary>
+        public float SafeWadingDepthM => spec == null ? 0f : ResolveStats().SafeWadingDepthM;
         public void RefuelFully() => _fuelLiters = FuelCapacityLiters;
         public void SetFuel(float liters) => _fuelLiters = MathUtil.Clamp(liters, 0f, FuelCapacityLiters);
         public void SetSurfaceAtWheel(int index, SurfaceType surface) => _surfaces[index] = surface;
@@ -267,6 +270,34 @@ namespace Wayfinder.Simulation
         /// (deep mud, water) always win over this answer.
         /// </summary>
         public Func<float, float, SurfaceType> SurfaceOverride;
+
+        // ---- Phase F1: drivetrain switches -------------------------------------------------------
+        /// <summary>The switches the player is holding right now (already sanitised to what the rig can do).</summary>
+        public DrivetrainState Drivetrain { get; private set; } = DrivetrainState.TwoWheelDrive;
+
+        /// <summary>
+        /// Casual safety net (§F1, SettingsFile.autoDrivetrain): when the rig has been slow and slipping
+        /// for <see cref="DrivetrainModeRules.AutoEngageSeconds"/>, 4H engages on its own. The manual
+        /// pills keep working; the assist only ever adds drive, never takes it away.
+        /// </summary>
+        public bool AutoDrivetrainAssist = true;
+
+        /// <summary>How long the rig has been bogged (seconds), the input to the auto-assist.</summary>
+        public float BoggedSeconds { get; private set; }
+
+        /// <summary>Asks for a switch state; anything the rig cannot do is dropped, not silently kept.</summary>
+        public void SetDrivetrain(DrivetrainState requested)
+        {
+            Drivetrain = DrivetrainModeRules.Sanitize(requested, ResolveStats(), AutoDrivetrainAssist);
+            _powertrain.SetDrivetrain(Drivetrain);
+        }
+
+        /// <summary>The resolved stats for this tick's research set, for the HUD's gating of the switches.</summary>
+        public EffectiveVehicleStats ResolvedStats() => ResolveStats();
+
+        public void ToggleAwd() => SetDrivetrain(DrivetrainModeRules.ToggleAwd(Drivetrain, ResolveStats(), AutoDrivetrainAssist));
+        public void ToggleLowGear() => SetDrivetrain(DrivetrainModeRules.ToggleLowGear(Drivetrain, ResolveStats(), AutoDrivetrainAssist));
+        public void ToggleDiffLock() => SetDrivetrain(DrivetrainModeRules.ToggleDiffLock(Drivetrain, ResolveStats(), AutoDrivetrainAssist));
         public void SetEngineOn(bool on)
         {
             _engineOn = on;
@@ -294,6 +325,22 @@ namespace Wayfinder.Simulation
             if (_winch.State == WinchState.Aiming)
                 RefreshWinchCandidates();
 
+            // Phase F1: research can change while the rig is parked in a garage, so the switches are
+            // re-sanitised every tick (cheap: two bool tests, no allocation) and the auto-assist is
+            // ticked before the torque is computed.
+            Drivetrain = DrivetrainModeRules.Sanitize(Drivetrain, stats, AutoDrivetrainAssist);
+            float speedAbsKph = SpeedMetersPerSecond * 3.6f;
+            bool bogged = speedAbsKph <= DrivetrainModeRules.BoggedSpeedKph &&
+                          FuelModel.SlipSeverity(_slip) >= DrivetrainModeRules.BoggedSlipSeverity;
+            BoggedSeconds = bogged ? BoggedSeconds + dt : 0f;
+            if (DrivetrainModeRules.ShouldAutoEngage(AutoDrivetrainAssist, speedAbsKph,
+                    FuelModel.SlipSeverity(_slip), BoggedSeconds) && !Drivetrain.Awd)
+            {
+                Drivetrain = DrivetrainModeRules.AutoAssistState(Drivetrain, stats, AutoDrivetrainAssist);
+                BoggedSeconds = 0f;
+            }
+            _powertrain.SetDrivetrain(Drivetrain);
+
             bool holdBrakes = _handbrake || _winch.HoldBrakes;
             float effectiveThrottle = _winch.HoldBrakes ? 0f : _throttleCommand;
             float effectiveBrake = _winch.HoldBrakes ? 1f : _brakeCommand;
@@ -311,6 +358,16 @@ namespace Wayfinder.Simulation
                     _grounded[i] ? GetWheel(i).rpm * Mathf.PI / 30f : 0f,
                     spec.WheelRadiusM,
                     LongitudinalSpeedMs());
+            }
+            // Phase F1: 4H is worth extra torque only where the ground can absorb it. The best case
+            // across the four contacts is used, so one wheel on gravel does not hand out free torque
+            // on tarmac (DrivetrainModeRules.IsLooseGround decides which surfaces count).
+            if (Drivetrain.Awd && totalDriveTorque != 0f)
+            {
+                float scale = 1f;
+                for (int i = 0; i < 4; i++)
+                    scale = Mathf.Max(scale, DrivetrainModeRules.LooseGroundTorqueScale(Drivetrain, _surfaces[i]));
+                totalDriveTorque *= scale;
             }
             Powertrain.SplitAwdTorque(totalDriveTorque, _grounded, _slip, _wheelTorque, _powertrain.DiffLockEngaged);
 
@@ -338,7 +395,8 @@ namespace Wayfinder.Simulation
             float driveDemand = _powertrain.InReverse ? effectiveBrake : effectiveThrottle;
             float drain = FuelModel.LitersPerSecond(driveDemand, load, slipSeverity, _engineOn)
                           * stats.PoweredFuelDrainFactor
-                          * (1f + _mud.SinkFraction);
+                          * (1f + _mud.SinkFraction)
+                          * DrivetrainModeRules.FuelMultiplier(Drivetrain);  // 4H +8 %, LOCK +6 % (§F1)
             _fuelLiters = FuelModel.Integrate(_fuelLiters, stats.FuelCapacityLiters, drain, dt);
 
             UpdateState();
@@ -394,7 +452,9 @@ namespace Wayfinder.Simulation
         void ApplyWheelForces(EffectiveVehicleStats stats, bool reverseIndicated,
             float throttleCmd, float brakeCmd, bool handbrakeCmd)
         {
-            SteeringModel.AckermannAngles(_steerCommand, SpeedKph, spec.WheelbaseM, spec.TrackM,
+            // A locked differential makes the front tyres scrub instead of turning (§F1).
+            float steerCommand = _steerCommand * DrivetrainModeRules.SteerScale(Drivetrain);
+            SteeringModel.AckermannAngles(steerCommand, SpeedKph, spec.WheelbaseM, spec.TrackM,
                 out float inner, out float outer);
             bool turningLeft = _steerCommand < 0f;
 
@@ -405,6 +465,18 @@ namespace Wayfinder.Simulation
                 turningLeft ? outer : inner);
             SetWheelDrive(wheelRearLeft, _wheelTorque[2], serviceBrake, stats, 0f);
             SetWheelDrive(wheelRearRight, _wheelTorque[3], serviceBrake, stats, 0f);
+
+            // 4L on a descent: engine braking is the reason low range exists. Only while 4L is engaged
+            // and the driver has let the throttle go, so the 2H baseline is untouched (§F1).
+            float brakeScale = DrivetrainModeRules.DescentBrakeScale(Drivetrain, CurrentTerrainSlopeDegrees());
+            if (brakeScale > 1f && SpeedMetersPerSecond > 3f && throttleCmd <= 0.05f)
+            {
+                float engineBrake = spec.BrakeTorqueRearNmPerWheel * 0.25f * (brakeScale - 1f);
+                if (wheelFrontLeft != null) wheelFrontLeft.brakeTorque += engineBrake;
+                if (wheelFrontRight != null) wheelFrontRight.brakeTorque += engineBrake;
+                if (wheelRearLeft != null) wheelRearLeft.brakeTorque += engineBrake;
+                if (wheelRearRight != null) wheelRearRight.brakeTorque += engineBrake;
+            }
 
             if (handbrakeCmd && wheelRearLeft != null && wheelRearRight != null)
             {

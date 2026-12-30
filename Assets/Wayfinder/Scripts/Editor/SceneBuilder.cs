@@ -986,6 +986,9 @@ namespace Wayfinder.Editor
             go.AddComponent<VehicleGroundShadow>();
             go.AddComponent<VehicleLightRig>();
             go.AddComponent<WheelSprayView>();
+            // Phase F1: the visible winch line. Inert until a winch is attached, so a scene with no
+            // winch module simply never shows a cable.
+            go.AddComponent<WinchCableView>();
             return controller;
         }
 

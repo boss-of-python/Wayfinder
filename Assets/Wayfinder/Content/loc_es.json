@@ -102,5 +102,18 @@
   "a11y.settings.subtitles": "Subtítulos y rótulos",
   "caption.winch.attached": "Cabrestante enganchado",
   "caption.winch.detached": "Cabrestante suelto",
-  "caption.hazard.surge": "Aviso de crecida: el agua sube"
+  "caption.hazard.surge": "Aviso de crecida: el agua sube",
+  "hud.drivetrain.awd": "4H: {0}",
+  "hud.drivetrain.low": "4L: {0}",
+  "hud.drivetrain.diff": "DIF: {0}",
+  "a11y.hud.awd": "Tracción total",
+  "a11y.hud.low": "Marcha corta",
+  "a11y.hud.diff": "Bloqueo del diferencial",
+  "a11y.hud.drivetrain.hint": "Toca para cambiar el modo de tracción",
+  "settings.haptics": "Vibración: {0}",
+  "a11y.settings.haptics": "Vibración",
+  "a11y.settings.haptics.hint": "Respuesta por vibración para impactos y avisos",
+  "settings.drivetrain.auto": "Tracción automática: {0}",
+  "a11y.settings.drivetrain.auto": "Tracción automática",
+  "a11y.settings.drivetrain.auto.hint": "Activa la tracción total cuando el vehículo se atasca"
 }

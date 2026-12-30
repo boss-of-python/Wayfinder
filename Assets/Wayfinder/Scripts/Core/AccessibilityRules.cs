@@ -103,6 +103,11 @@ namespace Wayfinder.Core
             new Entry("hud.event", "a11y.hud.event", "a11y.hud.event.hint"),
             new Entry("settings.audio", "a11y.settings.audio", "a11y.settings.audio.hint"),
             new Entry("settings.language", "a11y.settings.language", "a11y.settings.language.hint"),
+            new Entry("hud.drivetrain.awd", "a11y.hud.awd", "a11y.hud.drivetrain.hint"),
+            new Entry("hud.drivetrain.low", "a11y.hud.low", "a11y.hud.drivetrain.hint"),
+            new Entry("hud.drivetrain.diff", "a11y.hud.diff", "a11y.hud.drivetrain.hint"),
+            new Entry("settings.haptics", "a11y.settings.haptics", "a11y.settings.haptics.hint"),
+            new Entry("settings.drivetrain.auto", "a11y.settings.drivetrain.auto", "a11y.settings.drivetrain.auto.hint"),
         };
 
         public static Entry Find(string controlId)
