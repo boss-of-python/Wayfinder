@@ -57,6 +57,13 @@ namespace Wayfinder.Presentation
         string _lastAudioNote = string.Empty;
         int _mapClosedFrame = -1;
 
+        // Phase E3: the radio banner ("The Meridian Silence") and the journal overlay.
+        Button _journalButton;
+        RectTransform _radioPanel;
+        Text _radioTitle, _radioText;
+        float _radioTimer;
+        int _radioShown;
+
         void Start()
         {
             _root = PrototypeUi.CreateRoot("Slice UI");
@@ -129,6 +136,7 @@ namespace Wayfinder.Presentation
                 _toast.text = _toasts.Count > 0 ? _toasts.Dequeue() : string.Empty;
                 _toastTimer = _toast.text.Length > 0 ? 3f : 0f;
             }
+            TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
                 _nextHud = Time.unscaledTime + .1f;
@@ -383,6 +391,24 @@ namespace Wayfinder.Presentation
                 ShowSupplies();
             });
 
+            // Phase E3: the journal button and the radio banner. Both are labelled through the
+            // accessibility catalog, and the banner never blocks driving (it is a tap target only).
+            _journalButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.journal", "Journal"),
+                new Vector2(.02f, .29f), new Vector2(.16f, .37f));
+            AccessibleControl.Apply(_journalButton, "hud.journal", _drivePanel.GetComponentInParent<Canvas>());
+            _journalButton.onClick.AddListener(ShowJournal);
+
+            _radioPanel = PrototypeUi.Rect("Radio", _drivePanel, new Vector2(.18f, .40f), new Vector2(.82f, .52f));
+            var radioBackground = _radioPanel.gameObject.AddComponent<Image>();
+            radioBackground.color = BannerColor();
+            var radioDismiss = _radioPanel.gameObject.AddComponent<Button>();
+            radioDismiss.targetGraphic = radioBackground;
+            radioDismiss.onClick.AddListener(HideRadioBanner);
+            AccessibleControl.Apply(radioDismiss, "hud.radio", _drivePanel.GetComponentInParent<Canvas>());
+            _radioTitle = PrototypeUi.Label(_radioPanel, string.Empty, new Vector2(.03f, .56f), new Vector2(.97f, .98f), UiFont(18));
+            _radioText = PrototypeUi.Label(_radioPanel, string.Empty, new Vector2(.03f, .04f), new Vector2(.97f, .56f), UiFont(16));
+            _radioPanel.gameObject.SetActive(false);
+
             var winchButton = PrototypeUi.Button(_drivePanel, "Winch", new Vector2(.02f, .47f), new Vector2(.16f, .55f));
             AccessibleControl.Apply(winchButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
             winchButton.onClick.AddListener(() =>
@@ -602,6 +628,151 @@ namespace Wayfinder.Presentation
                 CloseOverlay();
                 _drivePanel.gameObject.SetActive(true);
             }
+        }
+
+        // ------------------------------------------------------------------ UI: story & events (Phase E3)
+
+        /// <summary>Body text size honouring the 100–150 % UI scale setting (§3.5).</summary>
+        int UiFont(int baseSize)
+        {
+            float scale = _session?.Settings?.uiScale ?? 1f;
+            if (scale < 1f) scale = 1f;
+            if (scale > 1.5f) scale = 1.5f;
+            return Mathf.RoundToInt(baseSize * scale);
+        }
+
+        /// <summary>High contrast asks for an opaque plate behind the transmission (§3.6).</summary>
+        Color BannerColor()
+        {
+            bool highContrast = _session != null && _session.Settings != null && _session.Settings.highContrast;
+            return highContrast ? new Color(0f, 0f, 0f, .96f) : new Color(.04f, .09f, .10f, .88f);
+        }
+
+        static string VoiceLabel(StoryLogDefinition log)
+        {
+            switch (log.Voice)
+            {
+                case StoryVoice.Reyes: return Loc.Get("story.voice.reyes", "Reyes");
+                case StoryVoice.Vance: return Loc.Get("story.voice.vance", "Vance");
+                case StoryVoice.Hale: return Loc.Get("story.voice.hale", "Hale");
+                case StoryVoice.Nair: return Loc.Get("story.voice.nair", "Nair");
+                default: return log.SpeakerId;
+            }
+        }
+
+        /// <summary>
+        /// Shows queued story logs one at a time, auto-fading and staying readable while paused.
+        /// The queue is acknowledged only once the last log has been shown, so nothing is swallowed.
+        /// </summary>
+        void TickRadioBanner(float deltaSeconds)
+        {
+            if (_radioPanel == null || _session == null) return;
+            if (_radioTimer > 0f)
+            {
+                _radioTimer -= deltaSeconds;
+                if (_radioTimer <= 0f) HideRadioBanner();
+            }
+            if (_radioPanel.gameObject.activeSelf) return;
+            var pending = _session.PendingStoryLogs;
+            if (pending.Count == 0) { _radioShown = 0; return; }
+
+            int index = Mathf.Clamp(_radioShown, 0, pending.Count - 1);
+            ShowRadioBanner(pending[index]);
+            _radioShown++;
+            if (_radioShown >= pending.Count)
+            {
+                _session.AcknowledgePendingStoryLogs();
+                _radioShown = 0;
+            }
+        }
+
+        void ShowRadioBanner(StoryLogDefinition log)
+        {
+            if (_radioPanel == null || log == null) return;
+            var background = _radioPanel.GetComponent<Image>();
+            if (background != null) background.color = BannerColor();
+            if (_radioTitle != null) _radioTitle.text = $"{VoiceLabel(log)} · {log.Title}";
+            if (_radioText != null) _radioText.text = log.Text;
+            _radioPanel.gameObject.SetActive(true);
+            // Long transmissions stay up longer, but never trap the player in a modal.
+            _radioTimer = log.Text != null && log.Text.Length > 120 ? 9f : 6f;
+        }
+
+        void HideRadioBanner()
+        {
+            _radioTimer = 0f;
+            if (_radioPanel != null) _radioPanel.gameObject.SetActive(false);
+        }
+
+        /// <summary>The journal: every transmission heard so far, plus today's field events.</summary>
+        void ShowJournal()
+        {
+            if (_session == null || !_session.Expedition.IsActive || _paused || _mapView != null) return;
+            HideRadioBanner();
+            var overlay = OpenOverlay("Journal");
+            int heading = UiFont(24);
+            PrototypeUi.Label(overlay, Loc.Get("journal.title", "Journal & field events"),
+                new Vector2(.06f, .90f), new Vector2(.94f, .98f), heading);
+
+            var heard = new System.Text.StringBuilder();
+            var logs = _session.Story.Heard();
+            if (logs.Count == 0)
+            {
+                heard.AppendLine(Loc.Get("journal.empty",
+                    "No transmissions logged yet. Restore relays and finish missions to hear more."));
+            }
+            else
+            {
+                // Newest first, capped so the plate stays readable on a 720p phone.
+                int first = Mathf.Max(0, logs.Count - 6);
+                for (int i = logs.Count - 1; i >= first; i--)
+                {
+                    var log = logs[i];
+                    string text = log.Text != null && log.Text.Length > 130 ? log.Text.Substring(0, 127) + "…" : log.Text;
+                    heard.AppendLine($"{VoiceLabel(log)} · {log.Title}");
+                    heard.AppendLine(text);
+                    heard.AppendLine();
+                }
+            }
+            var heardLabel = PrototypeUi.Label(overlay, heard.ToString(), new Vector2(.06f, .46f), new Vector2(.94f, .89f), UiFont(16));
+            heardLabel.alignment = TextAnchor.UpperLeft;
+
+            var events = new System.Text.StringBuilder();
+            events.AppendLine(Loc.Get("journal.events", "Field events in range"));
+            var biome = WorldHydrology.NearestBiome(vehicle.transform.position.x, vehicle.transform.position.z);
+            var active = _session.ActiveWorldEvents(biome);
+            if (active.Count == 0)
+            {
+                events.AppendLine(Loc.Get("journal.events.empty", "Nothing broadcasting here right now."));
+            }
+            else
+            {
+                foreach (var e in active)
+                {
+                    if (e.IsTrial)
+                    {
+                        string par = $"{Mathf.FloorToInt(e.ParSeconds / 60f)}:{Mathf.FloorToInt(e.ParSeconds % 60f):00}";
+                        string line = Loc.Format("journal.trial", "Trial: {0} (par {1})", e.Title, par);
+                        if (_session.BestTrialTime(e.Id).HasValue)
+                            line += " · " + Loc.Format("journal.trial.best", "best {0}",
+                                $"{Mathf.FloorToInt(_session.BestTrialTime(e.Id).Value / 60f)}:" +
+                                $"{Mathf.FloorToInt(_session.BestTrialTime(e.Id).Value % 60f):00}");
+                        events.AppendLine(line);
+                    }
+                    else
+                    {
+                        events.AppendLine($"{e.Title} · +{e.RewardSalvage} Salvage" +
+                                          (_session.WorldEvents.IsCompleted(e.Id) ? " ✓" : string.Empty));
+                    }
+                }
+            }
+            var eventsLabel = PrototypeUi.Label(overlay, events.ToString(), new Vector2(.06f, .20f), new Vector2(.94f, .45f), UiFont(16));
+            eventsLabel.alignment = TextAnchor.UpperLeft;
+
+            var close = PrototypeUi.Button(overlay, Loc.Get("journal.close", "Back to driving"),
+                new Vector2(.30f, .06f), new Vector2(.70f, .17f));
+            AccessibleControl.Apply(close, "journal.close", _drivePanel.GetComponentInParent<Canvas>());
+            close.onClick.AddListener(CloseOverlay);
         }
 
         // ------------------------------------------------------------------ UI: overlays

@@ -230,7 +230,13 @@ namespace Wayfinder.Campaign
         /// Files the runtime can use but must not require: a minimal test content directory
         /// has no route network and everything still loads (§6.2, KI-030).
         /// </summary>
-        public static readonly string[] OptionalFiles = { "routes.json", "loc_en.json" };
+        public static readonly string[] OptionalFiles =
+        {
+            "routes.json", "loc_en.json",
+            // Phase E3: the story layer and the optional field events ship as optional content, so a
+            // minimal test directory (or an older build) simply has no logs and no events.
+            "story_logs.json", "world_events.json"
+        };
 
         /// <summary>
         /// Name pattern for the shipped string tables (REM-010). <c>loc_*.json</c> files are
@@ -245,6 +251,12 @@ namespace Wayfinder.Campaign
         /// <see cref="Wayfinder.World.MainlandRouteGraph"/>; the campaign parses it lazily.
         /// </summary>
         public string RoutesJson { get; private set; } = string.Empty;
+
+        /// <summary>Raw <c>story_logs.json</c> ("The Meridian Silence"), empty when absent (Phase E3).</summary>
+        public string StoryLogsJson { get; private set; } = string.Empty;
+
+        /// <summary>Raw <c>world_events.json</c> (optional field events), empty when absent (Phase E3).</summary>
+        public string WorldEventsJson { get; private set; } = string.Empty;
 
         /// <summary>
         /// Raw English string table (<c>loc_en.json</c>, ISS-032), empty when the content has
@@ -341,6 +353,10 @@ namespace Wayfinder.Campaign
             var content = new CampaignContent();
             if (files.TryGetValue("routes.json", out var routesJson) && !string.IsNullOrEmpty(routesJson))
                 content.RoutesJson = routesJson;
+            if (files.TryGetValue("story_logs.json", out var storyJson) && !string.IsNullOrEmpty(storyJson))
+                content.StoryLogsJson = storyJson;
+            if (files.TryGetValue("world_events.json", out var eventsJson) && !string.IsNullOrEmpty(eventsJson))
+                content.WorldEventsJson = eventsJson;
             // String tables (REM-010): every loc_*.json in the content, English first. Parsed here
             // so a malformed table fails at content load, not mid-HUD; English becomes active and
             // the session switches to the player's language once the settings are read.

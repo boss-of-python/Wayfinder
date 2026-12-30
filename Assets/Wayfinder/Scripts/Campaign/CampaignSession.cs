@@ -106,6 +106,7 @@ namespace Wayfinder.Campaign
                 Contracts = Contracts
             });
             Transactions.OnCommitted += OnTransactionCommitted;
+            InitializeStoryAndEvents();   // Phase E3: optional story logs + field events
             Settings = _saves.LoadSettings();
             // REM-010: the saved language decides which table is active, so the first frame the
             // player sees is already in their language. An unknown code degrades to English.
@@ -130,6 +131,7 @@ namespace Wayfinder.Campaign
                 session.Inventory.Add(Cargo, new ItemStack(new ContentId(itemId), quantity));
             // The onboarding mission starts accepted so its one-time objectives can never be missed (D-022).
             session.Missions.Accept("Q01", session.WorldProgress);
+            session.OnStoryMissionAccepted("Q01");   // Phase E3: the opening transmission
             session.TutorialFlags.Add(TutorialFlag);
             session.Expedition.LastGarageId = content.Slice.GarageId;
             session.Expedition.Pose = content.Slice.GarageSpawn;
