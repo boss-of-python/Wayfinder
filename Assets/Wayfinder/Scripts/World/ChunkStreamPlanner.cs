@@ -105,6 +105,12 @@ namespace Wayfinder.World
         /// </summary>
         public bool LoadingHoldRequired { get; private set; }
 
+        /// <summary>
+        /// The chunk the player is standing in, as last seen by <see cref="Step"/>. (-1,-1) before the first
+        /// step. KI-037 reads this to tell the HUD whether the ground under the wheels is still being built.
+        /// </summary>
+        public ChunkCoord CurrentChunk => new ChunkCoord(_currentX, _currentZ);
+
         public ChunkState StateOf(int chunkX, int chunkZ)
         {
             if (!InWorld(chunkX, chunkZ)) return ChunkState.Unloaded;

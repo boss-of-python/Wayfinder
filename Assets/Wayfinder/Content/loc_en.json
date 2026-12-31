@@ -187,5 +187,6 @@
   "settings.tide.state.high": "High Water",
   "map.region": "{0} test area",
   "map.camp": "{0} Camp {1}",
-  "map.camp.generic": "Camp"
+  "map.camp.generic": "Camp",
+  "hud.streaming.loading": "Building terrain…"
 }

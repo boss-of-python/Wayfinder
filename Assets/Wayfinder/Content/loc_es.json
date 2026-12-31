@@ -187,5 +187,6 @@
   "settings.tide.state.high": "Aguas altas",
   "map.region": "Zona de pruebas: {0}",
   "map.camp": "Campamento de {0} {1}",
-  "map.camp.generic": "Campamento"
+  "map.camp.generic": "Campamento",
+  "hud.streaming.loading": "Generando el terreno…"
 }
