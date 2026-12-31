@@ -80,6 +80,13 @@ namespace Wayfinder.Persistence
         /// none, which is exactly right: nobody has been taught anything yet in that game.
         /// </summary>
         public List<string> seenOnboardingHintIds = new List<string>();
+
+        // ---- Phase F4 (additive) ----
+        /// <summary>
+        /// Opt-in Hardcore Expedition mode. Absent from every save written before F4, which deserializes as
+        /// <c>false</c> — the normal, unchanged game.
+        /// </summary>
+        public bool hardcoreMode;
     }
 
     [Serializable]

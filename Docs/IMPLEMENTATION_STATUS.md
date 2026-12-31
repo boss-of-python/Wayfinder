@@ -1655,3 +1655,49 @@ tests can build a `PointerEventData`.
 Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
 **Unverified on device:** the calibration is arithmetic, not a feel test — nobody has yet driven this build on a
 Moto G45 (`Docs/DEVICE_CHECKLIST.md` §3i).
+
+## 2026-12-27 (21) — Phase F4: the one-more-run loop, made of honest numbers
+
+All five parts are additive: one new save field (default off), no new asset, no new setting, and nothing that
+changes a normal game by so much as a percent.
+
+**At-Risk haul.** `Campaign/ExpeditionRiskRules.cs` sums unbanked escrow and the cargo hold's sell value, and
+prices a rescue at 25 % of that bundle (§12.4, floored). The driver shows one HUD line — "At risk: 240 Salvage" —
+only while an expedition is live and something is actually at stake, so the choice between pushing deeper and
+banking at camp has a number attached.
+
+**Frontier Trial medals.** `Campaign/TrialMedalRules.cs`: Gold at par × 0.85, Silver at par, Bronze for any slower
+completed run. No save change — a medal is derived from the personal best that was already saved, so an old save
+shows the medals it earned. Shown beside the best time in the Journal and in the completion toast; payouts stay
+strictly pay-once (asserted).
+
+**Atlas completion.** `Campaign/AtlasCompletionModel.cs` averages five categories per biome — landmarks
+discovered, roads driven (`RouteKnowledge`), relics collected, relays restored, trials cleared — into per-biome and
+overall percentages. A category with nothing authored counts as complete rather than as an impossible 80 %. The
+Journal gained a right-hand Atlas column so the next concrete goal is always on screen.
+
+**Photo Mode.** `Presentation/PhotoModeController.cs` + `ChaseCameraBehaviour.SetPhotoLens`: a Photo button in the
+pause plate, free orbit and zoom inside the existing 20 m bound, and a time-of-day preview that cycles
+dawn/day/dusk/night. Pause is the screen flow's own token (`PushModal` → `TryCancel`), never a direct
+`Time.timeScale` write. The preview writes `RenderSettings.ambientIntensity` and restores the exact value on exit;
+**the simulation clock is never read into, written to or restored**, so a photo cannot skip a tide or cheapen a
+trial timer. The preview is a cycle button rather than a drag slider because the whole UI kit is buttons — the
+control does the same job with a 48 dp target.
+
+**Hardcore Expedition.** Additive `SavePayload.hardcoreMode` (absent = false, so every existing save is the normal
+game), selected on New Game. It multiplies fuel burn by 1.25, refuses hub fast travel with a clear message, and
+drops night ambient to 0.7 (restored the moment the phase leaves night). `Campaign/HardcoreModeRules.cs` holds the
+numbers.
+
+Accessibility and localization: six new catalog entries (`photo.*`, `title.hardcore`) in `AccessibleControls.All`,
+36 new keys in **both** `loc_en.json` and `loc_es.json` with identical `{n}` placeholders.
+
+Tests: **515/515** headless (+11 `MasteryAndPhotoModeTests`): risk sums, clamping and surfacing; medal thresholds
+including exactly-at-par and no-par cases; medals improving with a personal best while the Salvage payout stays
+pay-once and survives a reload; Atlas fractions, the empty-category rule, five-biome averaging and the empty input;
+photo preview bounds, preset wrapping, the clock invariant (including a paused clock) and the preview flags; hardcore
+multipliers, default-off save compatibility, the save round-trip and the fast-travel refusal; and en/es parity with
+placeholder equality for every new key.
+Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
+**Unverified on device:** the medal feel, the photo-mode framing and the hardcore difficulty curve are all judgement
+calls nobody has made on a Moto G45 yet (`Docs/DEVICE_CHECKLIST.md` §3j).

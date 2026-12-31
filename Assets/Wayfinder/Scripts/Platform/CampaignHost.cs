@@ -130,12 +130,13 @@ namespace Wayfinder.Platform
         public SlotSummary Peek(int slot) => CampaignSession.PeekSlot(Saves, new SaveSlotId(slot));
 
         /// <summary>Starts a new campaign (UI must confirm before replacing an occupied slot, §17.5).</summary>
-        public CampaignOpenResult StartNew(int slot, GameMode mode = GameMode.Expedition)
+        public CampaignOpenResult StartNew(int slot, GameMode mode = GameMode.Expedition, bool hardcore = false)
         {
             if (!Ready) return new CampaignOpenResult(null, CampaignOpenStatus.Failed, ContentError);
             CloseSession();
             var result = CampaignSession.StartNew(Saves, Content, new SaveSlotId(slot), mode);
             Session = result.Playable ? result.Session : null;
+            if (Session != null && hardcore) Session.SetHardcoreMode(true);
             return result;
         }
 

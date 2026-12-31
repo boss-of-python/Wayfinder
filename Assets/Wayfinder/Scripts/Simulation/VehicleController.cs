@@ -137,6 +137,11 @@ namespace Wayfinder.Simulation
 
         public void SetWinchReelHeld(bool held) => _winchReelHeld = held;
 
+        /// <summary>
+        /// Phase F4.5: fuel burn scale. 1.0 in the normal game; 1.25 in an opt-in Hardcore expedition.
+        /// </summary>
+        public float FuelBurnMultiplier = 1f;
+
         public Vector3 FairleadWorldPosition =>
             winchFairlead != null
                 ? winchFairlead.position
@@ -429,6 +434,7 @@ namespace Wayfinder.Simulation
                 CurrentTerrainSlopeRadians(), 0.035f);
             float driveDemand = _powertrain.InReverse ? effectiveBrake : effectiveThrottle;
             float drain = FuelModel.LitersPerSecond(driveDemand, load, slipSeverity, _engineOn)
+                          * FuelBurnMultiplier
                           * stats.PoweredFuelDrainFactor
                           * (1f + _mud.SinkFraction)
                           * DrivetrainModeRules.FuelMultiplier(Drivetrain);  // 4H +8 %, LOCK +6 % (§F1)

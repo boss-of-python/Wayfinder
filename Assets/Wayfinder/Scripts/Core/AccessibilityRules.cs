@@ -110,6 +110,13 @@ namespace Wayfinder.Core
             new Entry("settings.steering", "a11y.settings.steering", "a11y.settings.steering.hint"),
             new Entry("settings.haptics", "a11y.settings.haptics", "a11y.settings.haptics.hint"),
             new Entry("settings.drivetrain.auto", "a11y.settings.drivetrain.auto", "a11y.settings.drivetrain.auto.hint"),
+            // Phase F4
+            new Entry("photo.enter", "a11y.photo.enter", "a11y.photo.enter.hint"),
+            new Entry("photo.exit", "a11y.photo.exit"),
+            new Entry("photo.time", "a11y.photo.time", "a11y.photo.time.hint"),
+            new Entry("photo.orbit", "a11y.photo.orbit"),
+            new Entry("photo.zoom", "a11y.photo.zoom"),
+            new Entry("title.hardcore", "a11y.title.hardcore", "a11y.title.hardcore.hint"),
         };
 
         public static Entry Find(string controlId)
