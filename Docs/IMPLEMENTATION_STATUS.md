@@ -2149,7 +2149,7 @@ the name.
 
 Gates: headless **614/614** (+23: `TitleAndFinaleSummaryTests`), `unity_type_check` OK over every
 assembly (the new title-screen wiring is type-checked, not just parsed), `monobehaviour_lifecycle_check`
-clean, `validate_content.py` 0 errors / 0 warnings with **221 EN and 221 ES** keys,
+clean, `validate_content.py` 0 errors / 0 warnings with **220 EN and 220 ES** keys,
 `generate_streaming_assets.py --verify` 60/60 (19 881 triangles), `import_cc0_assets.py --check-manifest`
 0 problems, `run_all_checks.py` 9/9. New: `Docs/RELEASE_READINESS.md`.
 **Unverified:** the cards, the badge, the guard and the certificate have never been on a screen — they
