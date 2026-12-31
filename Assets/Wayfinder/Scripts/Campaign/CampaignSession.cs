@@ -196,6 +196,14 @@ namespace Wayfinder.Campaign
             summary.CompletedMissions = p.completedMissionIds?.Count ?? 0;
             summary.LandmarksDiscovered = p.world?.discoveredLandmarkIds?.Count ?? 0;
             summary.ExpeditionActive = string.Equals(p.expedition?.status, nameof(ExpeditionStatus.Active), StringComparison.Ordinal);
+            // The rich card (§13.1): all derived, so an old save gains the new fields without a migration.
+            summary.ActiveVehicleId = p.activeVehicleId ?? string.Empty;
+            summary.HubId = p.expedition?.lastGarageId ?? string.Empty;
+            summary.AtlasPercent = ExpeditionCertificateModel.AtlasPercentOf(p.world);
+            summary.RelaysRestored = ExpeditionCertificateModel.CountRelays(p.infrastructureFlags);
+            summary.RelaysTotal = ExpeditionCertificateModel.RelayTarget;
+            summary.PlaytimeSeconds = p.expedition?.elapsedSimulationSeconds ?? 0f;
+            summary.Hardcore = p.hardcoreMode;
             return summary;
         }
 

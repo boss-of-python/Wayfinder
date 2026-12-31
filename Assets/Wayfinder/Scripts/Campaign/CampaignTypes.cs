@@ -157,6 +157,20 @@ namespace Wayfinder.Campaign
         public int LandmarksDiscovered;
         public bool ExpeditionActive;
         public string Detail = string.Empty;
+
+        // ---- the rich card (§13.1): derived from the payload in PeekSlot, never stored ------------------
+        /// <summary>The vehicle the save would resume in (`vehicle.scout.s1`, …).</summary>
+        public string ActiveVehicleId = string.Empty;
+        /// <summary>The hub the save belongs to (`garage.canyon`, …); the card names its biome.</summary>
+        public string HubId = string.Empty;
+        /// <summary>Atlas mapping percent from the save's own bit grids.</summary>
+        public int AtlasPercent;
+        /// <summary>Relays restored (`relay.*` infrastructure flags) out of <see cref="RelaysTotal"/>.</summary>
+        public int RelaysRestored;
+        public int RelaysTotal;
+        /// <summary>The saved expedition clock: the only time a save carries (see <see cref="SaveSlotCardInput"/>).</summary>
+        public float PlaytimeSeconds;
+        public bool Hardcore;
     }
 
     public enum AutosaveTickResult
