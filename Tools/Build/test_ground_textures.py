@@ -245,6 +245,23 @@ class TextureFetchHelperTests(unittest.TestCase):
         self.assertIn(self.digest, rows[0]["provenance"])
         self.assertIn("Example CC0 Pack", rows[0]["provenance"])
 
+    def test_verify_reports_a_missing_install_and_accepts_a_good_one(self):
+        entry = self.entry()
+        destination = os.path.join(self.tmp, "Ground")
+        manifest = os.path.join(self.tmp, "ASSET_MANIFEST.csv")
+        self.assertTrue(fetcher.verify("mud_wetland_albedo", entry, destination, manifest),
+                        "nothing installed yet, so verify must complain")
+
+        staged, _ = fetcher.fetch(entry, staging=self.tmp)
+        fetcher.install("mud_wetland_albedo", staged, entry, destination=destination, manifest=manifest)
+        self.assertEqual([], fetcher.verify("mud_wetland_albedo", entry, destination, manifest))
+
+        # A tampered file must be caught by the pinned hash.
+        installed = os.path.join(destination, "mud_wetland_albedo.png")
+        with open(installed, "ab") as handle:
+            handle.write(b"tampered")
+        self.assertTrue(fetcher.verify("mud_wetland_albedo", entry, destination, manifest))
+
     def test_the_repository_source_list_is_empty_and_g_honest(self):
         self.assertEqual([], fetcher.load_sources(), "no CC0 pack may be claimed before it is downloaded")
         with open(fetcher.SOURCES, "r", encoding="utf-8") as handle:

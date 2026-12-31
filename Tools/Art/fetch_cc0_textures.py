@@ -151,12 +151,38 @@ def install(slot, staged, source_entry, destination=DESTINATION, manifest=MANIFE
     return target, digest
 
 
+def verify(slot, entry, destination=DESTINATION, manifest=MANIFEST):
+    """Re-checks an installed file against the manifest row. Returns a list of problems."""
+    problems = []
+    target = os.path.join(destination, os.path.basename(staged_path(entry)))
+    if not os.path.exists(target):
+        return [f"{slot}: not installed at {os.path.relpath(target, ROOT)}"]
+    digest = sha256_of(target)
+    pinned = str(entry.get("sha256") or "").strip().lower()
+    if pinned and digest != pinned:
+        problems.append(f"{slot}: sha256 on disk {digest[:12]}… != pinned {pinned[:12]}…")
+    rows, _ = [], None
+    if os.path.exists(manifest):
+        with open(manifest, "r", encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+    row = next((existing for existing in rows if existing.get("asset_id") == "tex." + slot), None)
+    if row is None:
+        problems.append(f"{slot}: no 'tex.{slot}' row in the manifest")
+        return problems
+    if (row.get("license") or "").strip() != ALLOWED_LICENSE:
+        problems.append(f"{slot}: manifest license is not '{ALLOWED_LICENSE}'")
+    if digest not in (row.get("provenance") or ""):
+        problems.append(f"{slot}: manifest provenance does not record the hash on disk")
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Fetch pinned CC0 ground textures (owner-machine helper).")
     parser.add_argument("--list", action="store_true", help="print the declared sources")
     parser.add_argument("--fetch", action="store_true", help="download into ThirdParty_Staging/textures")
     parser.add_argument("--apply", action="store_true", help="copy verified files into Resources + manifest")
     parser.add_argument("--accept-new", action="store_true", help="pin a hash for an entry that has none")
+    parser.add_argument("--verify", action="store_true", help="re-check installed files against the manifest")
     parser.add_argument("--sources", default=SOURCES)
     args = parser.parse_args(argv)
 
@@ -165,6 +191,18 @@ def main(argv=None):
     except FetchError_ as exc:
         print(f"error: {exc}")
         return 1
+
+    if args.verify:
+        problems = []
+        for entry in entries:
+            try:
+                problems.extend(verify(entry["slot"], validate(entry)))
+            except FetchError_ as exc:
+                problems.append(str(exc))
+        for problem in problems:
+            print(f"problem: {problem}")
+        print(f"verify: {'FAILED' if problems else 'OK'} ({len(entries)} declared, {len(problems)} problem(s))")
+        return 1 if problems else 0
 
     if args.list or not (args.fetch or args.apply):
         for entry in entries:
