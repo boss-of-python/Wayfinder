@@ -233,9 +233,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.01",
     "positionHint": {
-      "x": 1103.1,
-      "y": 47.43,
-      "z": 883.6
+      "x": 1600.0,
+      "y": 53.3,
+      "z": 1000.0
     },
     "validated": true
   },
@@ -293,9 +293,9 @@
     "sellable": false,
     "rewardKey": "reward.relic.wetlands.05",
     "positionHint": {
-      "x": 1125.5,
-      "y": 69.01,
-      "z": 1527.4
+      "x": 3600.0,
+      "y": 29.6,
+      "z": 1000.0
     },
     "validated": true
   },
