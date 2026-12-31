@@ -107,6 +107,13 @@ namespace Wayfinder.Presentation
         float _nextOnboardingCheck;
         bool _onboardingOpenedMap;
 
+        // ---- Phase F4: at-risk haul, Atlas progress, medals, photo mode, hardcore --------------------
+        PhotoModeController _photo;
+        Text _riskLabel;
+        string _riskText = string.Empty;
+        float _baseAmbientIntensity = -1f;
+        bool _hardcoreAmbientApplied;
+
         // ---- Phase F3: tyre tracks, the mud coating, and the parts bolted to the rig --------------------
         TireTrackView _tracks;
         VehicleWeatheringView _weathering;
@@ -205,6 +212,11 @@ namespace Wayfinder.Presentation
             _rigParts.StateProvider = BuildRigAttachmentState;
             _vehicleBody = vehicle.GetComponent<Rigidbody>();
 
+            // Phase F4: photo mode owns its own pause token through the screen flow, so it can never
+            // double-pause the simulation or leave the world darker than it found it.
+            _photo = gameObject.AddComponent<PhotoModeController>();
+            _photo.Configure(this, _chaseCamera, _flow);
+
             BuildDriveUi();
             BuildAudio();
 
@@ -273,7 +285,11 @@ namespace Wayfinder.Presentation
                 RefreshTrialButton();
                 RefreshEventButton();
                 RefreshDrivetrainButtons();
+                RefreshRiskLine();
+                ApplyHardcoreNightAmbient();
             }
+
+            TickPhotoMode();
         }
 
         void LateUpdate()
@@ -395,6 +411,7 @@ namespace Wayfinder.Presentation
             vehicle.ApplyEffectiveStats(_session.ResolveStats());
             _relicSetCount = _session.CompletedRelicSets().Count;
             SyncResearchedTires();
+            vehicle.FuelBurnMultiplier = HardcoreModeRules.FuelMultiplierFor(_session.HardcoreMode);
             if (_session.Damage.EngineCondition > 0) vehicle.RestartAfterWaterRecovery();
             SyncVehicleModel();
             ApplySettingsToUi();
@@ -572,6 +589,9 @@ namespace Wayfinder.Presentation
             _status = PrototypeUi.Label(_drivePanel, "", new Vector2(.02f, .66f), new Vector2(.45f, .88f), 16);
             _status.alignment = TextAnchor.UpperLeft;
             _toast = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .56f), new Vector2(.75f, .66f), 20);
+            // Phase F4: the live "At Risk" haul. Hidden until there is something on the line.
+            _riskLabel = PrototypeUi.Label(_drivePanel, "", new Vector2(.02f, .44f), new Vector2(.48f, .51f), 18);
+            _riskLabel.gameObject.SetActive(false);
             _prompt = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .27f), new Vector2(.75f, .36f), 20);
             _pauseButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.pause", "Pause"), new Vector2(.84f, .89f), new Vector2(.98f, .98f));
             _pauseButton.onClick.AddListener(() => SetPaused(!_paused));
@@ -1155,7 +1175,11 @@ namespace Wayfinder.Presentation
                 var overlay = OpenOverlay("Paused");
                 PrototypeUi.Label(overlay, "Paused — the simulation is frozen; autosave continues.", new Vector2(.1f, .6f), new Vector2(.9f, .8f));
                 PrototypeUi.Button(overlay, Loc.Get("hud.resume", "Resume"), new Vector2(.35f, .42f), new Vector2(.65f, .54f)).onClick.AddListener(() => SetPaused(false));
-                PrototypeUi.Button(overlay, "Save & quit to title", new Vector2(.35f, .26f), new Vector2(.65f, .38f)).onClick.AddListener(GoToTitle);
+                // Phase F4: photo mode from the pause menu (it takes its own pause token and releases it).
+                var photo = PrototypeUi.Button(overlay, Loc.Get("hud.photo", "Photo"), new Vector2(.35f, .30f), new Vector2(.65f, .41f));
+                AccessibleControl.Apply(photo, "photo.enter", _drivePanel.GetComponentInParent<Canvas>());
+                photo.onClick.AddListener(EnterPhotoMode);
+                PrototypeUi.Button(overlay, "Save & quit to title", new Vector2(.35f, .17f), new Vector2(.65f, .28f)).onClick.AddListener(GoToTitle);
             }
             else
             {
@@ -1372,7 +1396,14 @@ namespace Wayfinder.Presentation
             var result = _session.RecordTrialRun(finished, (float)elapsed, out bool newBest);
             if (!result.Success) _toasts.Enqueue(result.Detail);
             else if (newBest)
-                _toasts.Enqueue(Loc.Format("hud.trial.best", "New best: {0}", TimeText(elapsed)));
+            {
+                string toast = Loc.Format("hud.trial.best", "New best: {0}", TimeText(elapsed));
+                var def = _session.WorldEvents.Find(finished);
+                var medal = TrialMedalRules.Evaluate(_session.BestTrialTime(finished), def != null ? def.ParSeconds : 0f);
+                if (medal != TrialMedal.None)
+                    toast += " · " + Loc.Format("hud.trial.medal", "{0} medal", MedalLabel(medal));
+                _toasts.Enqueue(toast);
+            }
             RefreshTrialButton();
         }
 
@@ -1497,10 +1528,18 @@ namespace Wayfinder.Presentation
                     {
                         string par = $"{Mathf.FloorToInt(e.ParSeconds / 60f)}:{Mathf.FloorToInt(e.ParSeconds % 60f):00}";
                         string line = Loc.Format("journal.trial", "Trial: {0} (par {1})", e.Title, par);
-                        if (_session.BestTrialTime(e.Id).HasValue)
+                        var bestTime = _session.BestTrialTime(e.Id);
+                        if (bestTime.HasValue)
+                        {
                             line += " · " + Loc.Format("journal.trial.best", "best {0}",
-                                $"{Mathf.FloorToInt(_session.BestTrialTime(e.Id).Value / 60f)}:" +
-                                $"{Mathf.FloorToInt(_session.BestTrialTime(e.Id).Value % 60f):00}");
+                                $"{Mathf.FloorToInt(bestTime.Value / 60f)}:" +
+                                $"{Mathf.FloorToInt(bestTime.Value % 60f):00}");
+                            // Phase F4.2: the medal is derived from the saved best and the trial's par, so an
+                            // old save shows the medals it already earned without a migration.
+                            var medal = TrialMedalRules.Evaluate(bestTime, e.ParSeconds);
+                            if (medal != TrialMedal.None)
+                                line += " · " + Loc.Format("journal.trial.medal", "{0} medal", MedalLabel(medal));
+                        }
                         events.AppendLine(line);
                     }
                     else
@@ -1510,13 +1549,282 @@ namespace Wayfinder.Presentation
                     }
                 }
             }
-            var eventsLabel = PrototypeUi.Label(overlay, events.ToString(), new Vector2(.06f, .20f), new Vector2(.94f, .45f), UiFont(16));
+            var eventsLabel = PrototypeUi.Label(overlay, events.ToString(), new Vector2(.06f, .20f), new Vector2(.62f, .45f), UiFont(16));
             eventsLabel.alignment = TextAnchor.UpperLeft;
+
+            // Phase F4.3: concrete next goals, per biome, beside the field events.
+            var atlasLabel = PrototypeUi.Label(overlay, AtlasText(), new Vector2(.64f, .20f), new Vector2(.94f, .45f), UiFont(16));
+            atlasLabel.alignment = TextAnchor.UpperLeft;
 
             var close = PrototypeUi.Button(overlay, Loc.Get("journal.close", "Back to driving"),
                 new Vector2(.30f, .06f), new Vector2(.70f, .17f));
             AccessibleControl.Apply(close, "journal.close", _drivePanel.GetComponentInParent<Canvas>());
             close.onClick.AddListener(CloseOverlay);
+        }
+
+        // ------------------------------------------------------------------ Phase F4: mastery, atlas, photo
+
+        static readonly WorldBiome[] AtlasBiomes =
+        {
+            WorldBiome.Forest, WorldBiome.Canyon, WorldBiome.City, WorldBiome.Wetlands, WorldBiome.Highlands
+        };
+
+        /// <summary>Sell value of everything in the cargo hold — what a rescue would take with it.</summary>
+        int CargoSellValue()
+        {
+            int total = 0;
+            var stacks = _session.Inventory.Stacks(CampaignSession.Cargo);
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                var stack = stacks[i];
+                int unit = ItemCatalog.SellPrice(stack.ItemId.Value);
+                if (unit > 0) total += unit * stack.Quantity;
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// The live "At Risk" line (§F4.1). Refreshed at 10 Hz with the rest of the HUD, hidden whenever the
+        /// number would be zero or a modal is in the way.
+        /// </summary>
+        void RefreshRiskLine()
+        {
+            if (_riskLabel == null || _session == null) return;
+            var summary = ExpeditionRiskRules.Evaluate(_session.Expedition.IsActive,
+                _session.Economy.EscrowedSalvage, CargoSellValue());
+            bool show = ExpeditionRiskRules.ShouldSurface(summary) &&
+                        !_paused && _overlay == null && _mapView == null &&
+                        !(_photo != null && _photo.Active);
+            if (_riskLabel.gameObject.activeSelf != show) _riskLabel.gameObject.SetActive(show);
+            if (!show)
+            {
+                _riskText = string.Empty;
+                return;
+            }
+            string text = Loc.Format("hud.atrisk", "At risk: {0} Salvage", summary.AtRisk);
+            if (text == _riskText) return;
+            _riskText = text;
+            _riskLabel.text = text;
+        }
+
+        static string BiomeKey(WorldBiome biome) => biome switch
+        {
+            WorldBiome.Forest => "forest",
+            WorldBiome.Canyon => "canyon",
+            WorldBiome.City => "city",
+            WorldBiome.Wetlands => "wetlands",
+            _ => "highlands"
+        };
+
+        /// <summary>Biome names for the Atlas, through the localization table (literal keys for the linter).</summary>
+        static string BiomeLabel(WorldBiome biome) => biome switch
+        {
+            WorldBiome.Forest => Loc.Get("journal.biome.forest", "Forest"),
+            WorldBiome.Canyon => Loc.Get("journal.biome.canyon", "Canyon"),
+            WorldBiome.City => Loc.Get("journal.biome.city", "City"),
+            WorldBiome.Wetlands => Loc.Get("journal.biome.wetlands", "Wetlands"),
+            _ => Loc.Get("journal.biome.highlands", "Highlands")
+        };
+
+        /// <summary>Medal names, again with literal keys so the localization linter can see them.</summary>
+        static string MedalLabel(TrialMedal medal) => medal switch
+        {
+            TrialMedal.Gold => Loc.Get("medal.gold", "Gold"),
+            TrialMedal.Silver => Loc.Get("medal.silver", "Silver"),
+            TrialMedal.Bronze => Loc.Get("medal.bronze", "Bronze"),
+            _ => string.Empty
+        };
+
+        /// <summary>
+        /// The five counts for one biome (§F4.3). Called only when the Journal opens, so the enumeration of
+        /// content definitions is never on a frame path.
+        /// </summary>
+        AtlasCounts AtlasCountsFor(WorldBiome biome)
+        {
+            string key = BiomeKey(biome);
+            var counts = default(AtlasCounts);
+
+            foreach (var landmark in _session.Content.Landmarks.Values)
+            {
+                if (landmark == null || !string.Equals(landmark.Biome, key, StringComparison.OrdinalIgnoreCase)) continue;
+                counts.LandmarksTotal++;
+                if (_session.Discovery.IsLandmarkDiscovered(landmark.Id)) counts.LandmarksFound++;
+            }
+
+            if (_session.Content.RelicSets.TryGetValue(key, out var relics) && relics != null)
+            {
+                counts.RelicsTotal = relics.Count;
+                counts.RelicsFound = Mathf.Min(relics.Count, _session.RelicsFoundInSet(key));
+            }
+
+            foreach (var relay in _session.Content.Slice.Relays)
+            {
+                if (relay == null || !string.Equals(relay.Biome, key, StringComparison.OrdinalIgnoreCase)) continue;
+                counts.RelaysTotal++;
+                if (_session.Garage.HasInfrastructure(relay.Id)) counts.RelaysRestored++;
+            }
+            if (counts.RelaysTotal == 0)
+            {
+                foreach (var site in _session.Content.Sites.Values)
+                {
+                    if (site == null || site.Kind != "relay" ||
+                        !string.Equals(site.Biome, key, StringComparison.OrdinalIgnoreCase)) continue;
+                    counts.RelaysTotal++;
+                    if (_session.Garage.HasInfrastructure(site.Id)) counts.RelaysRestored++;
+                }
+            }
+
+            var events = _session.WorldEvents.All;
+            for (int i = 0; i < events.Count; i++)
+            {
+                var e = events[i];
+                if (e == null || e.Biome != biome || !e.IsTrial) continue;
+                counts.TrialsTotal++;
+                if (_session.WorldEvents.IsCompleted(e.Id)) counts.TrialsCleared++;
+            }
+
+            var routes = _session.Routes;
+            if (routes != null)
+            {
+                var polylines = routes.Polylines;
+                for (int i = 0; i < polylines.Count; i++)
+                {
+                    var line = polylines[i];
+                    if (line == null) continue;
+                    WorldBiome roadBiome = line.Waypoints.Count > 0
+                        ? WorldHydrology.NearestBiome(line.Waypoints[line.Waypoints.Count / 2].x,
+                            line.Waypoints[line.Waypoints.Count / 2].z)
+                        : biome;
+                    if (roadBiome != biome) continue;
+                    counts.RoadsTotal++;
+                    if (_session.RouteKnowledge.Knows(line.Id)) counts.RoadsDriven++;
+                }
+            }
+
+            return counts;
+        }
+
+        List<AtlasCounts> _atlasScratch = new List<AtlasCounts>(5);
+
+        AtlasProgress BuildAtlasProgress()
+        {
+            _atlasScratch.Clear();
+            for (int i = 0; i < AtlasBiomes.Length; i++) _atlasScratch.Add(AtlasCountsFor(AtlasBiomes[i]));
+            return AtlasCompletionModel.Compute(AtlasBiomes, _atlasScratch);
+        }
+
+        /// <summary>The compact Atlas block in the Journal (§F4.3): one line per biome plus the overall.</summary>
+        string AtlasText()
+        {
+            var progress = BuildAtlasProgress();
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(Loc.Format("journal.atlas", "Atlas {0}%", progress.Percent));
+            for (int i = 0; i < progress.Biomes.Length; i++)
+            {
+                var b = progress.Biomes[i];
+                sb.AppendLine(Loc.Format("journal.atlas.biome", "{0}: {1}%", BiomeLabel(b.Biome), b.Percent));
+            }
+            return sb.ToString();
+        }
+
+        // ---- Photo mode (§F4.4) ------------------------------------------------------------------
+
+        Text _photoTimeLabel;
+
+        static string PhotoTimeLabel(int preset) => preset switch
+        {
+            -1 => Loc.Get("photo.time.real", "Time: live"),
+            0 => Loc.Get("photo.time.dawn", "Time: dawn"),
+            1 => Loc.Get("photo.time.day", "Time: day"),
+            2 => Loc.Get("photo.time.dusk", "Time: dusk"),
+            _ => Loc.Get("photo.time.night", "Time: night")
+        };
+
+        void EnterPhotoMode()
+        {
+            if (_photo == null || _session == null || !_session.Expedition.IsActive || _photo.Active) return;
+            SetPaused(false);                     // closes the pause plate and restores normal time first
+            _drivePanel.gameObject.SetActive(false);
+            _photo.Enter();                       // takes its own pause token through the screen flow
+            ApplyFlowPause();
+            ShowPhotoUi();
+        }
+
+        void ExitPhotoMode()
+        {
+            if (_photo == null || !_photo.Active) return;
+            _photo.Exit();                        // restores ambient exactly and releases its own token
+            ApplyFlowPause();
+            CloseOverlay();
+            _drivePanel.gameObject.SetActive(true);
+            _photoTimeLabel = null;
+        }
+
+        void ShowPhotoUi()
+        {
+            var overlay = OpenOverlay("Photo");
+            PrototypeUi.Label(overlay, Loc.Get("photo.title", "Photo mode"),
+                new Vector2(.06f, .90f), new Vector2(.94f, .98f), UiFont(24));
+
+            var preset = PrototypeUi.Button(overlay, PhotoTimeLabel(_photo.PreviewPreset),
+                new Vector2(.10f, .70f), new Vector2(.90f, .80f));
+            AccessibleControl.Apply(preset, "photo.time", _drivePanel.GetComponentInParent<Canvas>());
+            _photoTimeLabel = preset.GetComponentInChildren<Text>(true);
+            preset.onClick.AddListener(() =>
+            {
+                _photo.CyclePreview();
+                if (_photoTimeLabel != null) _photoTimeLabel.text = PhotoTimeLabel(_photo.PreviewPreset);
+            });
+
+            var left = PrototypeUi.Button(overlay, Loc.Get("photo.orbit.left", "<"), new Vector2(.10f, .56f), new Vector2(.28f, .66f));
+            AccessibleControl.Apply(left, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
+            left.onClick.AddListener(() => _photo.Lens(-15f, 0f, 0f));
+            var right = PrototypeUi.Button(overlay, Loc.Get("photo.orbit.right", ">"), new Vector2(.30f, .56f), new Vector2(.48f, .66f));
+            AccessibleControl.Apply(right, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
+            right.onClick.AddListener(() => _photo.Lens(15f, 0f, 0f));
+
+            var zoomIn = PrototypeUi.Button(overlay, Loc.Get("photo.zoom.in", "Zoom +"), new Vector2(.52f, .56f), new Vector2(.72f, .66f));
+            AccessibleControl.Apply(zoomIn, "photo.zoom", _drivePanel.GetComponentInParent<Canvas>());
+            zoomIn.onClick.AddListener(() => _photo.Lens(0f, 0f, 2f));
+            var zoomOut = PrototypeUi.Button(overlay, Loc.Get("photo.zoom.out", "Zoom -"), new Vector2(.74f, .56f), new Vector2(.94f, .66f));
+            AccessibleControl.Apply(zoomOut, "photo.zoom", _drivePanel.GetComponentInParent<Canvas>());
+            zoomOut.onClick.AddListener(() => _photo.Lens(0f, 0f, -2f));
+
+            var exit = PrototypeUi.Button(overlay, Loc.Get("photo.exit", "Exit photo mode"),
+                new Vector2(.28f, .40f), new Vector2(.72f, .52f));
+            AccessibleControl.Apply(exit, "photo.exit", _drivePanel.GetComponentInParent<Canvas>());
+            exit.onClick.AddListener(ExitPhotoMode);
+        }
+
+        void TickPhotoMode()
+        {
+            if (_photo == null || !_photo.Active) return;
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ExitPhotoMode();
+        }
+
+        /// <summary>
+        /// Hardcore's darker night (§F4.5). Applied at the 10 Hz HUD tick, and always restored when the phase
+        /// leaves night or the mode is off, so the ambient can never stay down.
+        /// </summary>
+        void ApplyHardcoreNightAmbient()
+        {
+            if (_session == null) return;
+            bool night = _session.Clock.Phase == DayNightPhase.Night;
+            float multiplier = HardcoreModeRules.NightAmbientFor(_session.HardcoreMode, night);
+            if (multiplier >= 1f)
+            {
+                if (_hardcoreAmbientApplied && _baseAmbientIntensity >= 0f)
+                {
+                    RenderSettings.ambientIntensity = _baseAmbientIntensity;
+                    _hardcoreAmbientApplied = false;
+                }
+                return;
+            }
+
+            if (_baseAmbientIntensity < 0f) _baseAmbientIntensity = RenderSettings.ambientIntensity;
+            if (_hardcoreAmbientApplied) return;
+            RenderSettings.ambientIntensity = _baseAmbientIntensity * multiplier;
+            _hardcoreAmbientApplied = true;
         }
 
         // ------------------------------------------------------------------ UI: overlays

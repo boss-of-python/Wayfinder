@@ -89,8 +89,16 @@ namespace Wayfinder.Simulation
 
             float dt = Time.deltaTime;
 
+            if (_photoMode)
+            {
+                // Photo mode: the lens is the player's, not the chase rig's.
+                _yawOffset = _photoYaw;
+                _pitchOffset = _photoPitch;
+                _currentDistance = _photoDistance;
+            }
+
             // Recenter after 2 s of driving without camera input.
-            if (enableRecenter && Time.time - _lastCameraInputTime > recenterDelaySeconds)
+            if (enableRecenter && !_photoMode && Time.time - _lastCameraInputTime > recenterDelaySeconds)
             {
                 _yawOffset = MathUtil.Lerp(_yawOffset, 0f, MathUtil.SmoothFactor(0.35f, dt));
                 _pitchOffset = MathUtil.Lerp(_pitchOffset, 8f, MathUtil.SmoothFactor(0.35f, dt));
@@ -108,13 +116,14 @@ namespace Wayfinder.Simulation
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 desiredDistance = Mathf.Max(1.2f, hit.distance - obstructionRadius);
-                _currentDistance = desiredDistance; // immediate shorten
+                if (!_photoMode) _currentDistance = desiredDistance; // immediate shorten
             }
             else
             {
                 // Slow recovery (0.4 s time constant).
-                _currentDistance = Mathf.Lerp(_currentDistance, desiredDistance,
-                    MathUtil.SmoothFactor(obstructionRecoverSeconds, dt));
+                if (!_photoMode)
+                    _currentDistance = Mathf.Lerp(_currentDistance, desiredDistance,
+                        MathUtil.SmoothFactor(obstructionRecoverSeconds, dt));
             }
 
             desiredPosition = target.position + orbit * new Vector3(0f, 0f, -_currentDistance) + Vector3.up * height;
@@ -194,6 +203,50 @@ namespace Wayfinder.Simulation
         {
             if (_photoMode == photoMode) return;
             _photoMode = photoMode;
+            if (photoMode)
+            {
+                // Seed the photo lens from wherever the chase camera already was, so entering photo mode
+                // does not jump the view.
+                _photoYaw = _yawOffset;
+                _photoPitch = _pitchOffset;
+                _photoDistance = Mathf.Min(distance, PhotoModeMaxDistance);
+            }
+            else
+            {
+                // Leaving restores the tuned chase framing exactly: nothing authored was mutated.
+                _currentDistance = distance;
+            }
+            NotifyCameraInput();
+        }
+
+        // ---- Phase F4: photo mode lens -------------------------------------------------------------
+        float _photoYaw;
+        float _photoPitch = 8f;
+        float _photoDistance = 8f;
+
+        public const float PhotoModeMinDistance = 2f;
+        public const float PhotoModeYawLimitDegrees = 180f;
+        public const float PhotoModePitchMinDegrees = -10f;
+        public const float PhotoModePitchMaxDegrees = 80f;
+
+        /// <summary>Photo-mode lens state, exposed so the HUD can show what it is looking at.</summary>
+        public float PhotoDistance => _photoDistance;
+        public float PhotoYawDegrees => _photoYaw;
+        public float PhotoPitchDegrees => _photoPitch;
+
+        /// <summary>
+        /// Free orbit and zoom for photo mode (§F4.4). Only meaningful while photo mode owns the camera; the
+        /// bounds keep the camera inside 20 m (§3.4) and above the ground.
+        /// </summary>
+        public void SetPhotoLens(float deltaYawDegrees, float deltaPitchDegrees, float deltaDistance)
+        {
+            if (!_photoMode) return;
+            _photoYaw = MathUtil.Clamp(_photoYaw + deltaYawDegrees,
+                -PhotoModeYawLimitDegrees, PhotoModeYawLimitDegrees);
+            _photoPitch = MathUtil.Clamp(_photoPitch + deltaPitchDegrees,
+                PhotoModePitchMinDegrees, PhotoModePitchMaxDegrees);
+            _photoDistance = MathUtil.Clamp(_photoDistance + deltaDistance,
+                PhotoModeMinDistance, PhotoModeMaxDistance);
             NotifyCameraInput();
         }
 

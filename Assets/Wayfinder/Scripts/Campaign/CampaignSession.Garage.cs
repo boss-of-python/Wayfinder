@@ -358,6 +358,10 @@ namespace Wayfinder.Campaign
         /// <param name="inDeepMud">Field state from the caller, as for the supply actions.</param>
         public CommandResult TravelToHub(string destinationHubId, bool inWater, bool inDeepMud)
         {
+            // Phase F4.5: Hardcore means driving between hubs. Additive: the normal game never reaches here.
+            if (!HardcoreModeRules.FastTravelAllowed(HardcoreMode))
+                return CommandResult.Fail(FailureReason.WrongState,
+                    "hardcore expeditions have no fast travel; drive the route");
             if (string.IsNullOrEmpty(destinationHubId))
                 return CommandResult.Fail(FailureReason.InvalidTarget, "no destination hub selected");
             string origin = CurrentHubId;

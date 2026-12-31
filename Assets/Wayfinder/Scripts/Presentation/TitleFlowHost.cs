@@ -25,6 +25,8 @@ namespace Wayfinder.Presentation
         Text _status;
         int _pendingConfirmSlot = -1;
         string _pendingConfirmAction = string.Empty;
+        bool _hardcore;
+        Button _hardcoreButton;
 
         void Start()
         {
@@ -33,6 +35,15 @@ namespace Wayfinder.Presentation
             _root = PrototypeUi.CreateRoot("Title UI");
             PrototypeUi.Label(_root, "WAYFINDER\nThe Quiet Frontier", new Vector2(.1f, .78f), new Vector2(.9f, .97f), 40);
             _status = PrototypeUi.Label(_root, "", new Vector2(.05f, .70f), new Vector2(.95f, .78f), 18);
+            _hardcoreButton = PrototypeUi.Button(_root, HardcoreLabel(),
+                new Vector2(.30f, .20f), new Vector2(.70f, .29f));
+            AccessibleControl.Apply(_hardcoreButton, "title.hardcore", _root.GetComponentInParent<Canvas>());
+            _hardcoreButton.onClick.AddListener(() =>
+            {
+                _hardcore = !_hardcore;
+                var label = _hardcoreButton.GetComponentInChildren<Text>(true);
+                if (label != null) label.text = HardcoreLabel();
+            });
             PrototypeUi.Button(_root, "Open proving ground", new Vector2(.30f, .10f), new Vector2(.70f, .19f))
                 .onClick.AddListener(() => SceneManager.LoadScene(ProvingGroundScene));
             PrototypeUi.Label(_root, "Offline • No ads • No purchases • Greybox vertical slice", new Vector2(.1f, .01f),
@@ -80,6 +91,10 @@ namespace Wayfinder.Presentation
             }
         }
 
+        string HardcoreLabel() => _hardcore
+            ? Loc.Get("title.hardcore.on", "Hardcore: ON (25% more fuel, no fast travel)")
+            : Loc.Get("title.hardcore.off", "Hardcore: off");
+
         void OnNew(int slot, bool occupied)
         {
             if (occupied && !(_pendingConfirmSlot == slot && _pendingConfirmAction == "new"))
@@ -88,7 +103,8 @@ namespace Wayfinder.Presentation
                 return;
             }
             Disarm();
-            var result = _host.StartNew(slot);
+            // Phase F4.5: the opt-in Hardcore Expedition applies only to the save being created.
+            var result = _host.StartNew(slot, GameMode.Expedition, _hardcore);
             if (result.Playable) SceneManager.LoadScene(SliceScene);
             else _status.text = "Could not create the save: " + result.Detail + " — nothing was overwritten in memory; try again.";
         }

@@ -24,6 +24,19 @@ namespace Wayfinder.Campaign
     public sealed partial class CampaignSession
     {
         public static readonly InventoryId Cargo = new InventoryId("cargo");
+
+        /// <summary>
+        /// Phase F4.5: opt-in Hardcore Expedition. Chosen at New Game, additive, and false for every save
+        /// created before it existed.
+        /// </summary>
+        public bool HardcoreMode { get; private set; }
+
+        /// <summary>Sets the mode. Only the title screen calls this, on a brand-new save.</summary>
+        public void SetHardcoreMode(bool hardcore)
+        {
+            HardcoreMode = hardcore;
+            _autosave.MarkDirty();
+        }
         public static readonly InventoryId GarageStorage = new InventoryId("garageStorage");
         /// <summary>Container-name prefix of a camp's own store (§12.2, D-039).</summary>
         public const string CampStoragePrefix = "campStorage:";

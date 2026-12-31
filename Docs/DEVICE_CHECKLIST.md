@@ -252,6 +252,22 @@ a screenshot.
 - [ ] Fit a set of researched mud tires and drive into mud: grip should clearly beat all-terrains (the unlock
       used to be discarded before it reached the physics).
 
+### 3j. At-Risk haul, medals, Atlas, photo mode, hardcore (Phase F4)
+
+- [ ] Start an expedition, complete a contract, and look at the HUD: an "At risk: N Salvage" line should appear
+      and grow as escrow and cargo do. Bank at a camp and it should disappear.
+- [ ] Finish a Frontier Trial slowly, then again quickly: the first completion pays Salvage exactly once, and a
+      faster run should add a Silver or Gold medal next to the personal best in the Journal — never more Salvage.
+- [ ] Open the Journal during an expedition: the right-hand column should show Atlas percentages for the five
+      biomes. Discover a landmark or drive a new road and the number should move on the next open.
+- [ ] Pause → Photo: the world should freeze, the driving HUD should disappear, and the camera should orbit with
+      the arrow buttons and zoom in/out. Cycle the time-of-day button: the light changes. Exit: the light goes
+      back exactly as it was, and the clock has not moved (check the day/night tint or a trial timer before and
+      after — the timer must be identical).
+- [ ] Background the app while in photo mode: the camera must not stay in photo framing on return.
+- [ ] On the title screen, turn Hardcore ON and start a new save: fuel should drain noticeably faster, hub fast
+      travel should refuse with a message, and nights should be darker. Load an older save: everything normal.
+
 ## 4. Audio (placeholder clips, KI-065)
 
 The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
