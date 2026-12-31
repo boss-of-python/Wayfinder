@@ -1713,12 +1713,54 @@ namespace Wayfinder.Presentation
 
             // Phase F4.3: concrete next goals, per biome, beside the field events.
             var atlasLabel = PrototypeUi.Label(overlay, AtlasText(), new Vector2(.64f, .20f), new Vector2(.94f, .45f), UiFont(16));
+            // Part B: once the frontier is finished the Journal keeps the certificate re-viewable; before that it
+            // says what the certificate needs, so the entry is never a mystery.
+            var certificateButton = PrototypeUi.Button(overlay,
+                ExpeditionCertificateModel.JournalLine(_session.CampaignCompleted),
+                new Vector2(.64f, .04f), new Vector2(.94f, .12f));
+            certificateButton.interactable = _session.CampaignCompleted;
+            if (_session.CampaignCompleted) certificateButton.onClick.AddListener(ShowCertificate);
             atlasLabel.alignment = TextAnchor.UpperLeft;
 
             var close = PrototypeUi.Button(overlay, Loc.Get("journal.close", "Back to driving"),
                 new Vector2(.30f, .06f), new Vector2(.70f, .17f));
             AccessibleControl.Apply(close, "journal.close", _drivePanel.GetComponentInParent<Canvas>());
             close.onClick.AddListener(CloseOverlay);
+        }
+
+        /// <summary>
+        /// Part B: the post-Q20 certificate, derived on demand from the live save (no schema change, no stored
+        /// copy that could go stale). Trial par times come from the event director because they live in
+        /// content, not in the save.
+        /// </summary>
+        ExpeditionCertificate BuildCertificate()
+        {
+            var pars = new Dictionary<string, float>();
+            if (_session?.WorldEvents != null)
+            {
+                foreach (var definition in _session.WorldEvents.All)
+                {
+                    if (definition != null && definition.IsTrial && definition.ParSeconds > 0f)
+                        pars[definition.Id] = definition.ParSeconds;
+                }
+            }
+            return ExpeditionCertificateModel.Derive(_session?.CaptureSnapshot(), pars);
+        }
+
+        void ShowCertificate()
+        {
+            var overlay = OpenOverlay("Certificate");
+            var certificate = BuildCertificate();
+            PrototypeUi.Label(overlay, certificate.Title, new Vector2(.06f, .90f), new Vector2(.94f, .98f), UiFont(24));
+            var body = new System.Text.StringBuilder();
+            body.AppendLine(certificate.Subtitle).AppendLine();
+            for (int i = 0; i < certificate.Lines.Length; i++) body.AppendLine(certificate.Lines[i]);
+            body.AppendLine().Append(certificate.Footer);
+            var label = PrototypeUi.Label(overlay, body.ToString(), new Vector2(.08f, .20f), new Vector2(.92f, .88f), UiFont(18));
+            label.alignment = TextAnchor.UpperLeft;
+            var close = PrototypeUi.Button(overlay, Loc.Get("journal.close", "Back to driving"),
+                new Vector2(.30f, .08f), new Vector2(.70f, .16f));
+            close.onClick.AddListener(() => { CloseOverlay(); ShowFleetAndContracts(); });
         }
 
         // ------------------------------------------------------------------ Phase F4: mastery, atlas, photo
@@ -2252,6 +2294,8 @@ namespace Wayfinder.Presentation
             {
                 PrototypeUi.Label(overlay, "★ AN ATLAS FOR EVERYONE COMPLETE — Frontier Observatory broadcast active. Continue exploring freely!",
                     new Vector2(.02f, .10f), new Vector2(.98f, .16f), 16).alignment = TextAnchor.MiddleCenter;
+                PrototypeUi.Button(overlay, Loc.Get("journal.certificate.open", "View the expedition certificate"),
+                    new Vector2(.30f, .03f), new Vector2(.70f, .095f)).onClick.AddListener(ShowCertificate);
             }
 
             PrototypeUi.Button(overlay, "Back to Garage", new Vector2(.76f, .02f), new Vector2(.98f, .08f))

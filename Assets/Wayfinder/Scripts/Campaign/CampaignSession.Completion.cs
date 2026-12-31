@@ -182,7 +182,8 @@ namespace Wayfinder.Campaign
                     unlockedTireSets = UnlockedTireNames(),
                     equippedTireSet = TireSet.AllTerrain.ToString()
                 };
-                Notice(CampaignNoticeKind.Info, $"Unlocked vehicle: {entry.Spec.DisplayNameKey}", entry.UnlockSalvageCost, vehicleId);
+                Notice(CampaignNoticeKind.Info,
+                    "Unlocked vehicle: " + SaveSlotCardModel.VehicleName(vehicleId), entry.UnlockSalvageCost, vehicleId);
                 return CommandResult.Ok();
             });
         }

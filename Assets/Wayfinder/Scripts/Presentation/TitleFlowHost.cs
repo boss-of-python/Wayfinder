@@ -25,6 +25,8 @@ namespace Wayfinder.Presentation
         Text _status;
         int _pendingConfirmSlot = -1;
         string _pendingConfirmAction = string.Empty;
+        /// <summary>The two-tap delete guard (§17.5): armed on the first tap, expires on its own.</summary>
+        readonly SlotDeleteGuard _deleteGuard = new SlotDeleteGuard();
         bool _hardcore;
         Button _hardcoreButton;
 
@@ -56,6 +58,16 @@ namespace Wayfinder.Presentation
             RebuildSlots();
         }
 
+        void Update()
+        {
+            // The arm for a slot delete expires by itself, so the confirmation cannot be left standing.
+            if (_deleteGuard.Tick(Time.unscaledDeltaTime).Changed)
+            {
+                if (_status != null) _status.text = string.Empty;
+                RebuildSlots();
+            }
+        }
+
         void RebuildSlots()
         {
             if (_slotPanel != null) Destroy(_slotPanel.gameObject);
@@ -65,18 +77,20 @@ namespace Wayfinder.Presentation
             {
                 float top = 1f - slot / 3f, bottom = top - 1f / 3f + .02f;
                 var row = PrototypeUi.Rect("Slot " + slot, _slotPanel, new Vector2(0f, bottom), new Vector2(1f, top));
-                var card = _host.Peek(slot);
-                string text = card.HasSave
-                    ? Loc.Format("title.slot", "Slot {0}", slot + 1) +
-                      $" · {card.BankedSalvage} Salvage · {card.CompletedMissions} missions · {card.LandmarksDiscovered} landmarks" +
-                      (card.ExpeditionActive ? " · expedition in progress" : "")
-                    : Loc.Format("title.slot", "Slot {0}", slot + 1) + " · " +
-                      Loc.Get("title.empty_slot", "Empty slot");
-                PrototypeUi.Label(row, text, new Vector2(0f, 0f), new Vector2(.52f, 1f), 18);
+                // The rich card (§13.1): vehicle · biome, Atlas · relays, time, and the hardcore badge, all
+                // derived from fields the save already carries (SaveSlotCardModel is pure and unit-tested).
+                var card = SaveSlotCardModel.FromSummary(_host.Peek(slot), _deleteGuard.IsArmedFor(slot));
+                var text = new System.Text.StringBuilder(card.Heading);
+                text.Append(" · ").Append(card.ProfileLine);
+                text.Append("\n").Append(card.ProgressLine).Append(" · ").Append(card.PlaytimeLine);
+                if (card.Badge.Length > 0) text.Append(" ").Append(card.Badge);
+                if (card.DeletePrompt.Length > 0) text.Append("\n").Append(card.DeletePrompt);
+                PrototypeUi.Label(row, text.ToString(), new Vector2(0f, 0f), new Vector2(.52f, 1f), 18);
                 int captured = slot;
                 bool confirmNew = _pendingConfirmSlot == slot && _pendingConfirmAction == "new";
-                bool confirmDelete = _pendingConfirmSlot == slot && _pendingConfirmAction == "delete";
-                var newGame = PrototypeUi.Button(row, confirmNew ? "Replace save?" : Loc.Get("title.new_game", "New game"),
+                bool confirmDelete = _deleteGuard.IsArmedFor(slot);
+                var newGame = PrototypeUi.Button(row,
+                    confirmNew ? Loc.Get("title.replace_save", "Replace save?") : Loc.Get("title.new_game", "New game"),
                     new Vector2(.53f, .1f), new Vector2(.68f, .9f));
                 newGame.onClick.AddListener(() => OnNew(captured, card.HasSave));
                 AccessibleControl.Apply(newGame, "title.new_game", canvas);
@@ -85,7 +99,9 @@ namespace Wayfinder.Presentation
                 cont.interactable = card.HasSave;
                 cont.onClick.AddListener(() => OnContinue(captured));
                 AccessibleControl.Apply(cont, "title.continue", canvas);
-                var del = PrototypeUi.Button(row, confirmDelete ? "Delete?" : "Delete", new Vector2(.85f, .1f), new Vector2(1f, .9f));
+                var del = PrototypeUi.Button(row,
+                    confirmDelete ? Loc.Get("title.delete_confirm", "Delete?") : Loc.Get("title.delete", "Delete"),
+                    new Vector2(.85f, .1f), new Vector2(1f, .9f));
                 del.interactable = card.HasSave;
                 del.onClick.AddListener(() => OnDelete(captured));
             }
@@ -97,6 +113,7 @@ namespace Wayfinder.Presentation
 
         void OnNew(int slot, bool occupied)
         {
+            _deleteGuard.Reset();     // tapping anything else disarms a pending delete
             if (occupied && !(_pendingConfirmSlot == slot && _pendingConfirmAction == "new"))
             {
                 Arm(slot, "new", $"Slot {slot + 1} has a save. Tap \"Replace save?\" to overwrite it.");
@@ -111,6 +128,7 @@ namespace Wayfinder.Presentation
 
         void OnContinue(int slot)
         {
+            _deleteGuard.Reset();
             Disarm();
             var result = _host.Continue(slot);
             if (!result.Playable)
@@ -128,14 +146,21 @@ namespace Wayfinder.Presentation
 
         void OnDelete(int slot)
         {
-            if (!(_pendingConfirmSlot == slot && _pendingConfirmAction == "delete"))
+            Disarm();
+            _pendingConfirmAction = string.Empty;
+            // §17.5 through SlotDeleteGuard: the first tap arms, the second (on the same slot) deletes, and any
+            // other tap, a cancel or four seconds of nothing disarms it again.
+            var decision = _deleteGuard.Tap(slot);
+            if (!decision.Delete)
             {
-                Arm(slot, "delete", $"Tap \"Delete?\" again to permanently delete slot {slot + 1}.");
+                _status.text = SaveSlotCardModel.Build(
+                    new SaveSlotCardInput { SlotIndex = slot, HasSave = true }, deleteArmed: true).DeletePrompt;
+                RebuildSlots();
                 return;
             }
-            Disarm();
             _host.DeleteSlot(slot);
-            _status.text = $"Slot {slot + 1} deleted.";
+            _status.text = Loc.Format("title.slot.delete_done", "Slot {0} deleted",
+                (slot + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             RebuildSlots();
         }
 
@@ -152,5 +177,7 @@ namespace Wayfinder.Presentation
             _pendingConfirmSlot = -1;
             _pendingConfirmAction = string.Empty;
         }
+
+        void OnDestroy() => _deleteGuard.Reset();
     }
 }
