@@ -1977,3 +1977,48 @@ only synth suite (`ProceduralAudioSynthTests`, 8 tests) runs in the editor, not 
 problems, `validate_content.py` 0 errors / 0 warnings.
 **Unverified on device:** nobody has heard the nine synthesised slots (KI-065), nobody has seen the four rigs in
 a build, and the wheel-arch/body proportion is a judgement that needs one screenshot (KI-050).
+
+## 2026-12-27 (27) — Phase F3: the guided first run (the tutorial, end to end)
+
+**The hints taught controls; this teaches the order.** Phase F2 shipped six contextual hints that fire once
+when a player *happens* to meet a moment. Nothing in the game ever said "do these six things, in this order,
+and then the loop is yours" — the §2.3 promise of "teaches the loop in under ten minutes" rested on Q01 being
+accepted at new-game and on the player reading the mission panel. `TutorialPlan` closes that: six ordered
+steps, each completed by something the *world* proves, shown as one line in the HUD and spoken once through
+the caption channel.
+
+**The steps are observations, not gates.** Drive 40 m (the exact number the first hint already uses — one
+constant, so the two cannot drift), open the map, engage 4H/4L, attach the winch to an anchor, bank a unit of
+Salvage, turn in a job. Nothing blocks a control, pauses the game or locks a menu; a player who winches before
+opening the map simply sees the map step disappear rather than being asked to un-winch. `IsSatisfied` is a
+per-step predicate over a plain `TutorialSignals` struct, so the flow is asserted in EditMode instead of on a
+phone nobody has held.
+
+**Progress is progression, not HUD state.** "Have I been taught the winch yet?" has to survive a reload, so it
+lives in the save: one flag per completed step (`tutorial.step.0` … `tutorial.step.5`) inside the existing
+`TutorialFlags` set — no save-schema bump, no migration for the saves that shipped before this batch. The count
+is *derived* by reading from the first missing index and `NextStepIndex` only ever skips forward, so a corrupt
+or hand-edited save can at worst re-teach a step, never skip one. Turning in Q01 retires the tour through
+`FinishTutorial()` — and that retirement now marks the save dirty, which the old inline
+`TutorialFlags.Remove(TutorialFlag)` in the extraction path never did, so a retirement could be lost to the
+next load.
+
+**Two surfaces, one string.** `HudModel.TutorialLine` (built in the engine-free view model, so the wording is
+testable) carries "Tutorial 2/6 · Open the map (M) …" as the last HUD line; `TickTutorial` toasts and captions
+the same line when a step actually completes, twice a second, latching the one signal that is an event rather
+than a state (the winch was attached). Eight keys (`tutorial.header`, `tutorial.done`, six step lines) are
+authored in English **and** Spanish, spelled as literal `Loc.Get` calls at the call site so the linter credits
+them, and `validate_content.py` reports 0 errors / 0 warnings. The design, the step table and the walkthrough
+are written down in `Docs/TUTORIAL.md` so the next person does not have to read the driver to find out what the
+first ten minutes do.
+
+Tests: **561/561** headless (+8: the plan is six ordered steps whose enum *is* the index; a step completes only
+when its own moment happens; the tour only walks forward and clamps a corrupt count; the label numbers each step
+and closes with the done line; a new save starts at 0 and advances one signal at a time until the tour is over;
+progress and retirement survive a save/reload pair including "recorded once, retired twice is not a change"; a
+veteran save that finished Q01 is never shown the tour; every line exists in both languages, is actually
+translated, and the plan reads the table rather than its English default). Gates: `run_all_checks.py` 9/9,
+`validate_content.py` 0/0 (189 keys × 2 languages), `unity_type_check.py` 0/0.
+**Unverified on device:** nobody has read these eight lines on a phone, the HUD status block is now five lines
+tall, and the Spanish is authored rather than reviewed by a native speaker — text fit, reading order through a
+screen reader and the first ten minutes themselves are still device work (KI-050 / KI-065 family).

@@ -145,6 +145,12 @@ namespace Wayfinder.Campaign
         public string SalvageLine = string.Empty;
         public string ObjectiveLine = string.Empty;
         public string SaveLine = string.Empty;
+        /// <summary>
+        /// Phase F3: the guided first run's current step, already formatted ("Tutorial 2/6 · Open the map
+        /// (M) …"), or empty once the tour is done or retired. Built here rather than in the driver so the
+        /// wording is asserted without a scene.
+        /// </summary>
+        public string TutorialLine = string.Empty;
 
         public static HudModel Build(CampaignSession s, HudModel into = null)
         {
@@ -162,6 +168,7 @@ namespace Wayfinder.Campaign
             m.SalvageLine = string.Format(CultureInfo.InvariantCulture, "Salvage {0} banked · {1} in cargo · {2} pending",
                 s.Economy.BankedSalvage, loose, s.Economy.EscrowedSalvage);
             m.ObjectiveLine = ObjectiveText.TrackedLine(s);
+            m.TutorialLine = s.TutorialInProgress ? TutorialPlan.ProgressLabel(s.TutorialStepsCompleted) : string.Empty;
             m.SaveLine = s.LastSaveFailed ? "Save failed — retrying" : (s.HasUnsavedChanges ? "Autosave pending" : "Saved");
             return m;
         }
