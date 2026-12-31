@@ -2155,3 +2155,31 @@ clean, `validate_content.py` 0 errors / 0 warnings with **221 EN and 221 ES** ke
 **Unverified:** the cards, the badge, the guard and the certificate have never been on a screen — they
 are proven by tests and by `unity_type_check`, and `Docs/DEVICE_CHECKLIST.md` §6 now asks for the Spanish
 walkthrough on the device.
+
+## 2026-12-27 (31) — KI-047: the relics were already placed, and two of them were in the wrong biome
+
+`relics.json` has carried `positionHint` coordinates, a biome, a name key and a reward key for all 25 relics
+for a while, and `CampaignContent` parses them into `RelicDefinition.Position`; `SensorScan` sweeps the
+uncollected ones, `SliceFieldController` offers "Hold to recover relic" inside its radius, and
+`CollectRelic` claims the reward. The open issue ("placed nowhere in the world") had gone stale — but
+nobody had ever checked the coordinates against the world they claim to be in.
+
+**Two of the five wetlands relics were standing in the forest.** `relic.wetlands.01` (1103, 884) and
+`relic.wetlands.05` (1126, 1527) both fall inside `WorldHydrology.NearestBiome`'s forest region, so the
+forest set was seven relics deep and the wetlands three, while the Atlas and the certificate counted each
+set as five and the forest set-completion reward could be earned without leaving the forest. Both are
+re-placed inside the wetlands band — (1600, 1000) and (3600, 1000), both shallow mud, both above water,
+both more than 250 m from every other relic.
+
+`RelicPlacementTests` (7) now pins what was previously assumed: five relics per biome and the relic set
+agreeing with content; every relic standing in the biome it claims; every relic inside the world, above sea
+level and out of the water; no two relics closer than 250 m; the sensor pulsing at an uncollected relic and
+stopping once it is recovered; a relic collected at its placed position reaching the expedition certificate;
+and a whole biome set being recoverable. Writing them caught a second, quieter defect in the test itself:
+`SensorLoop.Reading` is a struct, so `List.Find` never returns null and both sensor assertions would have
+passed while checking nothing — they use `Exists` now.
+
+Gates: headless **621/621** (+7), `validate_content.py` 0 errors / 0 warnings, `run_all_checks.py` 9/9.
+**Still open and now documented rather than claimed fixed:** a relic has no distinct world prop, so it is
+found by the sensor and the field prompt rather than seen; and these positions are layout anchors until the
+M3 pipeline re-places them (KI-008).

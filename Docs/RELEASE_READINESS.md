@@ -51,7 +51,9 @@ the haptics and TalkBack output are untested. Those are exactly §2.
   no handle ledger. Chunk builds are time-sliced to one per frame and the HUD says when the ground under
   the wheels is still building, but the "loading hold" is a text badge, not a scene gate.
 - **KI-038:** scatter is verified against an analytic surface, not the baked heightfield.
-- **KI-047:** relics exist in content but are placed nowhere in the world.
+- **KI-047 (resolved 2026-12-27):** the 25 relics carry positions, the sensor and the field prompt find them,
+  and two wetlands relics that stood in the forest were re-placed. What remains is that a relic has no
+  distinct world prop: you find it by the sensor and the prompt, not by sight.
 - **KI-048:** the §8.4 60 % finale map-coverage gate is unreachable with the routes that ship; measured
   and pinned by a test, deliberately not gamed.
 - **KI-065:** the contract-complete audio cue has no confirmed consumer.
