@@ -31,6 +31,10 @@ namespace Wayfinder.World
         public string Sha256;
         public string License;
         public string Generator;
+        /// <summary>Exact CC0 download URL; empty for a project-generated mesh (Phase M5).</summary>
+        public string SourceUrl;
+        /// <summary>Author + pack credited for an imported CC0 mesh; empty for generated meshes.</summary>
+        public string PackName;
     }
 
     /// <summary>One vertex/uv/normal index triplet (1-based in Wavefront OBJ, stored 0-based here).</summary>
@@ -354,6 +358,21 @@ namespace Wayfinder.World
             return VerifyAssetContent(def, Encoding.UTF8.GetString(rawBytes));
         }
 
+        /// <summary>
+        /// LEGAL-01 for a shipped mesh: either the project generated it, or it is CC0 1.0 and the row
+        /// carries the exact download URL plus the pack the bytes came from, so the claim is auditable.
+        /// </summary>
+        public static bool IsLegalLicense(StreamingAssetDefinition def)
+        {
+            if (def == null) return false;
+            if (def.License == "Project-owned generated") return true;
+            if (def.License != "CC0 1.0") return false;
+            bool absoluteUrl = !string.IsNullOrEmpty(def.SourceUrl)
+                && (def.SourceUrl.StartsWith("http://", StringComparison.Ordinal)
+                    || def.SourceUrl.StartsWith("https://", StringComparison.Ordinal));
+            return absoluteUrl && !string.IsNullOrWhiteSpace(def.PackName);
+        }
+
         /// <summary>Verifies a parsed OBJ mesh against its manifest definition (§14.2, §14.3, LEGAL-01).</summary>
         public static ObjMeshData VerifyAssetContent(StreamingAssetDefinition def, string objText)
         {
@@ -369,8 +388,10 @@ namespace Wayfinder.World
                 throw new InvalidDataException($"{def.Id}: unsafe or non-canonical relativePath '{def.RelativePath}'");
             if (Array.IndexOf(AllowedCategories, def.Category) < 0)
                 throw new InvalidDataException($"{def.Id}: unknown category '{def.Category}'");
-            if (def.License != "Project-owned generated")
-                throw new InvalidDataException($"{def.Id}: license '{def.License}' violates LEGAL-01 ('Project-owned generated' required)");
+            if (!IsLegalLicense(def))
+                throw new InvalidDataException(
+                    $"{def.Id}: license '{def.License}' violates LEGAL-01 (a mesh is either " +
+                    "'Project-owned generated' or 'CC0 1.0' with its sourceUrl and packName recorded)");
 
             var mesh = ParseObj(objText, def.Id);
 

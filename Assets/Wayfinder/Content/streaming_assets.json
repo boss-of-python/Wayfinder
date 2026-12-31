@@ -628,24 +628,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 744,
-    "uvCount": 744,
-    "normalCount": 248,
-    "triangleCount": 248,
+    "vertexCount": 340,
+    "uvCount": 340,
+    "normalCount": 340,
+    "triangleCount": 195,
     "maxTrianglesLod0": 25000,
     "boundsMin": [
-      -6.2,
+      -5.09091,
       0.0,
-      -4.5
+      -5.09091
     ],
     "boundsMax": [
-      6.3,
-      4.85,
-      7.2
+      5.09091,
+      5.6,
+      5.09091
     ],
-    "sha256": "8baa4972667055e4342706fe77a3956f30a22dd4fb54275c5d2eed7a112f8f29",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "db08a4320fe4cf18c8682e9f28c54101e20eceb4b5db3f045ebdead83efb5ddc",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-garage.glb",
+    "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)"
   },
   {
     "id": "env.landmark.highland_observatory",
@@ -1087,24 +1089,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 672,
-    "uvCount": 672,
-    "normalCount": 224,
-    "triangleCount": 224,
+    "vertexCount": 734,
+    "uvCount": 734,
+    "normalCount": 734,
+    "triangleCount": 440,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -3.95,
+      -3.31579,
       0.0,
-      -3.2
+      -3.31579
     ],
     "boundsMax": [
-      3.95,
-      5.5,
-      4.5
+      3.31579,
+      6.3,
+      3.31579
     ],
-    "sha256": "0f4ce7356f42331994f996873175f2406f38a09f9a015d70f262c4909c45848c",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "c46139e9e0710bbccaf54fecc705782602952b29c51390ed05b03c9d42220f34",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-a.glb",
+    "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)"
   },
   {
     "id": "env.forest.fallen_log_bridge",
@@ -1492,24 +1496,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 384,
-    "uvCount": 384,
-    "normalCount": 128,
-    "triangleCount": 128,
+    "vertexCount": 728,
+    "uvCount": 728,
+    "normalCount": 728,
+    "triangleCount": 438,
     "maxTrianglesLod0": 3000,
     "boundsMin": [
-      -3.6,
+      -3.0,
       0.0,
-      -2.7
+      -3.15
     ],
     "boundsMax": [
-      3.6,
-      5.45,
-      3.8
+      3.0,
+      6.0,
+      3.15
     ],
-    "sha256": "135441fe7b271913883a143a7239aaf1a2df6dae043c7ddb49a9d31d917e73de",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "54703734e402281aab86dfe11f855e2d68fa10093c0cce1588410fc9bc2170e8",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-d.glb",
+    "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)"
   },
   {
     "id": "env.highlands.weather_radar_dome",

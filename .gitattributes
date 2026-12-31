@@ -3,3 +3,6 @@
 Assets/StreamingAssets/Models/*.obj text eol=lf
 Assets/Wayfinder/Content/*.json text eol=lf
 Docs/ASSET_MANIFEST.csv text eol=lf
+# Imported CC0 clips are binary and must never be line-ending converted: their SHA-256 is the manifest.
+Assets/Wayfinder/Resources/Audio/*.ogg binary
+Assets/Wayfinder/Resources/Audio/*.wav binary

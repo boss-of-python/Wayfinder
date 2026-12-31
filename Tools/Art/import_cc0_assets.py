@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Deterministic CC0 asset importer for Wayfinder (Phase G1).
+"""Deterministic CC0 asset importer for Wayfinder (Phase G1 meshes, Phase M5 audio).
 
-Reads ``Tools/Art/cc0_import_map.json``, normalises every staged ``.obj``/``.glb`` into a clean,
-pure-ASCII ``.obj`` with a predictable pivot, scale and orientation, then (with ``--apply``) writes
-it into the StreamingAssets tree and updates ``streaming_assets.json`` and ``Docs/ASSET_MANIFEST.csv``.
+Reads ``Tools/Art/cc0_import_map.json``. Its ``entries`` are meshes: every staged ``.obj``/``.glb`` is
+normalised into a clean, pure-ASCII ``.obj`` with a predictable pivot, scale and orientation, then (with
+``--apply``) written into the StreamingAssets tree. Its ``audio`` list is clips: each staged ``.ogg``/
+``.wav`` is header-checked against ``Assets/Wayfinder/Resources/Audio/README.txt`` and copied verbatim
+into ``Resources/Audio/<slot>``. Both halves update ``streaming_assets.json`` (meshes only) and
+``Docs/ASSET_MANIFEST.csv`` (both), and both can be satisfied by already-committed output, because CI
+has neither the packs nor network access.
 
 Design rules, all of them deliberate:
 
@@ -19,7 +23,7 @@ Usage::
     python3 Tools/Art/import_cc0_assets.py --dry-run
     python3 Tools/Art/import_cc0_assets.py --apply
     python3 Tools/Art/import_cc0_assets.py --check-manifest
-    python3 Tools/Art/import_cc0_assets.py --apply --staging /path/to/ThirdParty_Staging --json-out ...
+    python3 Tools/Art/import_cc0_assets.py --apply --staging /path/to/ThirdParty_Staging
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ import os
 import re
 import struct
 import sys
+import wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_MAP = os.path.join(ROOT, "Tools", "Art", "cc0_import_map.json")
@@ -46,6 +51,26 @@ PIVOT_MODES = ("ground_datum_y0", "axle_center")
 MAX_TEXTURE_PIXELS = 1024
 FLOAT_FORMAT = "{:.5f}"
 MANIFEST_HEADER = ["asset_id", "kind", "description", "source", "license", "provenance", "status", "notes"]
+
+# ------------------------------------------------------------------------------ audio slot contract
+#
+# The 17 slots mirror Assets/Wayfinder/Scripts/Core/AudioClipSlots.cs verbatim; drift is caught by
+# Tools/Build/test_cc0_asset_importer.py, which re-parses the C# table and compares.
+AUDIO_SLOTS = (
+    "engine_idle", "engine_load", "tire_gravel", "tire_mud", "tire_asphalt", "winch_reel",
+    "impact_thud", "ui_click", "ui_confirm", "relay_chime", "contract_complete",
+    "ambient_forest", "ambient_wetlands", "ambient_canyon", "ambient_city", "ambient_highlands",
+    "ambient_rain")
+AMBIENT_SLOTS = tuple(slot for slot in AUDIO_SLOTS if slot.startswith("ambient_"))
+AUDIO_EXTENSIONS = (".ogg", ".wav")
+# Resources/Audio/README.txt asks for the whole set to stay well under 10 MB in the APK.
+AUDIO_TOTAL_BUDGET_BYTES = 10 * 1024 * 1024
+# README.txt technical rules: one-shots 0.05-2 s, loops and ambience 10-30 s (10 s floor waived for
+# short vehicle loops, which are 2-10 s by nature), ambience stereo.
+AUDIO_ONESHOT_SECONDS = (0.05, 2.0)
+AUDIO_LOOP_SECONDS = (0.5, 30.0)
+AUDIO_MANIFEST_KIND = "Audio Clip"
+AUDIO_IGNORED_FILES = ("README.txt", ".gitkeep")
 
 
 class ImportError_(Exception):
@@ -63,6 +88,7 @@ class Mesh:
         self.normals = []        # [(x, y, z)]
         self.uvs = []            # [(u, v)]
         self.triangles = []      # [(i0, i1, i2)] into positions/normals/uvs
+        self.droppedTriangles = 0  # degenerate faces removed by normalize()
 
     @property
     def triangle_count(self):
@@ -95,8 +121,36 @@ def _rotate(x, y, z, degrees):
     return x, y, z
 
 
+def _unit(vector):
+    """Unit-length copy of a normal; a zero-length normal falls back to +Y rather than NaN."""
+    length = math.sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2])
+    if length < 1e-9:
+        return (0.0, 1.0, 0.0)
+    return (vector[0] / length, vector[1] / length, vector[2] / length)
+
+
+def _degenerate(mesh, triangle):
+    """Mirrors StreamingAssetCatalog.VerifyAssetContent: no repeated index, no zero-area face.
+
+    Kenney's exported meshes carry a handful of collapsed quads; the C# verifier rejects them, so the
+    importer drops them instead of shipping a file the build gate would refuse.
+    """
+    a, b, c = triangle
+    if a == b or b == c or a == c:
+        return True
+    p0, p1, p2 = mesh.positions[a], mesh.positions[b], mesh.positions[c]
+    ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+    wx, wy, wz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+    cx, cy, cz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+    return math.sqrt(cx * cx + cy * cy + cz * cz) < 1e-6
+
+
 def normalize(mesh, entry):
-    """Applies rotation, pivot and scale to a mesh in place, per the mapping entry."""
+    """Applies rotation, pivot and scale to a mesh in place, per the mapping entry.
+
+    Also makes the mesh legal for StreamingAssetCatalog.VerifyAssetContent: unit-length normals and no
+    degenerate triangles.
+    """
     rx, ry, rz = entry.get("rotateDeg", [0.0, 0.0, 0.0])
     if rx or ry or rz:
         mesh.positions = [_rotate(*p, (rx, ry, rz)) for p in mesh.positions]
@@ -118,6 +172,12 @@ def normalize(mesh, entry):
     scale = _scale_for(entry, mesh)
     if scale != 1.0:
         mesh.positions = [(p[0] * scale, p[1] * scale, p[2] * scale) for p in mesh.positions]
+
+    # Final hygiene, in the same space the C# verifier measures.
+    mesh.normals = [_unit(n) for n in mesh.normals]
+    kept = [t for t in mesh.triangles if not _degenerate(mesh, t)]
+    mesh.droppedTriangles = len(mesh.triangles) - len(kept)
+    mesh.triangles = kept
     return mesh
 
 
@@ -352,10 +412,13 @@ def read_mesh(path):
 # ------------------------------------------------------------------------------------------ writers
 
 
-def write_obj(mesh, path):
+def write_obj(mesh, path, object_name=None):
     """Writes a deterministic, pure-ASCII OBJ. Identical input always yields identical bytes."""
     lines = ["# Wayfinder normalized asset (Tools/Art/import_cc0_assets.py)",
              "# units: metres, +Y up, +Z forward"]
+    if object_name:
+        # StreamingAssetCatalog.VerifyAssetContent requires 'o' to equal the manifest asset id.
+        lines.append("o " + object_name)
     for (x, y, z) in mesh.positions:
         lines.append("v " + " ".join(FLOAT_FORMAT.format(v) for v in (x, y, z)))
     for (u, v) in mesh.uvs:
@@ -470,8 +533,276 @@ def prepare(entry, asset_ids, staging=None):
 
 def apply_entry(entry, mesh, destination_abs):
     """Writes the OBJ, then returns its hash and triangle count for the metadata updates."""
-    write_obj(mesh, destination_abs)
+    write_obj(mesh, destination_abs, object_name=entry["assetId"])
     return sha256_of(destination_abs), mesh.triangle_count
+
+
+# ------------------------------------------------------------------------------------------- audio
+
+
+def read_audio_info(path):
+    """Reads codec, channels, sample rate and duration straight from an .ogg or .wav header.
+
+    Standard library only (CI has no pip step, and ``ffprobe`` is not on the build image). The Ogg
+    reader walks the page headers for the identification packet and the final granule position, which
+    is where Vorbis and Opus both record the exact sample count.
+    """
+    suffix = os.path.splitext(path)[1].lower()
+    if suffix == ".wav":
+        with wave.open(path, "rb") as handle:
+            frames = handle.getnframes()
+            rate = handle.getframerate()
+            channels = handle.getnchannels()
+        return {"codec": "pcm", "channels": channels, "sample_rate": rate,
+                "duration": frames / float(rate) if rate else 0.0}
+    if suffix != ".ogg":
+        raise ImportError_(f"{os.path.basename(path)}: only .ogg and .wav are supported")
+
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if len(data) < 28 or data[:4] != b"OggS":
+        raise ImportError_(f"{os.path.basename(path)}: not an Ogg container")
+
+    offset, packet, packet_head, last_granule = 0, b"", None, 0
+    while offset + 27 <= len(data):
+        if data[offset:offset + 4] != b"OggS":
+            raise ImportError_(f"{os.path.basename(path)}: bad Ogg page at byte {offset}")
+        granule, = struct.unpack("<q", data[offset + 6:offset + 14])
+        if granule > 0:
+            last_granule = granule
+        segment_count = data[offset + 26]
+        segments = data[offset + 27:offset + 27 + segment_count]
+        body_start = offset + 27 + segment_count
+        body = data[body_start:body_start + sum(segments)]
+        if packet_head is None:
+            cursor = 0
+            for size in segments:
+                packet += body[cursor:cursor + size]
+                cursor += size
+                if size < 255:
+                    packet_head, packet = packet, b""
+                    break
+        offset = body_start + sum(segments)
+
+    if packet_head is None:
+        raise ImportError_(f"{os.path.basename(path)}: no Ogg identification packet")
+    if packet_head.startswith(b"\x01vorbis"):
+        channels = packet_head[11]
+        sample_rate, = struct.unpack("<I", packet_head[12:16])
+        codec = "vorbis"
+    elif packet_head.startswith(b"OpusHead"):
+        channels = packet_head[9]
+        sample_rate = 48000                     # Opus granule positions are always 48 kHz based
+        codec = "opus"
+    else:
+        raise ImportError_(f"{os.path.basename(path)}: unsupported Ogg codec "
+                           f"({packet_head[:8].hex()}); Vorbis or Opus required")
+    return {"codec": codec, "channels": channels, "sample_rate": sample_rate,
+            "duration": last_granule / float(sample_rate) if sample_rate else 0.0}
+
+
+def load_audio_map(path=DEFAULT_MAP, staging=None):
+    """Returns the enabled entries of the mapping file's ``audio`` list."""
+    if not os.path.exists(path):
+        raise ImportError_(f"mapping file not found: {os.path.relpath(path, ROOT)}")
+    with open(path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    raw_entries = data.get("audio", []) if isinstance(data, dict) else []
+    if not isinstance(raw_entries, list):
+        raise ImportError_("mapping 'audio' must be a list")
+    resolved = []
+    for raw in raw_entries:
+        if raw is None:
+            continue
+        entry = dict(raw)
+        entry.setdefault("enabled", True)
+        if not entry.get("enabled", True):
+            continue
+        entry["_stagingRoot"] = staging or entry.get("stagingDir") or DEFAULT_STAGING
+        resolved.append(entry)
+    return resolved
+
+
+def audio_asset_id(entry):
+    return "audio." + entry["slot"]
+
+
+def validate_audio_entry(entry):
+    """The audio equivalent of ``validate_entry``: slot, licence, URL and file type, before any copy."""
+    slot = (entry.get("slot") or "").strip()
+    if not slot:
+        raise ImportError_("an audio entry is missing 'slot'")
+    if slot not in AUDIO_SLOTS:
+        raise ImportError_(f"audio slot '{slot}' is not one of the {len(AUDIO_SLOTS)} slots in "
+                           f"AudioClipSlots.cs")
+
+    license_text = (entry.get("license") or "").strip()
+    if license_text != ALLOWED_LICENSE:
+        raise ImportError_(
+            f"audio.{slot}: license '{license_text or '(missing)'}' rejected — only "
+            f"'{ALLOWED_LICENSE}' may cover shipped art (LEGAL-01)")
+
+    source_url = (entry.get("sourceUrl") or "").strip()
+    if not source_url.startswith(("http://", "https://")):
+        raise ImportError_(f"audio.{slot}: sourceUrl must be an absolute http(s) URL")
+
+    source_path = (entry.get("sourcePath") or "").strip()
+    if not source_path:
+        raise ImportError_(f"audio.{slot}: missing sourcePath")
+    if os.path.splitext(source_path)[1].lower() not in AUDIO_EXTENSIONS:
+        raise ImportError_(f"audio.{slot}: sourcePath must be "
+                           f"{' or '.join(AUDIO_EXTENSIONS)}")
+    return slot
+
+
+def audio_destination(entry, audio_dir=None):
+    folder = audio_dir or os.path.join(ROOT, "Assets", "Wayfinder", "Resources", "Audio")
+    suffix = os.path.splitext(entry["sourcePath"])[1].lower()
+    return os.path.join(folder, entry["slot"] + suffix)
+
+
+def prepare_audio(entry, staging=None, audio_dir=None):
+    """Validates one audio entry and reads its header. Returns (entry, info, destination path)."""
+    slot = validate_audio_entry(entry)
+    staging_root = staging or entry["_stagingRoot"]
+    source = entry["sourcePath"]
+    source_abs = source if os.path.isabs(source) else os.path.join(staging_root, source)
+    if not os.path.exists(source_abs):
+        raise ImportError_(f"audio.{slot}: staged source not found at "
+                           f"{os.path.relpath(source_abs, ROOT)}")
+    info = read_audio_info(source_abs)
+
+    loop = bool(entry.get("loop", False))
+    low, high = AUDIO_LOOP_SECONDS if loop else AUDIO_ONESHOT_SECONDS
+    if not low <= info["duration"] <= high:
+        raise ImportError_(f"audio.{slot}: {info['duration']:.2f} s is outside the "
+                           f"{low}-{high} s {'loop' if loop else 'one-shot'} window (Resources/Audio/README.txt)")
+    if slot in AMBIENT_SLOTS and info["channels"] < 2:
+        raise ImportError_(f"audio.{slot}: ambience beds must be stereo (README.txt), got "
+                           f"{info['channels']} channel(s)")
+    return entry, info, audio_destination(entry, audio_dir)
+
+
+def apply_audio(entry, info, destination_abs):
+    """Copies the staged bytes verbatim (no re-encode, so the SHA-256 is the pack's own bytes)."""
+    staging_root = entry["_stagingRoot"]
+    source = entry["sourcePath"]
+    source_abs = source if os.path.isabs(source) else os.path.join(staging_root, source)
+    os.makedirs(os.path.dirname(destination_abs), exist_ok=True)
+    for suffix in AUDIO_EXTENSIONS:              # one file per slot: drop a stale other-format clip
+        stale = os.path.splitext(destination_abs)[0] + suffix
+        if stale != destination_abs and os.path.exists(stale):
+            os.remove(stale)
+    with open(source_abs, "rb") as handle:
+        payload = handle.read()
+    with open(destination_abs, "wb") as handle:
+        handle.write(payload)
+    return sha256_bytes(payload)
+
+
+def describe_audio(info):
+    """Human-readable provenance: duration, rate, channel layout and codec."""
+    layout = "mono" if info["channels"] == 1 else ("stereo" if info["channels"] == 2
+                                                   else f"{info['channels']}ch")
+    return (f"{info['duration']:.2f} s · {info['sample_rate'] / 1000.0:.1f} kHz {layout} · "
+            f"{info['codec']}")
+
+
+def upsert_audio_manifest(path, entry, sha256, info, destination_rel):
+    """Writes the audio row: exact URL, CC0 1.0, header facts and the SHA-256 of the copied bytes."""
+    return _manifest_upsert(path, audio_asset_id(entry), {
+        "kind": AUDIO_MANIFEST_KIND,
+        "description": entry.get("description") or entry["slot"],
+        "source": entry["sourceUrl"],
+        "license": ALLOWED_LICENSE,
+        "provenance": f"{entry.get('packName', 'CC0 pack')} · {describe_audio(info)} · sha256 {sha256}",
+        "status": "Imported",
+        "notes": destination_rel,
+    })
+
+
+def audio_imported(entry, manifest_path=DEFAULT_MANIFEST, audio_dir=None):
+    """True when the slot is already shipped with exactly these bytes and this source URL.
+
+    Lets ``--dry-run`` (and CI, which has no staging directory and no network) validate the committed
+    state instead of demanding the pack it was imported from.
+    """
+    destination = audio_destination(entry, audio_dir)
+    if not os.path.exists(destination):
+        return False
+    rows, _ = load_manifest(manifest_path)
+    asset_id = audio_asset_id(entry)
+    digest = sha256_of(destination)
+    for row in rows:
+        if row.get("asset_id") != asset_id:
+            continue
+        blob = " ".join(str(value or "") for value in row.values())
+        if (row.get("license") == ALLOWED_LICENSE
+                and row.get("source") == entry["sourceUrl"]
+                and digest in blob):
+            return True
+    return False
+
+
+def check_audio(manifest_path=DEFAULT_MANIFEST, audio_dir=None):
+    """Verifies the shipped audio: known slots, one file per slot, manifest row, hash, total size."""
+    folder = audio_dir or os.path.join(ROOT, "Assets", "Wayfinder", "Resources", "Audio")
+    problems = []
+    rows, _ = load_manifest(manifest_path)
+    rows_by_id = {row.get("asset_id"): row for row in rows}
+
+    shipped = {}
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            if name in AUDIO_IGNORED_FILES or name.endswith(".meta"):
+                continue
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            slot, suffix = os.path.splitext(name)
+            if suffix.lower() not in AUDIO_EXTENSIONS:
+                problems.append(f"audio: '{name}' is not an .ogg/.wav clip")
+                continue
+            if slot not in AUDIO_SLOTS:
+                problems.append(f"audio: '{name}' does not match a slot in AudioClipSlots.cs")
+                continue
+            if slot in shipped:
+                problems.append(f"audio: two files claim slot '{slot}' "
+                                f"({os.path.basename(shipped[slot])}, {name})")
+                continue
+            shipped[slot] = path
+
+    total = 0
+    for slot, path in shipped.items():
+        name = os.path.basename(path)
+        total += os.path.getsize(path)
+        asset_id = "audio." + slot
+        row = rows_by_id.get(asset_id)
+        digest = sha256_of(path)
+        if row is None:
+            problems.append(f"{asset_id}: shipped {name} has no ASSET_MANIFEST.csv row")
+            continue
+        if row.get("license") != ALLOWED_LICENSE:
+            problems.append(f"{asset_id}: license must be exactly '{ALLOWED_LICENSE}' (LEGAL-01)")
+        if not (row.get("source") or "").startswith(("http://", "https://")):
+            problems.append(f"{asset_id}: a CC0 audio row needs its exact download URL as source")
+        if digest not in " ".join(str(value or "") for value in row.values()):
+            problems.append(f"{asset_id}: sha256 {digest[:12]}… does not match the manifest row")
+        try:
+            read_audio_info(path)
+        except ImportError_ as exc:
+            problems.append(f"{asset_id}: {exc}")
+
+    broken = [row.get("asset_id") for row in rows
+              if row.get("kind") == AUDIO_MANIFEST_KIND
+              and (row.get("asset_id") or "").replace("audio.", "") not in shipped]
+    for asset_id in broken:
+        problems.append(f"{asset_id}: manifest row has no clip in Resources/Audio/")
+
+    if total > AUDIO_TOTAL_BUDGET_BYTES:
+        problems.append(f"audio: {total / 1024.0 / 1024.0:.2f} MB exceeds the "
+                        f"{AUDIO_TOTAL_BUDGET_BYTES / 1024 / 1024:.0f} MB APK budget")
+    return problems
 
 
 # --------------------------------------------------------------------------------- metadata updates
@@ -515,10 +846,9 @@ def load_manifest(path):
     return rows, header
 
 
-def upsert_manifest(path, entry, sha256, triangles):
-    """Adds or refreshes one row. Rows that already exist keep their original description."""
+def _manifest_upsert(path, asset_id, values):
+    """Adds or refreshes one manifest row in place, keeping every other row byte-for-byte."""
     rows, header = load_manifest(path)
-    asset_id = entry["assetId"]
     row = None
     for existing in rows:
         if existing.get("asset_id") == asset_id:
@@ -527,8 +857,20 @@ def upsert_manifest(path, entry, sha256, triangles):
     if row is None:
         row = {"asset_id": asset_id}
         rows.append(row)
-    row.update({
-        "asset_id": asset_id,
+    row.update(values)
+    row["asset_id"] = asset_id
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=header, lineterminator="\n")
+        writer.writeheader()
+        for existing in rows:
+            writer.writerow({key: existing.get(key, "") for key in header})
+    return rows
+
+
+def upsert_manifest(path, entry, sha256, triangles):
+    """Adds or refreshes one row. Rows that already exist keep their original description."""
+    return _manifest_upsert(path, entry["assetId"], {
         "kind": entry.get("kind", "Model"),
         "description": entry.get("description") or entry.get("packName", ""),
         "source": entry["sourceUrl"],
@@ -537,13 +879,6 @@ def upsert_manifest(path, entry, sha256, triangles):
         "status": "Imported",
         "notes": entry.get("sourcePath", ""),
     })
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=header, lineterminator="\n")
-        writer.writeheader()
-        for existing in rows:
-            writer.writerow({key: existing.get(key, "") for key in header})
-    return rows
 
 
 HASH_RE = re.compile(r"\b[0-9a-f]{64}\b")
@@ -620,24 +955,64 @@ def verify_manifest_hashes(manifest_path, streaming_json, assets_root=None):
 # ------------------------------------------------------------------------------------------------ main
 
 
+def model_imported(entry, streaming_json=DEFAULT_STREAMING_JSON):
+    """True when the asset already carries this exact CC0 import (URL, pack and file hash).
+
+    The repository commits the imported results, not the packs, so CI has neither a staging directory
+    nor network access. ``--dry-run`` therefore validates committed state instead of failing on a
+    staging path that only exists on the machine that ran the import.
+    """
+    destination = entry.get("destination")
+    if not destination:
+        return False
+    destination_abs = destination if os.path.isabs(destination) else os.path.join(ROOT, destination)
+    if not os.path.exists(destination_abs) or not os.path.exists(streaming_json):
+        return False
+    with open(streaming_json, "r", encoding="utf-8") as handle:
+        rows = {row.get("id"): row for row in json.load(handle) if isinstance(row, dict)}
+    row = rows.get(entry.get("assetId"))
+    if row is None:
+        return False
+    return (row.get("license") == ALLOWED_LICENSE
+            and row.get("sourceUrl") == entry.get("sourceUrl")
+            and row.get("packName") == entry.get("packName", "")
+            and row.get("sha256") == sha256_of(destination_abs))
+
+
 def run(apply=False, map_path=DEFAULT_MAP, streaming_json=DEFAULT_STREAMING_JSON,
-        manifest=DEFAULT_MANIFEST, staging=None, assets=None):
+        manifest=DEFAULT_MANIFEST, staging=None, assets=None, audio_dir=None):
     """Runs the whole pipeline and returns a report dict. ``apply=False`` is a full dry run."""
     entries = load_map(map_path, staging)
+    audio_entries = load_audio_map(map_path, staging)
     asset_ids = None
     if os.path.exists(streaming_json):
         with open(streaming_json, "r", encoding="utf-8") as handle:
             asset_ids = {row.get("id") for row in json.load(handle) if isinstance(row, dict)}
 
-    report = {"applied": [], "validated": [], "skipped": [], "errors": []}
+    report = {"applied": [], "validated": [], "skipped": [], "errors": [],
+              "satisfied": [], "audioApplied": [], "audioValidated": [], "audioSatisfied": [],
+              "droppedTriangles": {}}
     updates = {}
     for entry in entries:
         try:
+            asset_id = validate_entry(entry, asset_ids)
+            source = entry["sourcePath"]
+            source_abs = source if os.path.isabs(source) else os.path.join(
+                staging or entry["_stagingRoot"], source)
+            if not os.path.exists(source_abs):
+                if model_imported(entry, streaming_json):
+                    report["validated"].append(asset_id)
+                    report["satisfied"].append(asset_id)
+                    continue
+                raise ImportError_(f"{asset_id}: staged source not found at "
+                                   f"{os.path.relpath(source_abs, ROOT)}")
             entry, mesh, destination = prepare(entry, asset_ids, staging)
             report["validated"].append(entry["assetId"])
             if not apply:
                 continue
             sha256, triangles = apply_entry(entry, mesh, destination)
+            if mesh.droppedTriangles:
+                report["droppedTriangles"][entry["assetId"]] = mesh.droppedTriangles
             lo, hi = mesh.bounds()
             updates[entry["assetId"]] = {
                 "sha256": sha256,
@@ -658,6 +1033,30 @@ def run(apply=False, map_path=DEFAULT_MAP, streaming_json=DEFAULT_STREAMING_JSON
 
     if apply and updates and os.path.exists(streaming_json):
         update_streaming_assets(streaming_json, updates)
+
+    for entry in audio_entries:
+        try:
+            slot = validate_audio_entry(entry)
+            source = entry["sourcePath"]
+            source_abs = source if os.path.isabs(source) else os.path.join(
+                staging or entry["_stagingRoot"], source)
+            if not os.path.exists(source_abs):
+                if audio_imported(entry, manifest, audio_dir):
+                    report["audioValidated"].append(slot)
+                    report["audioSatisfied"].append(slot)
+                    continue
+                raise ImportError_(f"audio.{slot}: staged source not found at "
+                                   f"{os.path.relpath(source_abs, ROOT)}")
+            entry, info, destination = prepare_audio(entry, staging, audio_dir)
+            report["audioValidated"].append(slot)
+            if not apply:
+                continue
+            sha256 = apply_audio(entry, info, destination)
+            destination_rel = os.path.relpath(destination, ROOT).replace(os.sep, "/")
+            upsert_audio_manifest(manifest, entry, sha256, info, destination_rel)
+            report["audioApplied"].append(slot)
+        except ImportError_ as exc:
+            report["errors"].append(str(exc))
     return report
 
 
@@ -670,10 +1069,13 @@ def main(argv=None):
     parser.add_argument("--map", default=DEFAULT_MAP)
     parser.add_argument("--streaming-json", default=DEFAULT_STREAMING_JSON)
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
+    parser.add_argument("--audio-dir", default=None,
+                        help="Resources/Audio directory (defaults to the shipped one)")
     args = parser.parse_args(argv)
 
     if args.check_manifest:
         problems = check_manifest(args.manifest) + verify_manifest_hashes(args.manifest, args.streaming_json)
+        problems += check_audio(args.manifest, args.audio_dir)
         for problem in problems:
             print(f"manifest: {problem}")
         print(f"check-manifest: {'FAILED' if problems else 'OK'} ({len(problems)} problem(s))")
@@ -681,16 +1083,29 @@ def main(argv=None):
 
     apply = args.apply and not args.dry_run
     report = run(apply=apply, map_path=args.map, streaming_json=args.streaming_json,
-                 manifest=args.manifest, staging=args.staging)
+                 manifest=args.manifest, staging=args.staging, audio_dir=args.audio_dir)
 
     for asset_id in report["validated"]:
-        print(f"validated  {asset_id}")
+        if asset_id not in report["satisfied"]:
+            print(f"validated  {asset_id}")
+    for asset_id in report["satisfied"]:
+        print(f"satisfied  {asset_id} (already imported, pack not staged)")
     for asset_id in report["applied"]:
         print(f"imported   {asset_id}")
+    for slot in report["audioValidated"]:
+        if slot not in report["audioSatisfied"]:
+            print(f"validated  audio.{slot}")
+    for slot in report["audioSatisfied"]:
+        print(f"satisfied  audio.{slot} (already imported, pack not staged)")
+    for slot in report["audioApplied"]:
+        print(f"imported   audio.{slot}")
+    for asset_id, dropped in report["droppedTriangles"].items():
+        print(f"cleaned    {asset_id}: dropped {dropped} degenerate triangle(s)")
     for error in report["errors"]:
         print(f"error      {error}")
     mode = "apply" if apply else "dry-run"
-    print(f"{mode}: {len(report['validated'])} validated, {len(report['applied'])} written, "
+    print(f"{mode}: {len(report['validated'])} + {len(report['audioValidated'])} validated, "
+          f"{len(report['applied'])} + {len(report['audioApplied'])} written, "
           f"{len(report['errors'])} error(s)")
     return 1 if report["errors"] else 0
 

@@ -4,8 +4,10 @@
 Everything here is standard library plus a synthetic mesh: no network, no blender, no CC0 pack.
 """
 
+import csv
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -280,12 +282,24 @@ class ObjTests(unittest.TestCase):
         self.assertEqual([], report["errors"])
         self.assertEqual([], report["validated"])
 
-    def test_repository_map_is_disabled_and_clean(self):
+    def test_repository_map_is_fully_imported_and_clean(self):
+        """Phase M5: the map ships enabled entries, and the committed output satisfies every one.
+
+        CI has no staging directory and no network, so a dry run must validate the *committed* state:
+        the asset id, the source URL, the pack name and the SHA-256 on disk all have to agree.
+        """
         mapping = importer.load_map(importer.DEFAULT_MAP)
-        self.assertEqual([], mapping, "every entry ships disabled until a CC0 pack is staged")
+        self.assertEqual(3, len(mapping), "the three Kenney structures are imported by M5")
+        self.assertEqual({"env.hub.outpost_garage", "env.forest.ranger_cabin", "env.highlands.alpine_shelter"},
+                         {entry["assetId"] for entry in mapping})
+        for entry in mapping:
+            self.assertEqual("CC0 1.0", entry["license"])
+            self.assertTrue(entry["sourceUrl"].startswith("https://github.com/KenneyNL/"))
+
         report = importer.run(apply=False)
         self.assertEqual([], report["errors"])
         self.assertEqual([], report["applied"])
+        self.assertEqual(sorted(entry["assetId"] for entry in mapping), sorted(report["validated"]))
 
     def test_invalid_entry_reports_an_error_without_raising(self):
         mapping = os.path.join(self.tmp, "map.json")
@@ -419,6 +433,313 @@ class ObjTests(unittest.TestCase):
         problems = importer.verify_manifest_hashes(
             manifest, streaming, assets_root=os.path.join(self.tmp, "StreamingAssets"))
         self.assertTrue(any("sha256" in problem for problem in problems))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+# ----------------------------------------------------------------------------------------------- audio
+
+
+def ogg_page(payload, granule=0, header_type=0, sequence=0):
+    """Builds one legal Ogg page (no CRC verification: the importer reads headers only)."""
+    segments = []
+    remaining = len(payload)
+    while remaining >= 255:
+        segments.append(255)
+        remaining -= 255
+    segments.append(remaining)
+    header = (b"OggS" + bytes([0, header_type]) + struct.pack("<q", granule)
+              + struct.pack("<I", 1) + struct.pack("<I", sequence)
+              + b"\x00\x00\x00\x00" + bytes([len(segments)]) + bytes(segments))
+    return header + payload
+
+
+def vorbis_id_packet(sample_rate=44100, channels=2):
+    return (b"\x01vorbis" + struct.pack("<I", 0) + bytes([channels]) + struct.pack("<I", sample_rate)
+            + struct.pack("<i", -1) + struct.pack("<i", 128000) + struct.pack("<i", -1)
+            + bytes([0xB8]) + b"\x01")
+
+
+def opus_id_packet(channels=2, sample_rate=48000):
+    return (b"OpusHead" + bytes([1, channels]) + struct.pack("<H", 312) + struct.pack("<I", sample_rate)
+            + struct.pack("<h", 0) + bytes([0]))
+
+
+def build_ogg(seconds=1.0, sample_rate=44100, channels=2, opus=False):
+    frames = int(seconds * sample_rate)
+    head = opus_id_packet(channels) if opus else vorbis_id_packet(sample_rate, channels)
+    return (ogg_page(head, granule=0, header_type=0x02, sequence=0)
+            + ogg_page(b"\x00" * 8, granule=frames, header_type=0x04, sequence=1))
+
+
+def build_wav(seconds=1.0, sample_rate=22050, channels=1):
+    import io
+    import wave as wave_module
+    buffer = io.BytesIO()
+    with wave_module.open(buffer, "wb") as handle:
+        handle.setnchannels(channels)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(b"\x00\x00" * int(seconds * sample_rate) * channels)
+    return buffer.getvalue()
+
+
+class AudioTests(unittest.TestCase):
+    """Phase M5: the CC0 audio half of the importer (Resources/Audio/README.txt is the contract)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wd-cc0-audio-")
+        self.audio_dir = os.path.join(self.tmp, "Audio")
+        os.makedirs(self.audio_dir, exist_ok=True)
+        self.manifest = os.path.join(self.tmp, "ASSET_MANIFEST.csv")
+
+    def entry(self, **overrides):
+        base = {
+            "slot": "ui_click",
+            "license": "CC0 1.0",
+            "sourceUrl": "https://example.invalid/pack/click.ogg",
+            "sourcePath": "pack/click.ogg",
+            "packName": "Example · Pack (assets CC0 1.0)",
+            "loop": False,
+            "description": "Generic button tap",
+        }
+        base.update(overrides)
+        base["_stagingRoot"] = self.tmp
+        return base
+
+    def stage(self, payload, relative="pack/click.ogg"):
+        path = os.path.join(self.tmp, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(payload)
+        return path
+
+    def mapping(self, *entries):
+        path = os.path.join(self.tmp, "map.json")
+        write(path, json.dumps({"entries": [], "audio": list(entries)}))
+        return path
+
+    # ------------------------------------------------------------------------------- header reading
+
+    def test_vorbis_header_reports_rate_channels_and_duration(self):
+        path = self.stage(build_ogg(seconds=7.5, sample_rate=44100, channels=2))
+        info = importer.read_audio_info(path)
+        self.assertEqual("vorbis", info["codec"])
+        self.assertEqual(44100, info["sample_rate"])
+        self.assertEqual(2, info["channels"])
+        self.assertAlmostEqual(7.5, info["duration"], places=2)
+
+    def test_opus_header_uses_its_48khz_granule_clock(self):
+        path = self.stage(build_ogg(seconds=3.0, sample_rate=48000, opus=True))
+        info = importer.read_audio_info(path)
+        self.assertEqual("opus", info["codec"])
+        self.assertEqual(48000, info["sample_rate"])
+        self.assertAlmostEqual(3.0, info["duration"], places=2)
+
+    def test_wav_header_is_read_with_the_standard_library(self):
+        path = self.stage(build_wav(seconds=0.5), "pack/click.wav")
+        info = importer.read_audio_info(path)
+        self.assertEqual("pcm", info["codec"])
+        self.assertEqual(22050, info["sample_rate"])
+        self.assertEqual(1, info["channels"])
+        self.assertAlmostEqual(0.5, info["duration"], places=2)
+
+    def test_a_non_ogg_file_is_rejected(self):
+        path = self.stage(b"not an ogg stream at all, just text padding to length")
+        with self.assertRaises(importer.ImportError_):
+            importer.read_audio_info(path)
+
+    # ------------------------------------------------------------------------------------ validation
+
+    def test_unknown_slot_is_rejected(self):
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.validate_audio_entry(self.entry(slot="menu_blip"))
+        self.assertIn("not one of the 17 slots", str(caught.exception))
+
+    def test_cc_by_audio_is_rejected(self):
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.validate_audio_entry(self.entry(license="CC-BY 4.0"))
+        self.assertIn("rejected", str(caught.exception))
+
+    def test_audio_source_url_must_be_absolute(self):
+        with self.assertRaises(importer.ImportError_):
+            importer.validate_audio_entry(self.entry(sourceUrl="packs/click.ogg"))
+
+    def test_only_ogg_or_wav_is_accepted(self):
+        with self.assertRaises(importer.ImportError_):
+            importer.validate_audio_entry(self.entry(sourcePath="pack/click.mp3"))
+
+    def test_one_shot_outside_the_two_second_window_is_rejected(self):
+        self.stage(build_ogg(seconds=5.0))
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.prepare_audio(self.entry(), staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertIn("one-shot window", str(caught.exception))
+
+    def test_a_marked_loop_uses_the_loop_window(self):
+        self.stage(build_ogg(seconds=6.0))
+        entry = self.entry(slot="engine_idle", loop=True)
+        prepared, info, _ = importer.prepare_audio(entry, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertAlmostEqual(6.0, info["duration"], places=2)
+        self.assertEqual("engine_idle", prepared["slot"])
+
+    def test_a_loop_longer_than_thirty_seconds_is_rejected(self):
+        self.stage(build_ogg(seconds=45.0))
+        with self.assertRaises(importer.ImportError_):
+            importer.prepare_audio(self.entry(slot="engine_idle", loop=True), staging=self.tmp,
+                                   audio_dir=self.audio_dir)
+
+    def test_ambience_must_be_stereo(self):
+        self.stage(build_ogg(seconds=12.0, channels=1))
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.prepare_audio(self.entry(slot="ambient_city", loop=True), staging=self.tmp,
+                                   audio_dir=self.audio_dir)
+        self.assertIn("stereo", str(caught.exception))
+
+    def test_missing_staged_clip_is_reported(self):
+        report = importer.run(apply=False, map_path=self.mapping(self.entry()),
+                              streaming_json=os.path.join(self.tmp, "none.json"),
+                              manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertEqual(1, len(report["errors"]))
+        self.assertIn("staged source not found", report["errors"][0])
+
+    # ---------------------------------------------------------------------------------- importing
+
+    def test_apply_copies_the_clip_and_writes_a_cc0_manifest_row(self):
+        payload = build_ogg(seconds=0.2)
+        self.stage(payload)
+        report = importer.run(apply=True, map_path=self.mapping(self.entry()),
+                              streaming_json=os.path.join(self.tmp, "none.json"),
+                              manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertEqual([], report["errors"])
+        self.assertEqual(["ui_click"], report["audioApplied"])
+
+        shipped = os.path.join(self.audio_dir, "ui_click.ogg")
+        self.assertTrue(os.path.exists(shipped), "the clip is copied under its slot name")
+        with open(shipped, "rb") as handle:
+            self.assertEqual(payload, handle.read(), "bytes are copied verbatim, no re-encode")
+
+        with open(self.manifest, newline="", encoding="utf-8") as handle:
+            rows = {row["asset_id"]: row for row in csv.DictReader(handle)}
+        row = rows["audio.ui_click"]
+        self.assertEqual("Audio Clip", row["kind"])
+        self.assertEqual("CC0 1.0", row["license"])
+        self.assertEqual(self.entry()["sourceUrl"], row["source"])
+        self.assertIn(importer.sha256_of(shipped), row["provenance"])
+        self.assertTrue(row["notes"].endswith("Audio/ui_click.ogg"),
+                        "the notes column names the shipped clip, not the staging path")
+
+        self.assertEqual([], importer.check_audio(self.manifest, self.audio_dir))
+
+    def test_a_dry_run_writes_no_clip(self):
+        self.stage(build_ogg(seconds=0.2))
+        report = importer.run(apply=False, map_path=self.mapping(self.entry()),
+                              streaming_json=os.path.join(self.tmp, "none.json"),
+                              manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertEqual([], report["errors"])
+        self.assertEqual(["ui_click"], report["audioValidated"])
+        self.assertEqual([], report["audioApplied"])
+        self.assertEqual([], os.listdir(self.audio_dir))
+        self.assertFalse(os.path.exists(self.manifest))
+
+    def test_committed_state_satisfies_a_dry_run_without_the_pack(self):
+        self.stage(build_ogg(seconds=0.2))
+        importer.run(apply=True, map_path=self.mapping(self.entry()),
+                     streaming_json=os.path.join(self.tmp, "none.json"),
+                     manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        os.remove(os.path.join(self.tmp, "pack/click.ogg"))          # the pack is gone, as in CI
+
+        report = importer.run(apply=False, map_path=self.mapping(self.entry()),
+                              streaming_json=os.path.join(self.tmp, "none.json"),
+                              manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertEqual([], report["errors"])
+        self.assertEqual(["ui_click"], report["audioSatisfied"])
+
+    def test_a_changed_manifest_url_breaks_the_satisfied_state(self):
+        self.stage(build_ogg(seconds=0.2))
+        importer.run(apply=True, map_path=self.mapping(self.entry()),
+                     streaming_json=os.path.join(self.tmp, "none.json"),
+                     manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        os.remove(os.path.join(self.tmp, "pack/click.ogg"))
+
+        moved = self.entry(sourceUrl="https://example.invalid/other/click.ogg")
+        report = importer.run(apply=False, map_path=self.mapping(moved),
+                              streaming_json=os.path.join(self.tmp, "none.json"),
+                              manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertEqual(1, len(report["errors"]), "a different source URL is a different claim")
+
+    def test_a_stale_clip_with_the_other_extension_is_removed(self):
+        with open(os.path.join(self.audio_dir, "ui_click.wav"), "wb") as handle:
+            handle.write(build_wav(seconds=0.2))
+        self.stage(build_ogg(seconds=0.2))
+        importer.run(apply=True, map_path=self.mapping(self.entry()),
+                     streaming_json=os.path.join(self.tmp, "none.json"),
+                     manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        self.assertFalse(os.path.exists(os.path.join(self.audio_dir, "ui_click.wav")),
+                         "one file per slot, or Resources.Load becomes ambiguous")
+
+    # -------------------------------------------------------------------------------------- checks
+
+    def test_check_audio_flags_a_clip_without_a_manifest_row(self):
+        self.stage(build_ogg(seconds=0.2))
+        importer.run(apply=True, map_path=self.mapping(self.entry()),
+                     streaming_json=os.path.join(self.tmp, "none.json"),
+                     manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        os.remove(self.manifest)
+        problems = importer.check_audio(self.manifest, self.audio_dir)
+        self.assertTrue(any("no ASSET_MANIFEST.csv row" in problem for problem in problems))
+
+    def test_check_audio_flags_a_hash_mismatch(self):
+        self.stage(build_ogg(seconds=0.2))
+        importer.run(apply=True, map_path=self.mapping(self.entry()),
+                     streaming_json=os.path.join(self.tmp, "none.json"),
+                     manifest=self.manifest, staging=self.tmp, audio_dir=self.audio_dir)
+        with open(os.path.join(self.audio_dir, "ui_click.ogg"), "ab") as handle:
+            handle.write(b"\x00")
+        problems = importer.check_audio(self.manifest, self.audio_dir)
+        self.assertTrue(any("does not match the manifest row" in problem for problem in problems))
+
+    def test_check_audio_flags_an_unknown_slot_file(self):
+        with open(os.path.join(self.audio_dir, "menu_blip.ogg"), "wb") as handle:
+            handle.write(build_ogg(seconds=0.2))
+        problems = importer.check_audio(self.manifest, self.audio_dir)
+        self.assertTrue(any("does not match a slot" in problem for problem in problems))
+
+    def test_check_audio_flags_two_files_for_one_slot(self):
+        for suffix in (".ogg", ".wav"):
+            with open(os.path.join(self.audio_dir, "ui_click" + suffix), "wb") as handle:
+                handle.write(build_ogg(seconds=0.2))
+        problems = importer.check_audio(self.manifest, self.audio_dir)
+        self.assertTrue(any("two files claim slot" in problem for problem in problems))
+
+    def test_check_audio_flags_a_manifest_row_without_a_clip(self):
+        importer.upsert_audio_manifest(self.manifest, self.entry(), "a" * 64,
+                                       {"codec": "vorbis", "channels": 2, "sample_rate": 44100,
+                                        "duration": 0.2},
+                                       "Assets/Wayfinder/Resources/Audio/ui_click.ogg")
+        problems = importer.check_audio(self.manifest, self.audio_dir)
+        self.assertTrue(any("no clip in Resources/Audio" in problem for problem in problems))
+
+    # ------------------------------------------------------------------------- contract, not memory
+
+    def test_the_slot_table_matches_audioclipslots_cs(self):
+        source = os.path.join(ROOT, "Assets", "Wayfinder", "Scripts", "Core", "AudioClipSlots.cs")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        declared = re.findall(r'public const string \w+ = "([a-z_]+)";', text)
+        self.assertEqual(list(importer.AUDIO_SLOTS), declared,
+                         "the importer's slot table must mirror AudioClipSlots.cs exactly")
+
+    def test_the_repository_ships_only_verified_clips(self):
+        audio_dir = os.path.join(ROOT, "Assets", "Wayfinder", "Resources", "Audio")
+        problems = importer.check_audio(os.path.join(ROOT, "Docs", "ASSET_MANIFEST.csv"), audio_dir)
+        self.assertEqual([], problems)
+
+        shipped = sorted(name for name in os.listdir(audio_dir) if name.endswith((".ogg", ".wav")))
+        self.assertGreaterEqual(len(shipped), 7, "M5 imports seven CC0 clips")
+        self.assertLess(sum(os.path.getsize(os.path.join(audio_dir, name)) for name in shipped),
+                        10 * 1024 * 1024, "Resources/Audio stays well under the 10 MB APK budget")
 
 
 if __name__ == "__main__":
