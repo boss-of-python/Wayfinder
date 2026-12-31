@@ -2117,3 +2117,41 @@ Gates: headless **591/591** (+30: 17 scheduler, 13 layout), `monobehaviour_lifec
 handle ledger in the host; the "loading hold" is a text badge, not a scene gate; and no PlayMode test has
 crossed chunks repeatedly against real handles. Nothing here has been seen on a device: the 20:9 layout is
 proven by arithmetic and tests, not by a screenshot.
+
+## 2026-12-27 (30) — the two summaries the player reads: save slots, and the certificate at the end
+
+**The title screen now says what is in a save before you load it.** `SaveSlotCardModel` (pure, localized)
+turns a `SlotSummary` into one card: the active vehicle and the biome of its hub (`garage.home` is mapped
+to Forest, because that is where the home garage actually sits), the Atlas percentage, relays restored
+`3/5`, time on the road `12h 34m`, and a `[Hardcore]` badge. `SlotSummary` grew six fields — vehicle,
+hub, Atlas percent, relays, expedition clock, hardcore — all *derived* in `PeekSlot` from fields the save
+already carried, so no schema changed and an old save gains the new card as soon as its numbers can be
+read. The Atlas percentage comes from the payload's own bit grids: revealed cells counted inside the
+countable mask, with an unreadable grid reading as 0 % rather than as a finished map.
+
+**Deleting a slot is now a guarded two-tap.** `SlotDeleteGuard` arms on the first tap, deletes on a
+second tap *on the same slot*, and disarms on any other tap, on cancel, or after four seconds of unscaled
+time. Tapping a different slot moves the arm rather than deleting the first. `TitleFlowHost` feeds it
+taps and shows the localized "tap again" line on the armed card.
+
+**The end of the campaign has a receipt.** `ExpeditionCertificateModel` derives the certificate from a
+save payload alone: salvage banked, Atlas mapped, relays `3/5`, relics `7/25`, contracts, trial medals,
+vehicles `3/4` and the hardcore flag. Trial medals need par times, and par times live in `missions.json`
+rather than in the save, so the caller passes them in — everything else is a pure function of the
+payload. The Journal carries the entry (`The certificate is written when the last mission is done.`
+before Q20, `View the expedition certificate` after it) and the Q20 completion banner opens the same
+card. **There is no separate credits scene in the slice**, so the Journal and that banner are the finale
+surfaces.
+
+**A user-facing bug fell out of this:** unlocking a vehicle announced itself with its localization key
+(`vehicle.mule.m2.name`). The four `vehicle.*.name` keys now exist in both tables and the notice reads
+the name.
+
+Gates: headless **614/614** (+23: `TitleAndFinaleSummaryTests`), `unity_type_check` OK over every
+assembly (the new title-screen wiring is type-checked, not just parsed), `monobehaviour_lifecycle_check`
+clean, `validate_content.py` 0 errors / 0 warnings with **221 EN and 221 ES** keys,
+`generate_streaming_assets.py --verify` 60/60 (19 881 triangles), `import_cc0_assets.py --check-manifest`
+0 problems, `run_all_checks.py` 9/9. New: `Docs/RELEASE_READINESS.md`.
+**Unverified:** the cards, the badge, the guard and the certificate have never been on a screen — they
+are proven by tests and by `unity_type_check`, and `Docs/DEVICE_CHECKLIST.md` §6 now asks for the Spanish
+walkthrough on the device.
