@@ -83,6 +83,23 @@ namespace Wayfinder.Platform
         public MainlandRouteGraph Routes { get; private set; }
         public WorldScatterSurface ScatterSurface { get; private set; }
 
+        /// <summary>
+        /// KI-037: the frame budget that turns "this chunk should activate" into "this chunk activates this
+        /// frame, the rest queue". One chunk build per frame once the world is up, four while the starting
+        /// 3 × 3 fills in. Created in <see cref="Initialize"/> (never in a field initializer — KI-056).
+        /// </summary>
+        public ChunkBuildScheduler BuildScheduler { get; private set; }
+
+        /// <summary>
+        /// KI-037: true while the chunk the player is standing in is still waiting for its mesh. The HUD asks
+        /// this once per refresh to show a loading badge instead of leaving a freeze unexplained.
+        /// </summary>
+        public bool CurrentChunkPending { get; private set; }
+
+        // Reused every frame: draining the scheduler must not allocate (KI-037).
+        readonly List<ChunkCoord> _pendingActivations = new List<ChunkCoord>(ChunkBuildScheduler.DefaultCapacity);
+        int _builtThisFrame = -1;
+
         readonly NoiseField _noise = new NoiseField();
         readonly Dictionary<(int x, int z), GameObject> _activeObjects = new Dictionary<(int, int), GameObject>();
         IReadOnlyDictionary<string, StreamingAssetDefinition> _catalog;
@@ -95,6 +112,9 @@ namespace Wayfinder.Platform
             IReadOnlyDictionary<string, StreamingAssetDefinition> catalog = null)
         {
             Planner = new ChunkStreamPlanner();
+            BuildScheduler = new ChunkBuildScheduler();
+            _pendingActivations.Clear();
+            CurrentChunkPending = false;
             Routes = routes ?? new MainlandRouteGraph();
             TerrainCorridors.Bind(Routes);   // Phase E2: grade relief away from authored roads before baking
             ScatterSurface = new WorldScatterSurface(Routes, reservedSockets, _noise);
@@ -121,10 +141,34 @@ namespace Wayfinder.Platform
                 StepAt(FollowTarget.position.x, FollowTarget.position.z, v.x, v.z);
             }
 
+            // KI-037: build at most MaxChunksPerFrame chunk meshes per frame. Without this, every chunk the
+            // planner activates in one step was baked in that same step, which is the frame hitch a player
+            // felt crossing a chunk border.
+            DrainChunkBuilds();
+
             // Phase F3: build at most MaxPropsSpawnedPerFrame props, so a chunk streaming in is spread over a
             // few frames instead of one stutter.
             if (_spawnQueue != null && _spawnQueue.Pending > 0) _spawnQueue.Drain();
         }
+
+        /// <summary>
+        /// KI-037: executes up to the scheduler's per-frame budget. Chunks whose build was cancelled while it
+        /// waited are dropped by the scheduler itself, so this loop never builds a chunk the planner no longer
+        /// wants; every chunk it does build is reported back to the planner as active.
+        /// </summary>
+        void DrainChunkBuilds()
+        {
+            if (BuildScheduler == null || Planner == null) return;
+            int built = BuildScheduler.Drain(_pendingActivations);
+            _builtThisFrame = built;
+            for (int i = 0; i < _pendingActivations.Count; i++)
+            {
+                var coord = _pendingActivations[i];
+                SpawnChunk(coord.X, coord.Z);
+                Planner.MarkActive(coord.X, coord.Z);
+            }
+        }
+
 
         public void StepAt(float worldX, float worldZ, float velX = 0f, float velZ = 0f)
         {
@@ -135,21 +179,40 @@ namespace Wayfinder.Platform
                 switch (cmd.Kind)
                 {
                     case StreamCommandKind.Request:
+                        // Data is procedural here, so it is ready the moment it is asked for. The *build* is
+                        // what costs a frame, and that is what the scheduler below spreads out (KI-037).
                         Planner.MarkDataReady(cmd.ChunkX, cmd.ChunkZ);
                         break;
                     case StreamCommandKind.Activate:
-                        SpawnChunk(cmd.ChunkX, cmd.ChunkZ);
-                        Planner.MarkActive(cmd.ChunkX, cmd.ChunkZ);
+                        QueueChunkBuild(cmd.ChunkX, cmd.ChunkZ, worldX, worldZ);
                         break;
                     case StreamCommandKind.Deactivate:
+                        BuildScheduler?.Cancel(new ChunkCoord(cmd.ChunkX, cmd.ChunkZ));
                         DespawnChunk(cmd.ChunkX, cmd.ChunkZ);
                         Planner.MarkDeactivated(cmd.ChunkX, cmd.ChunkZ, out _);
                         break;
                     case StreamCommandKind.Cancel:
+                        BuildScheduler?.Cancel(new ChunkCoord(cmd.ChunkX, cmd.ChunkZ));
                         DespawnChunk(cmd.ChunkX, cmd.ChunkZ);
                         break;
                 }
             }
+            CurrentChunkPending = BuildScheduler != null &&
+                Planner != null &&
+                BuildScheduler.IsCurrentChunkPending(Planner.CurrentChunk);
+        }
+
+        /// <summary>
+        /// KI-037: queues one chunk build, ordered by how far the vehicle is from the chunk's centre so the
+        /// chunk under or just ahead of the wheels is built first.
+        /// </summary>
+        void QueueChunkBuild(int cx, int cz, float worldX, float worldZ)
+        {
+            if (BuildScheduler == null) return;
+            float centreX = cx * WorldConstants.ChunkSizeMeters + WorldConstants.ChunkSizeMeters * 0.5f;
+            float centreZ = cz * WorldConstants.ChunkSizeMeters + WorldConstants.ChunkSizeMeters * 0.5f;
+            float dx = centreX - worldX, dz = centreZ - worldZ;
+            BuildScheduler.Enqueue(new ChunkCoord(cx, cz), (float)System.Math.Sqrt(dx * dx + dz * dz));
         }
 
         int _solidCollidersInChunk;

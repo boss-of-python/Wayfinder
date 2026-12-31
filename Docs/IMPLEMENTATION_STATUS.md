@@ -2085,3 +2085,35 @@ Gates: `generate_streaming_assets.py --verify` **60/60** (19,881 triangles, SHA-
 **Unverified on device:** nobody has seen these twelve imports or the five rebuilt landmarks in a build,
 `ThirdParty_Staging/` is deleted so CI validates the committed `.obj` files rather than a re-import, and
 texture look (Kenney's flat colormaps against the project's PBR ground) is still an owner screenshot.
+
+## 2026-12-27 (29) — KI-037: chunk builds are time-sliced, and the HUD fits a 20:9 phone
+
+**Chunk builds now cost a frame each, in the order the player meets them.** `WorldStreamer` used to build
+every chunk the planner activated in the frame it asked for: `SpawnChunk` creates a heightfield mesh, a
+`MeshCollider`, a biome material, a surface label and a prop field event, so crossing a corner could build
+four chunks in one frame on a mid-range phone. The new `World/ChunkBuildScheduler.cs` is engine-free and
+owns the queue: it dedupes repeated requests, inserts nearest-to-the-wheels first, hands out at most one
+chunk per frame (`MaxChunksPerFrame`), and allows four on the single warm-up drain so the starting 3 × 3
+area still populates immediately. `Activate` queues instead of building, `Deactivate` and `Cancel` drop the
+queued build, and `Update` drains into the old `SpawnChunk` + `Planner.MarkActive` path before the existing
+12-props-per-frame `PropSpawnQueue`, so props keep their own budget. `Drain` takes a caller-owned list —
+zero per-frame allocations — and the mesh is still destroyed through `Destroy(mesh)` on unload.
+
+**The HUD is placed by rules, not by fixed anchors.** `Presentation/HudLayoutRules.cs` is pure arithmetic:
+`Insets` turns `Screen.safeArea` into four clamped insets, `Layout` produces seven boxes (objective, status,
+risk, toast, prompt, left stack, right stack) for a given status line count, and `ToAnchors` converts them
+to anchor fractions — which is what keeps the double-scaling bug out, because `CanvasScaler.scaleFactor`
+(from `Settings.uiScale`) stays the only thing that touches font size. The status block grows with its line
+count and is floored above the left control stack; the risk line moved right of that stack, where it can no
+longer be drawn across the journal and winch buttons as the old fixed anchors did. `VerticalSliceDriver`
+re-places the five labels and distributes both button stacks inside their reserved boxes whenever the screen
+size, the safe area or the line count changes. A new status line, `hud.streaming.loading`, is shown only
+while `WorldStreamer.CurrentChunkPending` — a frozen frame that explains itself instead of looking broken.
+
+Gates: headless **591/591** (+30: 17 scheduler, 13 layout), `monobehaviour_lifecycle_check.py` clean,
+`headless_cs.py syntax` 0 errors over all 73 Unity-dependent files, `validate_content.py` 0 errors /
+0 warnings with 190 EN and 190 ES keys, `run_all_checks.py` 9/9.
+**Still open (KI-037):** loads are synchronous — no Addressables, so no in-flight cancellation and no
+handle ledger in the host; the "loading hold" is a text badge, not a scene gate; and no PlayMode test has
+crossed chunks repeatedly against real handles. Nothing here has been seen on a device: the 20:9 layout is
+proven by arithmetic and tests, not by a screenshot.

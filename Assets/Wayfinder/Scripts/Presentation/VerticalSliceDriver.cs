@@ -110,6 +110,16 @@ namespace Wayfinder.Presentation
         float _nextTutorialCheck;
         bool _tutorialWinched;
 
+        // ---- KI-037: chunk streaming badge + the safe-area HUD layout ------------------------------
+        WorldStreamer _streamer;
+        readonly List<RectTransform> _leftStack = new List<RectTransform>(6);
+        readonly List<RectTransform> _rightStack = new List<RectTransform>(6);
+        static readonly Comparison<RectTransform> TopToBottom =
+            (a, b) => (b != null ? b.anchorMin.y : 0f).CompareTo(a != null ? a.anchorMin.y : 0f);
+        HudLayoutFrame _hudFrame;
+        int _statusLines = HudLayoutRules.MinimumStatusLines;
+        int _laidOutWidth = -1, _laidOutHeight = -1, _laidOutLines = -1;
+
         // ---- Phase F4: at-risk haul, Atlas progress, medals, photo mode, hardcore --------------------
         PhotoModeController _photo;
         Text _riskLabel;
@@ -162,6 +172,7 @@ namespace Wayfinder.Presentation
             // network the world streams. Reflection-free and optional: the slice scene has
             // no streamer, so the map keeps its honest dashed estimate there (KI-030).
             var streamer = FindFirstObjectByType<WorldStreamer>();
+            _streamer = streamer;   // KI-037: the HUD asks it whether the ground under the wheels exists yet
             if (streamer != null && streamer.Routes != null) _session.Routes = streamer.Routes;
             if (streamer != null)
             {
@@ -289,9 +300,18 @@ namespace Wayfinder.Presentation
                 _nextHud = Time.unscaledTime + .1f;
                 HudModel.Build(_session, _hud);
                 _objective.text = _hud.ObjectiveLine;
+                // KI-037 Part A: while the chunk under the wheels is still queued for its mesh, say so. A frozen
+                // frame with no explanation reads as a bug; one line of text reads as streaming.
+                string streamingLine = _streamer != null && _streamer.CurrentChunkPending
+                    ? Loc.Get("hud.streaming.loading", "Building terrain…")
+                    : string.Empty;
                 _status.text = $"{_hud.FuelLine}{(_hud.FuelWarning ? " ⚠" : "")}\n{_hud.CargoLine}{(_hud.CargoWarning ? " ⚠" : "")}\n" +
                                $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h" +
-                               (_hud.TutorialLine.Length > 0 ? "\n" + _hud.TutorialLine : string.Empty);
+                               (_hud.TutorialLine.Length > 0 ? "\n" + _hud.TutorialLine : string.Empty) +
+                               (streamingLine.Length > 0 ? "\n" + streamingLine : string.Empty);
+                _statusLines = HudLayoutRules.StatusLinesFor(_hud.TutorialLine.Length > 0, streamingLine.Length > 0);
+                // The status block grew or shrank: re-place the HUD before it can overlap a control stack.
+                ApplyHudLayout();
                 RefreshTrialButton();
                 RefreshEventButton();
                 RefreshDrivetrainButtons();
@@ -591,6 +611,80 @@ namespace Wayfinder.Presentation
 
         // ------------------------------------------------------------------ UI: driving
 
+        /// <summary>
+        /// KI-037 Part B: places the HUD from <see cref="HudLayoutRules"/> using the device's safe area. The
+        /// boxes are converted to anchor fractions, so nothing here scales a font — <c>CanvasScaler</c> owns
+        /// that — and the call is skipped unless the screen size, the safe area or the status line count changed.
+        /// </summary>
+        void ApplyHudLayout(bool force = false)
+        {
+            if (_objective == null || _status == null || _drivePanel == null) return;
+            if (Screen.width <= 0 || Screen.height <= 0) return;
+            bool complete = _riskLabel != null && _toast != null && _prompt != null &&
+                            _leftStack.Count > 0 && _rightStack.Count > 0;
+            if (!force && complete && _hudFrame != null && _statusLines == _laidOutLines &&
+                Screen.width == _laidOutWidth && Screen.height == _laidOutHeight)
+                return;
+
+            Rect safe = Screen.safeArea;
+            var insets = HudLayoutRules.Insets(
+                new HudRect(safe.xMin, safe.yMin, safe.xMax, safe.yMax), Screen.width, Screen.height);
+            _hudFrame = HudLayoutRules.Layout(Screen.width, Screen.height, insets, _statusLines);
+            if (complete)
+            {
+                // Only remember a layout that placed every box; a half-built HUD re-tries on the next tick.
+                _laidOutWidth = Screen.width;
+                _laidOutHeight = Screen.height;
+                _laidOutLines = _statusLines;
+            }
+
+            PlaceHudBox(_objective, _hudFrame.Objective);
+            PlaceHudBox(_status, _hudFrame.Status);
+            if (_riskLabel != null) PlaceHudBox(_riskLabel, _hudFrame.Risk);
+            PlaceHudBox(_toast, _hudFrame.Toast);
+            PlaceHudBox(_prompt, _hudFrame.Prompt);
+            PlaceHudStack(_leftStack, _hudFrame.LeftControls);
+            PlaceHudStack(_rightStack, _hudFrame.RightControls);
+        }
+
+        /// <summary>Moves one label onto a layout box, expressed as anchor fractions of the safe area.</summary>
+        void PlaceHudBox(Text label, HudRect box)
+        {
+            if (label == null) return;
+            HudLayoutRules.ToAnchors(_hudFrame, box,
+                out float minX, out float minY, out float maxX, out float maxY);
+            var rt = label.rectTransform;
+            rt.anchorMin = new Vector2(minX, minY);
+            rt.anchorMax = new Vector2(maxX, maxY);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+        }
+
+        /// <summary>
+        /// Distributes a control stack down its reserved box, top to bottom, leaving a tenth of each slot as a
+        /// gap. The buttons keep their authored labels and the 48 dp floor still holds at the 720p reference.
+        /// </summary>
+        void PlaceHudStack(List<RectTransform> stack, HudRect box)
+        {
+            if (stack == null || stack.Count == 0 || box.Height <= 0f) return;
+            // Keep the buttons in the order they were drawn (top first); the sort is stable once placed.
+            stack.Sort(TopToBottom);
+            float slot = box.Height / stack.Count;
+            for (int i = 0; i < stack.Count; i++)
+            {
+                if (stack[i] == null) continue;
+                float top = box.MaxY - i * slot;
+                float bottom = top - slot * 0.88f;
+                HudLayoutRules.ToAnchors(_hudFrame, new HudRect(box.MinX, bottom, box.MaxX, top),
+                    out float minX, out float minY, out float maxX, out float maxY);
+                stack[i].anchorMin = new Vector2(minX, minY);
+                stack[i].anchorMax = new Vector2(maxX, maxY);
+                stack[i].offsetMin = Vector2.zero;
+                stack[i].offsetMax = Vector2.zero;
+            }
+        }
+
         void BuildDriveUi()
         {
             _drivePanel = PrototypeUi.Rect("Drive", _root, Vector2.zero, Vector2.one);
@@ -605,9 +699,12 @@ namespace Wayfinder.Presentation
             _prompt = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .27f), new Vector2(.75f, .36f), 20);
             _pauseButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.pause", "Pause"), new Vector2(.84f, .89f), new Vector2(.98f, .98f));
             _pauseButton.onClick.AddListener(() => SetPaused(!_paused));
+            _rightStack.Add((RectTransform)_pauseButton.transform);
             _rescueButton = PrototypeUi.Button(_drivePanel, "Rescue", new Vector2(.84f, .79f), new Vector2(.98f, .88f));
             _rescueButton.onClick.AddListener(OnRescue);
+            _rightStack.Add((RectTransform)_rescueButton.transform);
             _suppliesButton = PrototypeUi.Button(_drivePanel, "Supplies", new Vector2(.02f, .56f), new Vector2(.16f, .64f));
+            _leftStack.Add((RectTransform)_suppliesButton.transform);
             _suppliesButton.onClick.AddListener(() =>
             {
                 _armedSupply = _supplyMessage = string.Empty;
@@ -620,11 +717,13 @@ namespace Wayfinder.Presentation
                 new Vector2(.02f, .29f), new Vector2(.16f, .37f));
             AccessibleControl.Apply(_journalButton, "hud.journal", _drivePanel.GetComponentInParent<Canvas>());
             _journalButton.onClick.AddListener(ShowJournal);
+            _leftStack.Add((RectTransform)_journalButton.transform);
 
             _eventButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.event.winch", "Winch obstacle"),
                 new Vector2(.02f, .20f), new Vector2(.16f, .28f));
             AccessibleControl.Apply(_eventButton, "hud.event", _drivePanel.GetComponentInParent<Canvas>());
             _eventButton.onClick.AddListener(OnEventButton);
+            _leftStack.Add((RectTransform)_eventButton.transform);
             _eventLabel = _eventButton.GetComponentInChildren<Text>(true);
             _eventButton.gameObject.SetActive(false);
 
@@ -632,6 +731,7 @@ namespace Wayfinder.Presentation
                 new Vector2(.80f, .29f), new Vector2(.98f, .43f));
             AccessibleControl.Apply(_trialButton, "hud.trial", _drivePanel.GetComponentInParent<Canvas>());
             _trialButton.onClick.AddListener(OnTrialButton);
+            _rightStack.Add((RectTransform)_trialButton.transform);
             _trialButton.gameObject.SetActive(false);
 
             _radioPanel = PrototypeUi.Rect("Radio", _drivePanel, new Vector2(.18f, .40f), new Vector2(.82f, .52f));
@@ -646,6 +746,7 @@ namespace Wayfinder.Presentation
             _radioPanel.gameObject.SetActive(false);
 
             var winchButton = PrototypeUi.Button(_drivePanel, "Winch", new Vector2(.02f, .47f), new Vector2(.16f, .55f));
+            _leftStack.Add((RectTransform)winchButton.transform);
             AccessibleControl.Apply(winchButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
             winchButton.onClick.AddListener(() =>
             {
@@ -665,6 +766,7 @@ namespace Wayfinder.Presentation
                 }
             });
             var reelButton = PrototypeUi.Button(_drivePanel, "Reel", new Vector2(.02f, .38f), new Vector2(.16f, .46f));
+            _leftStack.Add((RectTransform)reelButton.transform);
             reelButton.navigation = new Navigation { mode = Navigation.Mode.None };
             var reelHold = reelButton.gameObject.AddComponent<TouchHoldButton>();
             reelHold.Changed += value => vehicle.SetWinchReelHeld(!_paused && value);
@@ -681,13 +783,21 @@ namespace Wayfinder.Presentation
             // edge where the thumb already is when the rig is stuck. The label carries the state.
             _awdButton = DrivetrainPill("awd", .84f, .68f, .98f, .76f, vehicle.ToggleAwd);
             _awdLabel = _awdButton.GetComponentInChildren<Text>(true);
+            _rightStack.Add((RectTransform)_awdButton.transform);
             _lowButton = DrivetrainPill("low", .84f, .60f, .98f, .68f, vehicle.ToggleLowGear);
             _lowLabel = _lowButton.GetComponentInChildren<Text>(true);
+            _rightStack.Add((RectTransform)_lowButton.transform);
             _diffButton = DrivetrainPill("diff", .84f, .52f, .98f, .60f, vehicle.ToggleDiffLock);
             _diffLabel = _diffButton.GetComponentInChildren<Text>(true);
+            _rightStack.Add((RectTransform)_diffButton.transform);
 
             _steerLeft = Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
             _steerRight = Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
+
+            // KI-037 Part B: the HUD was authored against 16:9 with fixed anchors. Place every text box and both
+            // control stacks from the safe-area rules instead, so a 20:9 phone with a notch cannot fold the status
+            // block over the journal buttons. Text keeps its authored size: only CanvasScaler scales it.
+            ApplyHudLayout(force: true);
 
             // Phase F2: the virtual-wheel pad occupies the same thumb zone as the two buttons and is only
             // shown when the player picked that mode.
