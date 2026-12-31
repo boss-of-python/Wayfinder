@@ -47,3 +47,14 @@ To fetch a set on a machine with internet, fill in `Tools/Art/cc0_texture_source
 refuses a file whose SHA-256 does not match the one you recorded. It never invents a URL or a hash.
 
 This folder currently ships this README only: the generated PBR maps are still the shipping look.
+
+Status — Phase M5 Batch 2 step 5 (2026-12-27)
+---------------------------------------------
+A verified CC0 1.0 seamless set for these eight surfaces was searched for on every reachable host and does not
+exist here: Poly Haven / ambientCG / kenney.nl are still unreachable from the build sandbox, and the only Kenney
+texture pack reachable through GitHub (`kenney_roadtextures_2`) is a 38-file road *marking* overlay at about
+1 KB per tile, not eight 1024px albedo/normal sets. So this folder stays README-only and nothing is bound at
+LEVEL 2+ either — the generated maps carry it, with the eight ground ids now built at 512 px and three extra
+tileable detail octaves (`PbrSetGenerator.BuildGroundHeightfield`; walls and props stay at 256 px). Dropping a
+legal file here still works exactly as documented above: the gate checks the name, the 1024 px cap and the CC0
+provenance row, and `GroundTextureCatalog` prefers it over the generated map at LEVEL 2+ only.

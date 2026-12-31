@@ -7,24 +7,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 1104,
-    "uvCount": 1104,
-    "normalCount": 368,
-    "triangleCount": 368,
+    "vertexCount": 1196,
+    "uvCount": 1196,
+    "normalCount": 1196,
+    "triangleCount": 806,
     "maxTrianglesLod0": 45000,
     "boundsMin": [
       -1.0,
       0.0,
-      -2.2
+      -1.7
     ],
     "boundsMax": [
       1.0,
-      2.1,
-      1.95
+      1.46667,
+      1.7
     ],
-    "sha256": "56005bba0bdeb915c865bd8b5efb8a502aa12294460ecaf644dfa0fc97b66f1e",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "9136236cdaf8a5ffdc08c1ae5a373d291896b5141430d35bb1a16b1c24d73c03",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/suv.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "veh.scout.s1.wheel",
@@ -34,24 +36,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "axle_center",
-    "vertexCount": 1152,
-    "uvCount": 1152,
-    "normalCount": 384,
-    "triangleCount": 384,
+    "vertexCount": 480,
+    "uvCount": 480,
+    "normalCount": 480,
+    "triangleCount": 332,
     "maxTrianglesLod0": 4500,
     "boundsMin": [
-      -0.1453,
+      -0.24,
       -0.36,
       -0.36
     ],
     "boundsMax": [
-      0.1453,
+      0.24,
       0.36,
       0.36
     ],
-    "sha256": "059a3117cadfa52a69be675b14506b24f3cb3b062d785207cabf9952d6fa0ae9",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "e07f21b93460e798dc067b2e3a017f5d32f500c43b63e61b754f11472277d301",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-default.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "env.hub.home_garage",
@@ -223,24 +227,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 801,
-    "uvCount": 801,
-    "normalCount": 267,
-    "triangleCount": 267,
+    "vertexCount": 448,
+    "uvCount": 448,
+    "normalCount": 448,
+    "triangleCount": 134,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -1.6,
+      -1.07326,
       0.0,
-      -1.6
+      -1.08903
     ],
     "boundsMax": [
-      1.6,
+      1.07326,
       8.5,
-      1.6
+      1.08903
     ],
-    "sha256": "a5e34716bd662cb9932ff866d9ecd079b1bfe83f79c854ad5bea64b46e1cd802",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "052ee7848d8716e41c9e35b41be586fbb8daea53c46df72612419c1880816f21",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_pineTallA_detailed.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.rock.granite_outcrop",
@@ -250,24 +256,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 444,
-    "uvCount": 444,
-    "normalCount": 148,
-    "triangleCount": 148,
+    "vertexCount": 292,
+    "uvCount": 292,
+    "normalCount": 292,
+    "triangleCount": 80,
     "maxTrianglesLod0": 2000,
     "boundsMin": [
-      -1.2762,
+      -1.31402,
       0.0,
-      -1.0712
+      -1.7
     ],
     "boundsMax": [
-      1.95,
-      1.92,
-      1.1712
+      1.31402,
+      0.86979,
+      1.7
     ],
-    "sha256": "72b8aeb902ed8b95bcbdefc5ef927b9768dfceaf657c4e875781b95884a83593",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "827c2e8219ca218380498b2356475775f476a0c7fea5fb0ee6ae1aabb154f98e",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_largeA.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "veh.mule.m2.chassis",
@@ -277,24 +285,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 1260,
-    "uvCount": 1260,
-    "normalCount": 420,
-    "triangleCount": 420,
+    "vertexCount": 1180,
+    "uvCount": 1180,
+    "normalCount": 1180,
+    "triangleCount": 758,
     "maxTrianglesLod0": 45000,
     "boundsMin": [
       -1.12,
       0.0,
-      -2.95
+      -2.04969
     ],
     "boundsMax": [
       1.12,
-      1.58,
-      2.35
+      1.71733,
+      2.04969
     ],
-    "sha256": "c3e1358150c16bd2f83ab51b100d3eb1383a989ea8b790c40424470860565fba",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "3a311a03d14c3ecf2cb4af34c0851eba29e8e4377650225318ec5e39e9a6d120",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/truck-flat.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "veh.lynx.l3.chassis",
@@ -304,24 +314,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 1140,
-    "uvCount": 1140,
-    "normalCount": 380,
-    "triangleCount": 380,
+    "vertexCount": 1138,
+    "uvCount": 1138,
+    "normalCount": 1138,
+    "triangleCount": 747,
     "maxTrianglesLod0": 45000,
     "boundsMin": [
       -1.06,
       0.0,
-      -2.04
+      -1.94333
     ],
     "boundsMax": [
       1.06,
-      1.52,
-      2.06
+      1.696,
+      1.94333
     ],
-    "sha256": "33d53a2b941a65edee90309ec815e33896ef969cdd90e15473ed6072305877ab",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "9e42994bc45e771a2c793b6576cfbc303eb76927116acc3113b30308fff632c7",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/van.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "veh.atlas.a4.chassis",
@@ -331,24 +343,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 1536,
-    "uvCount": 1536,
-    "normalCount": 512,
-    "triangleCount": 512,
+    "vertexCount": 1152,
+    "uvCount": 1152,
+    "normalCount": 1152,
+    "triangleCount": 746,
     "maxTrianglesLod0": 45000,
     "boundsMin": [
       -1.24,
       0.0,
-      -3.06
+      -2.43867
     ],
     "boundsMax": [
       1.24,
-      2.105,
-      2.68
+      1.90133,
+      2.43867
     ],
-    "sha256": "502ace2112c909008cd312863bc86b146382cec52f242170066a1160425a91ac",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "2e936d005074ac835386cf908eff621505204f7fba319896f3b3e6d43c70eed4",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/truck.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "env.landmark.bridge_span",
@@ -493,24 +507,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 921,
-    "uvCount": 921,
-    "normalCount": 307,
-    "triangleCount": 307,
+    "vertexCount": 444,
+    "uvCount": 444,
+    "normalCount": 444,
+    "triangleCount": 254,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -2.1,
+      -1.11478,
       0.0,
-      -2.1
+      -1.0611
     ],
     "boundsMax": [
-      2.1,
+      1.11478,
       6.9,
-      2.1
+      1.0611
     ],
-    "sha256": "8d14738f4ef8b4db473a852c0cf13d7b76b7d407e8e55ee66dec3da907123e27",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "2ac33abd631177de4c9e45d9c21d235993805e076cb02659aabad413681c9a1f",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/tree-tall.glb",
+    "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)"
   },
   {
     "id": "env.rock.canyon_hoodoo",
@@ -520,24 +536,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 816,
-    "uvCount": 816,
-    "normalCount": 272,
-    "triangleCount": 272,
+    "vertexCount": 762,
+    "uvCount": 762,
+    "normalCount": 762,
+    "triangleCount": 134,
     "maxTrianglesLod0": 2000,
     "boundsMin": [
-      -1.2163,
+      -1.80144,
       0.0,
-      -1.1699
+      -1.25196
     ],
     "boundsMax": [
-      1.35,
+      1.80144,
       3.65,
-      1.1699
+      1.25196
     ],
-    "sha256": "6ced4e71bfcb7be75eabec5f2bda8ab266d5a701460eecd400ebb7d73584dbe6",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "e601fdfef5e007fafb923eaff2822b224e5dc0ab0ba5c6e941456f05dbce542e",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_tallA.glb",
+    "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)"
   },
   {
     "id": "veh.mule.m2.wheel",
@@ -547,24 +565,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "axle_center",
-    "vertexCount": 1152,
-    "uvCount": 1152,
-    "normalCount": 384,
-    "triangleCount": 384,
+    "vertexCount": 528,
+    "uvCount": 528,
+    "normalCount": 528,
+    "triangleCount": 332,
     "maxTrianglesLod0": 4500,
     "boundsMin": [
-      -0.1637,
-      -0.42,
-      -0.42
+      -0.25333,
+      -0.38,
+      -0.38
     ],
     "boundsMax": [
-      0.1637,
-      0.42,
-      0.42
+      0.25333,
+      0.38,
+      0.38
     ],
-    "sha256": "7694b654e98fca7f4de24f4e5ba271da3fc670397a35cd2bc8890e44bafa9211",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "8adf8daa252e5460dc910a95a937966abd9c2dbb624d2e892b3520eb08d4b2e1",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-dark.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "veh.lynx.l3.wheel",
@@ -574,24 +594,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "axle_center",
-    "vertexCount": 1152,
-    "uvCount": 1152,
-    "normalCount": 384,
-    "triangleCount": 384,
+    "vertexCount": 528,
+    "uvCount": 528,
+    "normalCount": 528,
+    "triangleCount": 332,
     "maxTrianglesLod0": 4500,
     "boundsMin": [
-      -0.1537,
-      -0.4,
-      -0.4
+      -0.23333,
+      -0.35,
+      -0.35
     ],
     "boundsMax": [
-      0.1537,
-      0.4,
-      0.4
+      0.23333,
+      0.35,
+      0.35
     ],
-    "sha256": "7fb827d1e65365f76c3474c67fce36e7a3ae4aa387f4d71c30b262d72a57952a",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "4be6ac0181735f0d9e5a434ae06e1f1f5c8dd979aba1e76b35f12707304da495",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-racing.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "veh.atlas.a4.wheel",
@@ -601,24 +623,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "axle_center",
-    "vertexCount": 1152,
-    "uvCount": 1152,
-    "normalCount": 384,
-    "triangleCount": 384,
+    "vertexCount": 528,
+    "uvCount": 528,
+    "normalCount": 528,
+    "triangleCount": 332,
     "maxTrianglesLod0": 4500,
     "boundsMin": [
-      -0.1936,
-      -0.48,
-      -0.48
+      -0.26056,
+      -0.38,
+      -0.38
     ],
     "boundsMax": [
-      0.1936,
-      0.48,
-      0.48
+      0.26056,
+      0.38,
+      0.38
     ],
-    "sha256": "184404325bdcdaca22ef17928e2f73f24454d895d52cc79c419ae0e510543ed5",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "6c45fce3ed99a3436b3442a373ea07bbca75dbae0c122db2f45116ca837ba3ac",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-tractor-front.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "env.hub.outpost_garage",
@@ -765,24 +789,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 690,
-    "uvCount": 690,
-    "normalCount": 230,
-    "triangleCount": 230,
+    "vertexCount": 464,
+    "uvCount": 464,
+    "normalCount": 464,
+    "triangleCount": 132,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -1.0363,
+      -1.40717,
       0.0,
-      -1.0553
+      -1.40717
     ],
     "boundsMax": [
-      1.85,
+      1.40717,
       7.6,
-      1.4199
+      1.40717
     ],
-    "sha256": "80bba602ea466bf9507ca2855f38756e8a8939705dad37931b0e99d86662d038",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "a41f271c47348ecd0576dbe35d93004c17d6535463ee907727e3d192919e6bfc",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_cone.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.rock.basalt_column_cluster",
@@ -792,24 +818,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 684,
-    "uvCount": 684,
-    "normalCount": 228,
-    "triangleCount": 228,
+    "vertexCount": 154,
+    "uvCount": 154,
+    "normalCount": 154,
+    "triangleCount": 35,
     "maxTrianglesLod0": 2000,
     "boundsMin": [
-      -1.37,
+      -1.39258,
       0.0,
-      -1.3282
+      -1.33249
     ],
     "boundsMax": [
-      1.51,
+      1.39258,
       4.78,
-      1.1964
+      1.33249
     ],
-    "sha256": "c61e4457c361fe897db83b908699bf6bc20d59c12f433ee74de8de092ed08d1e",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "d6720f4755ca635b69d62fbf9e17ae8000e3ea8bcbe26e4e843b03022447b2fb",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/stone_tallC.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.city.ruined_midrise",
@@ -873,24 +901,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 984,
-    "uvCount": 984,
-    "normalCount": 328,
-    "triangleCount": 328,
+    "vertexCount": 1072,
+    "uvCount": 1072,
+    "normalCount": 1072,
+    "triangleCount": 697,
     "maxTrianglesLod0": 1200,
     "boundsMin": [
       -1.02,
       0.0,
-      -2.2
+      -1.734
     ],
     "boundsMax": [
       1.02,
-      1.4869,
-      2.35
+      1.564,
+      1.734
     ],
-    "sha256": "56893b5d893f8d440b8081a605ff43bc8864f3395c14b39eac55f5a811433b5c",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "0b0d779c41e7b10ba5555d30cf982d81c4e6dd02610bb58681e3f290fe3ea8de",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/sedan.glb",
+    "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)"
   },
   {
     "id": "env.city.highway_gantry",
@@ -1035,24 +1065,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 402,
-    "uvCount": 402,
-    "normalCount": 134,
-    "triangleCount": 134,
+    "vertexCount": 784,
+    "uvCount": 784,
+    "normalCount": 784,
+    "triangleCount": 228,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -1.5462,
+      -2.30572,
       0.0,
-      -1.6905
+      -2.08914
     ],
     "boundsMax": [
-      1.75,
+      2.30572,
       10.1,
-      1.3712
+      2.08914
     ],
-    "sha256": "108b385227bd45f103e4e77277c26e65423cfafd7ce6a32f589f936bac565167",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "f17d2d439d38eb0bebefdfed704a5d763c1e6d23f8d307dfbb94f5336a96bf15",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_thin.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.tree.forest_deadwood",
@@ -1118,24 +1150,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 576,
-    "uvCount": 576,
-    "normalCount": 192,
-    "triangleCount": 192,
+    "vertexCount": 1008,
+    "uvCount": 1008,
+    "normalCount": 1008,
+    "triangleCount": 215,
     "maxTrianglesLod0": 3000,
     "boundsMin": [
-      -6.3,
+      -2.0,
       0.0,
-      -1.5
+      -2.0
     ],
     "boundsMax": [
-      6.3,
-      1.42,
-      2.233
+      2.0,
+      1.53846,
+      2.0
     ],
-    "sha256": "a1d54222fb4fa45208bce3088983fa586ecaf0427a06d2118c4c4ed165f191e8",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "7dd68578cd5fd81da9637ef82ea26903cc3afe7d4539aabd2b41c6ded98b1a81",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/bridge_wood.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.forest.timber_dock",
@@ -1172,24 +1206,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 528,
-    "uvCount": 528,
-    "normalCount": 176,
-    "triangleCount": 176,
+    "vertexCount": 264,
+    "uvCount": 264,
+    "normalCount": 264,
+    "triangleCount": 72,
     "maxTrianglesLod0": 2000,
     "boundsMin": [
-      -2.0,
+      -1.22616,
       0.0,
-      -1.1699
+      -1.17
     ],
     "boundsMax": [
-      2.25,
-      1.75,
-      1.1699
+      1.22616,
+      0.73982,
+      1.17
     ],
-    "sha256": "bb3cb4f35224a9e8ade1e86d1ce84bfc8af838f3dca0029bfdbd387ab8bf72b0",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "92c8acfd9447a203ce3f89c9db45ddb2865d68c205b06c947292b78b39fa2a5f",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_largeC.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.canyon.sandstone_arch",
@@ -1226,24 +1262,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 540,
-    "uvCount": 540,
-    "normalCount": 180,
-    "triangleCount": 180,
+    "vertexCount": 222,
+    "uvCount": 222,
+    "normalCount": 222,
+    "triangleCount": 38,
     "maxTrianglesLod0": 2500,
     "boundsMin": [
-      -4.6,
+      -4.02911,
       0.0,
-      -4.2
+      -4.19876
     ],
     "boundsMax": [
-      4.6,
-      19.6,
-      4.2
+      4.02911,
+      14.05,
+      4.19876
     ],
-    "sha256": "82faea9acfbae0ae7c511fb1b5f9e6397fda18a34f2c5066a39d0e8c9879a40d",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "b2585b865ba047b190489f7a1c8a89be560005e85fe3ed19417f7c1aafb92d16",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_tallD.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.canyon.mine_portal",
@@ -1253,24 +1291,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 552,
-    "uvCount": 552,
-    "normalCount": 184,
-    "triangleCount": 184,
+    "vertexCount": 304,
+    "uvCount": 304,
+    "normalCount": 304,
+    "triangleCount": 160,
     "maxTrianglesLod0": 3000,
     "boundsMin": [
-      -4.2,
+      -2.04356,
       0.0,
-      -3.2
+      -0.33932
     ],
     "boundsMax": [
-      4.2,
+      2.04356,
       3.95,
-      5.4
+      0.33932
     ],
-    "sha256": "24261711c018b22ac49af3a0bfe439331e4bd2ce4a4b870cb4639d6e8c2e8095",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "a01c997a00046db1403be99c17ca224dc12013f84562ae685a6ca58706908a28",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/structure-metal-doorway.glb",
+    "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)"
   },
   {
     "id": "env.canyon.wooden_trestle",
@@ -1334,24 +1374,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 252,
-    "uvCount": 252,
+    "vertexCount": 84,
+    "uvCount": 84,
     "normalCount": 84,
-    "triangleCount": 84,
+    "triangleCount": 44,
     "maxTrianglesLod0": 900,
     "boundsMin": [
-      -0.705,
+      -0.72137,
       0.0,
-      -0.42
+      -0.14479
     ],
     "boundsMax": [
-      0.93,
+      0.72137,
       3.1,
-      0.42
+      0.14479
     ],
-    "sha256": "32392889700d5d5e7ed71dd373e3e3a99267e6322bc1d85e7fb19058a56dc30f",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "ab1fdf8c6359d190cb5c05de5df1d877f06ca9b2159efd43fcdbfa7bcabb4926",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/signpost.glb",
+    "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)"
   },
   {
     "id": "env.wetlands.stilt_shack",
@@ -1361,24 +1403,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 804,
-    "uvCount": 804,
-    "normalCount": 268,
-    "triangleCount": 268,
+    "vertexCount": 710,
+    "uvCount": 710,
+    "normalCount": 710,
+    "triangleCount": 406,
     "maxTrianglesLod0": 3000,
     "boundsMin": [
-      -2.6,
+      -2.0,
       0.0,
-      -2.6
+      -3.46891
     ],
     "boundsMax": [
-      2.35,
-      7.3,
-      6.0
+      2.0,
+      3.24556,
+      3.46891
     ],
-    "sha256": "6fe06c3d96fbcbbf14cd644e00eb4cc0239d357941a4b00e8e0a31394fe8d51b",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "a36b02e5197b65e500e5b6a24559880939215717359b22bd03cfb827c7c4cf1e",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/boat-house-a.glb",
+    "packName": "Kenney \u00b7 Watercraft Pack (assets CC0 1.0)"
   },
   {
     "id": "env.wetlands.raised_boardwalk",
@@ -1415,24 +1459,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 444,
-    "uvCount": 444,
-    "normalCount": 148,
-    "triangleCount": 148,
+    "vertexCount": 292,
+    "uvCount": 292,
+    "normalCount": 292,
+    "triangleCount": 165,
     "maxTrianglesLod0": 1500,
     "boundsMin": [
       -2.3,
       0.0,
-      -3.6
+      -1.98503
     ],
     "boundsMax": [
       2.3,
-      3.4,
-      3.6
+      1.41872,
+      1.98503
     ],
-    "sha256": "72e4077b761488c96cb0b36c0e33a6bfe19965703691430318c164070f6566d4",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "f5e16a1b8a1a95b705fdf08f0fc061b79d0d5274b95e26d7ddbbba0d56bb37e4",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/boat-row-small.glb",
+    "packName": "Kenney \u00b7 Watercraft Pack (assets CC0 1.0)"
   },
   {
     "id": "env.wetlands.sluice_gate",
@@ -1469,24 +1515,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 732,
-    "uvCount": 732,
-    "normalCount": 244,
-    "triangleCount": 244,
+    "vertexCount": 336,
+    "uvCount": 336,
+    "normalCount": 336,
+    "triangleCount": 144,
     "maxTrianglesLod0": 900,
     "boundsMin": [
-      -0.7658,
+      -0.78127,
       0.0,
-      -0.7299
+      -0.8
     ],
     "boundsMax": [
-      0.85,
-      2.52,
-      0.8299
+      0.78127,
+      0.46788,
+      0.8
     ],
-    "sha256": "aabdd083f294c03fd98a9106b82a0ac074349106528f204405132bb75d5ed4b8",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "c5ecc7bceca01bea2909d6eb81c7dd0b2e4beae5a6904b57651774f8b84b1e1e",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/grass_leafsLarge.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   },
   {
     "id": "env.highlands.alpine_shelter",
@@ -1552,24 +1600,26 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 864,
-    "uvCount": 864,
-    "normalCount": 288,
-    "triangleCount": 288,
+    "vertexCount": 336,
+    "uvCount": 336,
+    "normalCount": 336,
+    "triangleCount": 184,
     "maxTrianglesLod0": 3000,
     "boundsMin": [
-      -3.4,
+      -2.62361,
       0.0,
-      -6.6218
+      -2.62361
     ],
     "boundsMax": [
-      3.4,
+      2.62361,
       4.9,
-      6.6218
+      2.62361
     ],
-    "sha256": "0afaeacf99ba295a3c6fbea75d9ccc1879c13eeba1930b140899371fd6141471",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "af5b84d98e1ba0a00b88c49cb31d98a5f5f398d4f2211511f9f25725380b5660",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/structure-metal.glb",
+    "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)"
   },
   {
     "id": "env.highlands.ski_lift_pylon",
@@ -1606,23 +1656,25 @@
     "format": "obj",
     "required": true,
     "pivotConvention": "ground_datum_y0",
-    "vertexCount": 792,
-    "uvCount": 792,
-    "normalCount": 264,
-    "triangleCount": 264,
+    "vertexCount": 784,
+    "uvCount": 784,
+    "normalCount": 784,
+    "triangleCount": 230,
     "maxTrianglesLod0": 4000,
     "boundsMin": [
-      -1.6668,
+      -1.3937,
       0.0,
-      -1.8036
+      -1.3937
     ],
     "boundsMax": [
-      1.85,
+      1.3937,
       8.1,
-      1.8036
+      1.3937
     ],
-    "sha256": "9b86e25e376175d171a9cf91e676dd08dd600d63b68292f0af4fbce579fcf71b",
-    "license": "Project-owned generated",
-    "generator": "Tools/Art/generate_streaming_assets.py"
+    "sha256": "c7377b3e2e63f49985c5321202c8e3711e664be41cfe2dee9d0b44d9727adbe3",
+    "license": "CC0 1.0",
+    "generator": "Tools/Art/import_cc0_assets.py",
+    "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_pineDefaultA.glb",
+    "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)"
   }
 ]

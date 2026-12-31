@@ -70,25 +70,19 @@ namespace Wayfinder.Presentation
             var bed = AudioTelemetryRules.BedForBiome(biome);
             if (bed == _currentBed && _bed.clip != null) return;
             _currentBed = bed;
-            // One generator, different colour per biome: rainforest is bright leaf-noise,
-            // swamp is darker and slower, canyon is wind-forward, city is a low hum.
-            float cutoff = bed == AmbientBed.Forest ? 0.65f
-                : bed == AmbientBed.Wetlands ? 0.35f
-                : bed == AmbientBed.Canyon ? 0.5f
-                : bed == AmbientBed.City ? 0.25f
-                : 0.45f;
-            uint seed = (uint)(1000 + (int)bed);
-            // Phase G1: a shipped ambience bed wins; the synth is still the fallback for every biome.
+            // Phase G1: a shipped ambience bed wins; otherwise the Phase M5 Batch 2 synth (Fallback C1)
+            // shapes one bed per biome — leaf rustle over a canopy swell for the forest, damp water lap
+            // and bullfrog thumps for the wetlands, whistling gusting wind for the canyon and highlands,
+            // and a low distant hum for the city.
             string slot = AudioClipSlots.AmbientSlot(bed);
             bool loaded;
-            var next = AudioClipCatalog.Resolve(slot,
-                () => ProceduralAudio.Noise("ambient_" + bed, cutoff, 2.0f, seed), out loaded);
+            var next = AudioClipCatalog.Resolve(slot, () => ProceduralAudio.Bed(bed), out loaded);
             ReplaceClip(_bed, next, loaded, ref _bedLoaded);
             if (_rain.clip == null)
             {
                 bool rainLoaded;
                 var rain = AudioClipCatalog.Resolve(AudioClipSlots.AmbientRain,
-                    () => ProceduralAudio.Noise("ambient_rain", 0.85f, 2.0f, 77u), out rainLoaded);
+                    () => ProceduralAudio.RainBed(), out rainLoaded);
                 ReplaceClip(_rain, rain, rainLoaded, ref _rainLoaded);
             }
         }

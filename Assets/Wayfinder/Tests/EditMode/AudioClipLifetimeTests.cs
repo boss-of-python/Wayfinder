@@ -159,7 +159,9 @@ namespace Wayfinder.Tests
             // Guards the next audio view, not just today's two: a new file that calls a
             // ProceduralAudio clip factory must also say what happens to those clips.
             var missing = new List<string>();
-            var factory = new Regex(@"ProceduralAudio\.(EngineHum|Noise|Click|UiTone|FromSamples)\s*\(");
+            var factory = new Regex(@"ProceduralAudio\.(EngineHum|Noise|Click|UiTone|FromSamples|Bed|RainBed|TyreLoop|WinchRatchet|WarmTriad)\s*\(");
+            // Phase M5 Batch 2 replaced two of those calls (tyres, winch) with the richer C1 generators, so
+            // the guard has to recognise them or the next audio view could create clips it never releases.
             foreach (string file in Directory.GetFiles(Path.Combine(Scripts, "Presentation"), "*.cs", SearchOption.AllDirectories))
             {
                 string source = File.ReadAllText(file);

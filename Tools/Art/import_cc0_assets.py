@@ -157,6 +157,8 @@ def normalize(mesh, entry):
         mesh.normals = [_rotate(*n, (rx, ry, rz)) for n in mesh.normals]
 
     lo, hi = mesh.bounds()
+    # nodeName is validated (and applied) earlier: read_mesh filters the glTF nodes, validate_entry
+    # rejects a filter on an OBJ or a non-string name, so normalise() has nothing left to check.
     pivot = entry.get("pivotMode", "ground_datum_y0")
     if pivot == "ground_datum_y0":
         # Feet on the ground, centred in X/Z: the convention every streaming asset in the project uses.
@@ -285,8 +287,13 @@ COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 512
 TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
-def read_glb(path):
-    """Reads a binary glTF 2.0 (.glb): JSON chunk + BIN chunk, POSITION/NORMAL/TEXCOORD_0/indices."""
+def read_glb(path, node_names=None):
+    """Reads a binary glTF 2.0 (.glb): JSON chunk + BIN chunk, POSITION/NORMAL/TEXCOORD_0/indices.
+
+    ``node_names`` (Phase M5B) keeps only the named nodes. Kit cars are one file with a ``body`` node
+    plus four ``wheel-*`` nodes, so extracting the chassis without its baked-in wheels is a name
+    filter, not a re-export.
+    """
     with open(path, "rb") as handle:
         data = handle.read()
     if len(data) < 12 or data[:4] != b"glTF":
@@ -307,10 +314,27 @@ def read_glb(path):
     if gltf is None:
         raise ImportError_(f"{os.path.basename(path)}: no JSON chunk")
 
+    wanted = None
+    if node_names is not None:
+        if isinstance(node_names, str):
+            wanted = {node_names}
+        elif isinstance(node_names, (list, tuple, set)) and all(isinstance(n, str) for n in node_names):
+            wanted = set(node_names)
+        else:
+            raise ImportError_(f"{os.path.basename(path)}: nodeName must be a string or a list of strings")
+        if not wanted or not all(name.strip() for name in wanted):
+            raise ImportError_(f"{os.path.basename(path)}: nodeName filter is empty")
+
     mesh = Mesh()
+    matched = set()
     for node in gltf.get("nodes", []) or []:
         if "mesh" not in node:
             continue
+        if wanted is not None:
+            name = node.get("name") or ""
+            if name not in wanted:
+                continue
+            matched.add(name)
         matrix = _node_matrix(node)
         for primitive in gltf["meshes"][node["mesh"]].get("primitives", []):
             attrs = primitive.get("attributes", {})
@@ -335,6 +359,13 @@ def read_glb(path):
                 mesh.uvs.append((uv[0], uv[1]))
             for i in range(0, len(indices) - 2, 3):
                 mesh.triangles.append((base + indices[i], base + indices[i + 1], base + indices[i + 2]))
+
+    if wanted is not None and matched != wanted:
+        missing = ", ".join(sorted(wanted - matched))
+        available = ", ".join(sorted({node.get("name") or "" for node in gltf.get("nodes", [])
+                                      if "mesh" in node}))
+        raise ImportError_(f"{os.path.basename(path)}: nodeName '{missing}' not found "
+                           f"(meshes: {available})")
     return mesh
 
 
@@ -400,12 +431,14 @@ def _accessor(gltf, blob, index):
     return out
 
 
-def read_mesh(path):
+def read_mesh(path, node_names=None):
     suffix = os.path.splitext(path)[1].lower()
     if suffix == ".obj":
+        if node_names is not None:
+            raise ImportError_(f"{os.path.basename(path)}: nodeName needs a .glb (an OBJ has no nodes)")
         return read_obj(path)
     if suffix == ".glb":
-        return read_glb(path)
+        return read_glb(path, node_names)
     raise ImportError_(f"{os.path.basename(path)}: only .obj and .glb are supported")
 
 
@@ -491,6 +524,19 @@ def validate_entry(entry, asset_ids):
     if not source_path:
         raise ImportError_(f"{asset_id}: missing sourcePath")
 
+    node_name = entry.get("nodeName")
+    if node_name is not None:
+        if isinstance(node_name, str):
+            names = [node_name]
+        elif isinstance(node_name, list) and all(isinstance(item, str) for item in node_name):
+            names = node_name
+        else:
+            raise ImportError_(f"{asset_id}: nodeName must be a string or a list of strings")
+        if not names or not all(name.strip() for name in names):
+            raise ImportError_(f"{asset_id}: nodeName cannot be empty")
+        if os.path.splitext(source_path)[1].lower() != ".glb":
+            raise ImportError_(f"{asset_id}: nodeName needs a .glb source (an OBJ has no nodes)")
+
     pivot = entry.get("pivotMode", "ground_datum_y0")
     if pivot not in PIVOT_MODES:
         raise ImportError_(f"{asset_id}: pivotMode '{pivot}' is not one of {', '.join(PIVOT_MODES)}")
@@ -515,7 +561,7 @@ def prepare(entry, asset_ids, staging=None):
     if not os.path.exists(source_abs):
         raise ImportError_(f"{asset_id}: staged source not found at {os.path.relpath(source_abs, ROOT)}")
 
-    mesh = normalize(read_mesh(source_abs), entry)
+    mesh = normalize(read_mesh(source_abs, entry.get("nodeName")), entry)
     if mesh.triangle_count <= 0:
         raise ImportError_(f"{asset_id}: the source has no triangles")
 
@@ -875,7 +921,8 @@ def upsert_manifest(path, entry, sha256, triangles):
         "description": entry.get("description") or entry.get("packName", ""),
         "source": entry["sourceUrl"],
         "license": ALLOWED_LICENSE,
-        "provenance": f"{entry.get('packName', 'CC0 pack')} · {triangles} tris · sha256 {sha256}",
+        "provenance": (f"{entry.get('packName', 'CC0 pack')} · {triangles} tris · sha256 {sha256}"
+                       + (f" · {entry['licenseEvidence']}" if entry.get("licenseEvidence") else "")),
         "status": "Imported",
         "notes": entry.get("sourcePath", ""),
     })

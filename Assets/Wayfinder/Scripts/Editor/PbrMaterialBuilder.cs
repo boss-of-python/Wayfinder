@@ -25,7 +25,9 @@ namespace Wayfinder.Editor
     public static class PbrMaterialBuilder
     {
         public const string OutputDir = "Assets/Wayfinder/Generated/PbrMaterials";
-        const int TexturePixels = 256;
+        // Map size is per material now: PbrSetGenerator.TexturePixelsFor gives the eight ground surfaces
+        // 512 px and three tileable detail octaves (Phase M5 Batch 2, Fallback C2), and everything else
+        // the Phase G2 256 px field. LEVEL 0 and 1 never reach this builder at all.
 
         [MenuItem("Tools/Wayfinder/Build PBR Materials (LEVEL 2)")]
         public static void BuildAll() => EditorFailureLog.Run(
@@ -49,15 +51,16 @@ namespace Wayfinder.Editor
         static void BuildMaterial(PbrMaterialDefinition def)
         {
             ulong seed = StableHash.Hash64(def.Id);
-            float[] height = BuildHeightfield(def, TexturePixels, seed);
-            float texel = PbrSetGenerator.TexelWorldMeters(def, TexturePixels);
-            var set = PbrSetGenerator.Generate(def, height, TexturePixels, TexturePixels, texel, seed);
+            int pixels = PbrSetGenerator.TexturePixelsFor(def);
+            float[] height = BuildHeightfield(def, pixels, seed);
+            float texel = PbrSetGenerator.TexelWorldMeters(def, pixels);
+            var set = PbrSetGenerator.Generate(def, height, pixels, pixels, texel, seed);
 
-            var albedo = MakeTexture(def.Id + "_albedo", set, TexelKind.Albedo, def.Metalness);
-            var normal = MakeTexture(def.Id + "_normal", set, TexelKind.Normal, def.Metalness);
-            var packed = MakeTexture(def.Id + "_metallicSmoothness", set, TexelKind.PackedMetallicSmoothness, def.Metalness);
-            MakeTexture(def.Id + "_roughness", set, TexelKind.Roughness, def.Metalness);
-            var ao = MakeTexture(def.Id + "_ao", set, TexelKind.AmbientOcclusion, def.Metalness);
+            var albedo = MakeTexture(def.Id + "_albedo", set, TexelKind.Albedo, def.Metalness, pixels);
+            var normal = MakeTexture(def.Id + "_normal", set, TexelKind.Normal, def.Metalness, pixels);
+            var packed = MakeTexture(def.Id + "_metallicSmoothness", set, TexelKind.PackedMetallicSmoothness, def.Metalness, pixels);
+            MakeTexture(def.Id + "_roughness", set, TexelKind.Roughness, def.Metalness, pixels);
+            var ao = MakeTexture(def.Id + "_ao", set, TexelKind.AmbientOcclusion, def.Metalness, pixels);
 
             // Ground surfaces get the Wayfinder ground shader (height fog + LEVEL 8 rain
             // ripples + LEVEL 5 wetness, all neutral at LEVEL 0) where it resolves; every
@@ -97,7 +100,7 @@ namespace Wayfinder.Editor
 
         enum TexelKind { Albedo, Normal, PackedMetallicSmoothness, Roughness, AmbientOcclusion }
 
-        static Texture2D MakeTexture(string assetName, PbrMapSet set, TexelKind kind, float metalness)
+        static Texture2D MakeTexture(string assetName, PbrMapSet set, TexelKind kind, float metalness, int texturePixels)
         {
             var pixels = new Color32[set.Width * set.Height];
             for (int i = 0; i < pixels.Length; i++)
@@ -161,8 +164,8 @@ namespace Wayfinder.Editor
                 ? TextureImporterType.NormalMap
                 : TextureImporterType.Default;
             importer.textureCompression = TextureImporterCompression.Compressed;
-            SetMobileTextureSettings(importer, "Android", kind);
-            SetMobileTextureSettings(importer, "iPhone", kind);
+            SetMobileTextureSettings(importer, "Android", kind, texturePixels);
+            SetMobileTextureSettings(importer, "iPhone", kind, texturePixels);
             importer.SaveAndReimport();
 
             var imported = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -171,12 +174,12 @@ namespace Wayfinder.Editor
             return imported;
         }
 
-        static void SetMobileTextureSettings(TextureImporter importer, string platform, TexelKind kind)
+        static void SetMobileTextureSettings(TextureImporter importer, string platform, TexelKind kind, int pixels)
         {
             var settings = importer.GetPlatformTextureSettings(platform);
             settings.name = platform;
             settings.overridden = true;
-            settings.maxTextureSize = TexturePixels;
+            settings.maxTextureSize = pixels;
             settings.format = kind == TexelKind.Normal
                 ? TextureImporterFormat.ASTC_4x4
                 : TextureImporterFormat.ASTC_6x6;
@@ -190,8 +193,11 @@ namespace Wayfinder.Editor
             return (byte)(Math.Pow(v, 1.0 / 2.2) * 255.0);
         }
 
-        /// <summary>Real-sized synthetic heightfields per material family.</summary>
+        /// <summary>
+        /// Real-sized synthetic heightfields per material family. Ground surfaces get the richer
+        /// LEVEL 2+ field (extra tileable octaves); walls and props keep the Phase G2 field.
+        /// </summary>
         public static float[] BuildHeightfield(PbrMaterialDefinition def, int pixels, ulong seed)
-            => PbrSetGenerator.BuildHeightfield(def, pixels, seed);
+            => PbrSetGenerator.BuildDetailedHeightfield(def, pixels, seed);
     }
 }

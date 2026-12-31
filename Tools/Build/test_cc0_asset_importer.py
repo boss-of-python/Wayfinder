@@ -48,8 +48,12 @@ def write(path, text):
     return path
 
 
-def build_glb(positions, indices, normals=None, node=None):
-    """Builds the smallest legal binary glTF: one mesh, one triangle, no materials."""
+def build_glb(positions, indices, normals=None, node=None, extra_nodes=()):
+    """Builds the smallest legal binary glTF: one mesh, one triangle, no materials.
+
+    ``extra_nodes`` adds further nodes that reuse the same mesh, which is how a Kenney kit car looks
+    from the importer's side: one ``body`` node plus four ``wheel-*`` nodes in a single .glb.
+    """
     normals = normals or [(0.0, 0.0, 1.0)] * len(positions)
     pos_bytes = b"".join(struct.pack("<3f", *p) for p in positions)
     nrm_bytes = b"".join(struct.pack("<3f", *n) for n in normals)
@@ -75,8 +79,8 @@ def build_glb(positions, indices, normals=None, node=None):
             "attributes": {"POSITION": 0, "NORMAL": 1},
             "indices": 2,
         }]}],
-        "nodes": [dict({"mesh": 0}, **(node or {}))],
-        "scenes": [{"nodes": [0]}],
+        "nodes": [dict({"mesh": 0}, **(node or {}))] + [dict({"mesh": 0}, **n) for n in extra_nodes],
+        "scenes": [{"nodes": list(range(1 + len(extra_nodes)))}],
     }
     json_chunk = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     while len(json_chunk) % 4:
@@ -206,6 +210,65 @@ class ObjTests(unittest.TestCase):
         mesh = importer.read_mesh(path)
         self.assertAlmostEqual(100.0, min(p[1] for p in mesh.positions), places=4)
 
+    def _multi_node_glb(self):
+        blob = build_glb(
+            [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [0, 1, 2],
+            node={"name": "body"},
+            extra_nodes=[{"name": "wheel-front", "translation": [0.0, 100.0, 0.0]},
+                         {"name": "wheel-rear", "translation": [0.0, 200.0, 0.0]}])
+        path = os.path.join(self.tmp, "car.glb")
+        with open(path, "wb") as handle:
+            handle.write(blob)
+        return path
+
+    def test_glb_node_name_filter_keeps_only_the_named_node(self):
+        path = self._multi_node_glb()
+        body = importer.read_mesh(path, "body")
+        self.assertEqual(3, len(body.positions), "the chassis filter must drop the three wheel nodes")
+        self.assertAlmostEqual(1.0, max(p[1] for p in body.positions), places=4)
+
+        wheels = importer.read_mesh(path, ["wheel-front", "wheel-rear"])
+        self.assertEqual(6, len(wheels.positions))
+        self.assertAlmostEqual(201.0, max(p[1] for p in wheels.positions), places=4)
+
+        both = importer.read_mesh(path, ["body", "wheel-front"])
+        self.assertEqual(6, len(both.positions), "a list filter keeps every named node")
+
+    def test_glb_node_name_filter_names_the_available_meshes(self):
+        path = self._multi_node_glb()
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.read_mesh(path, "chassis")
+        message = str(caught.exception)
+        self.assertIn("chassis", message)
+        self.assertIn("body", message, "the error must list what the file actually has")
+        self.assertIn("wheel-front", message)
+
+    def test_glb_node_name_filter_rejects_an_empty_or_wrongly_typed_filter(self):
+        path = self._multi_node_glb()
+        for bad in ([], ["body", ""], 7, {"body": True}):
+            with self.assertRaises(importer.ImportError_):
+                importer.read_mesh(path, bad)
+
+    def test_obj_cannot_take_a_node_name_filter(self):
+        path = write(os.path.join(self.tmp, "quad.obj"), QUAD_OBJ)
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.read_mesh(path, "body")
+        self.assertIn("glb", str(caught.exception).lower())
+
+    def test_validate_entry_checks_the_node_name_shape(self):
+        importer.validate_entry(self.entry(nodeName="body", sourcePath="car.glb"),
+                                {"veh.scout.s1.chassis"})
+        importer.validate_entry(self.entry(nodeName=["body", "wheels"], sourcePath="car.glb"),
+                                {"veh.scout.s1.chassis"})
+        for bad in ([], "", "   ", 7, ["body", 3]):
+            with self.assertRaises(importer.ImportError_):
+                importer.validate_entry(self.entry(nodeName=bad, sourcePath="car.glb"),
+                                        {"veh.scout.s1.chassis"})
+        with self.assertRaises(importer.ImportError_) as caught:
+            importer.validate_entry(self.entry(nodeName="body", sourcePath="vehicles/chassis.obj"),
+                                    {"veh.scout.s1.chassis"})
+        self.assertIn(".glb", str(caught.exception))
+
     def test_glb_rejects_a_non_container(self):
         path = write(os.path.join(self.tmp, "fake.glb"), "not a glb at all")
         with self.assertRaises(importer.ImportError_):
@@ -289,12 +352,33 @@ class ObjTests(unittest.TestCase):
         the asset id, the source URL, the pack name and the SHA-256 on disk all have to agree.
         """
         mapping = importer.load_map(importer.DEFAULT_MAP)
-        self.assertEqual(3, len(mapping), "the three Kenney structures are imported by M5")
-        self.assertEqual({"env.hub.outpost_garage", "env.forest.ranger_cabin", "env.highlands.alpine_shelter"},
-                         {entry["assetId"] for entry in mapping})
+        self.assertEqual(29, len(mapping), "Phase M5 imported 3 structures in Batch 1 and 26 meshes in Batch 2")
+        asset_ids = {entry["assetId"] for entry in mapping}
+        for batch1 in ("env.hub.outpost_garage", "env.forest.ranger_cabin", "env.highlands.alpine_shelter"):
+            self.assertIn(batch1, asset_ids)
+        # Batch 2: four distinct chassis, four distinct wheels and a wide slice of world props.
+        for vehicle in ("scout.s1", "mule.m2", "lynx.l3", "atlas.a4"):
+            self.assertIn(f"veh.{vehicle}.chassis", asset_ids)
+            self.assertIn(f"veh.{vehicle}.wheel", asset_ids)
+        # Every biome needs its own scatter silhouettes, not one tree reused five times.
+        for scatter in ("env.tree.forest_pine", "env.tree.forest_birch", "env.tree.wetland_cypress",
+                        "env.tree.highland_larch", "env.tree.snow_pine", "env.rock.granite_outcrop",
+                        "env.rock.mossy_cluster", "env.rock.canyon_hoodoo",
+                        "env.rock.basalt_column_cluster", "env.canyon.mesa_spire"):
+            self.assertIn(scatter, asset_ids, "the batch must add biome scatter silhouettes")
+
+        sources = [entry["sourceUrl"] for entry in mapping]
+        self.assertEqual(len(sources), len(set(sources)), "no two assets may share one source mesh")
+        chassis_sources = {entry["sourceUrl"] for entry in mapping if entry["assetId"].endswith(".chassis")}
+        self.assertEqual(4, len(chassis_sources), "each rig needs its own chassis mesh")
+
         for entry in mapping:
             self.assertEqual("CC0 1.0", entry["license"])
-            self.assertTrue(entry["sourceUrl"].startswith("https://github.com/KenneyNL/"))
+            self.assertTrue(
+                entry["sourceUrl"].startswith("https://github.com/KenneyNL/")
+                or entry["sourceUrl"].startswith("https://github.com/shorepine/kenney/blob/"),
+                f"{entry['assetId']}: the source must be a pinned github.com URL")
+            self.assertIn("CC0", entry["packName"])
 
         report = importer.run(apply=False)
         self.assertEqual([], report["errors"])
