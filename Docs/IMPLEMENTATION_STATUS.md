@@ -1751,3 +1751,52 @@ manifest round-trip, idempotent apply, dry-run writes nothing, SHA-256 tamper de
 `run_all_checks.py` 8/8, 0 errors, 0 warnings.
 **Unverified on device:** no real audio exists yet, so nobody has heard a single replaced slot; the importer has
 never been run against a real CC0 pack, only against synthetic meshes (`Docs/DEVICE_CHECKLIST.md` §4).
+
+## 2026-12-27 (23) — Phase G2: a door for real ground textures, and a lock on the baseline (M5)
+
+**No pack was downloaded, and the repository says so.** The G2 brief names Kenney, Quaternius, ambientCG and
+Poly Haven; this sandbox can reach none of them, so instead of inventing a provenance trail the PR ships the
+*plumbing plus the owner's one-command path*, and `Tools/Art/cc0_texture_sources.json` stays an empty list with a
+documented schema. Fabricating a CC0 URL or a hash here would have poisoned the manifest that LEGAL-01 rests on.
+
+**The slot table is the ground shader's own list.** `Core/GroundTextureRules.cs` names
+`Resources/Textures/Ground/<material id>_albedo|_normal|_roughness` for exactly
+`PbrGroundShaderRules.GroundSurfaceIds` — asphalt_broken, dirt_trail, gravel, granite_rock, mud_wetland,
+sand_dune, snow_packed, ice_surface — so 24 slots and no way for a texture to land on a wall, a wheel or the
+hero paint. `brick_wall`, `concrete_paving`, `painted_metal`, `glass_dark` and `vehicle_paint_hero` are
+explicitly rejected, and a test asserts every slot names a material that actually exists in `PbrCatalog`.
+
+**LEVEL 0 is still the baseline.** `GroundTextureRules.ShouldBindRealTextures(level)` is false for LEVEL 0 and
+1, so a file dropped into `Resources` cannot change a parity capture; binding starts at LEVEL 2, the ladder's
+own "PBR materials" notch. The binder restores every renderer below that line rather than trusting the caller.
+
+**`PbrMaterialBuilder` is untouched on purpose.** It is a build-time generator behind `AssetDatabase`; the
+runtime half is `GroundTextureCatalog` (a cached `Resources.Load<Texture2D>`, `null` when absent) plus
+`GroundTextureBinder`, which rebinds only when at least one real map resolves, takes `renderer.material`
+(Unity's own instance, never `sharedMaterial`) and edits that. With no files — today — the cost is one cached
+lookup per ground material and zero allocations. `VisualFidelityDriver` calls it with every profile change,
+shows `ground tex N` (or `ground tex shipped/level-gated`) in the status line, and disposes it in `OnDestroy`,
+destroying only the material instances it created.
+
+**The texture validator is a gate, not advice.** `Tools/Build/check_ground_textures.py` reads real PNG/JPEG/TGA
+headers (no Pillow), fails anything over 1024 px on either axis, fails a filename that is not a ground slot,
+and fails a file whose `tex.<slot>` manifest row is missing, is not exactly `CC0 1.0`, has no download URL, or
+records a SHA-256 that does not match the bytes on disk. It is gate 9 in `run_all_checks.py`.
+
+**The owner path is one command.** `Tools/Art/fetch_cc0_textures.py --list | --fetch | --apply` reads the
+declared sources, refuses any licence but `CC0 1.0` before writing a byte, refuses an unpinned hash unless
+`--accept-new` (which prints what it pinned so it can be committed knowingly), re-hashes what it copies, and
+writes the manifest row. `Assets/Wayfinder/Resources/Textures/Ground/README.txt` documents the filenames, the
+1024 px cap, the sRGB/linear split and the tile sizes from `PbrCatalog`.
+
+Tests: **529/529** headless (+9 `GroundTextureRulesTests`: slot uniqueness and paths, the ground/never-ground
+split, every slot naming a real `PbrCatalog` material, the LEVEL 0–1 refusal with 2–9 allowed, the 1024 px cap on
+either axis, the binder destroying only its own instance, the catalog never destroying a texture, the driver's
+bind + teardown wiring, and the folder shipping a README only) and **25** new Python tests across the validator
+(1024 accepted, 2048 rejected, wide rejected, JPEG header parsing, corrupt file, non-slot name, stray non-image,
+README ignored, missing row, CC-BY row, non-URL source, hash mismatch, missing hash) and the fetch helper (CC0
+fetch, CC-BY refusal, missing licence, relative URL, wrong extension, hash mismatch, unpinned needs
+`--accept-new`, install round-trip, empty source list). Gates: `run_all_checks.py` 9/9, 0 errors, 0 warnings.
+**Unverified on device:** no real texture has ever been loaded, so nobody has seen a swapped ground or a seam;
+the tile scale of any future 1K file against `PbrCatalog.TileWorldSizeMeters` is an eyeball check on a phone
+(`Docs/DEVICE_CHECKLIST.md` §3).

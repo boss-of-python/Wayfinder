@@ -195,8 +195,8 @@ run the supported desktop Unity Editor itself. A manual, dedicated-Windows-runne
 APK workflow is prepared in `.github/workflows/android-phone-build.yml`; it has
 not been run and requires secure owner setup, not a phone-only or free hosted build.
 
-Latest local checks (2026-12-27): **520/520** C# tests, 12/12 assemblies type-clean under
-`unity_type_check.py`, and **8/8** gates in `python3 Tools/Build/run_all_checks.py` (~200 s,
+Latest local checks (2026-12-27): **529/529** C# tests, 12/12 assemblies type-clean under
+`unity_type_check.py`, and **9/9** gates in `python3 Tools/Build/run_all_checks.py` (~240 s,
 0 errors, 0 warnings), which includes the Python build/pipeline diagnostics suite and
 `monobehaviour_lifecycle_check.py`. The Android cloud build is green and uploads
 `Wayfinder-dev.apk`. What remains is owner/device work, not build plumbing: install the APK,

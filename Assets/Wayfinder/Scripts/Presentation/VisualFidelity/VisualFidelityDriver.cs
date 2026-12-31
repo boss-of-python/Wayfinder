@@ -147,6 +147,9 @@ namespace Wayfinder.Presentation
         WetGroundApplication _wetGround;
         readonly WetGroundMaterials _wetMaterials = new WetGroundMaterials();
         bool _wetCaptured;
+        // Phase G2: real 1K ground textures, bound only at LEVEL 2+ and only when a file actually ships.
+        GroundTextureBinder _groundTextures;
+        bool _groundTexturesCaptured;
         DynamicLightRig _lightRig;
         WheelSprayView _sprayView;
         VehicleGroundShadow[] _groundShadows = System.Array.Empty<VehicleGroundShadow>();
@@ -288,6 +291,11 @@ namespace Wayfinder.Presentation
                 line += string.Format(System.Globalization.CultureInfo.InvariantCulture,
                     ", weather {0} x{1}", _weatherView.ActiveMode, _weatherView.ActiveCount);
             if (_grade.Enabled) line += ", " + _grade;
+            // Phase G2: proves whether a real texture set is in play, or the build is still on generated maps.
+            if (_groundTextures != null && _groundTextures.Active)
+                line += ", ground tex " + _groundTextures.BoundRendererCount;
+            else if (GroundTextureCatalog.LoadedCount > 0)
+                line += ", ground tex shipped/level-gated";
             return line;
         }
 
@@ -379,12 +387,23 @@ namespace Wayfinder.Presentation
             // weather/spray budgets, split-tone grade.
             ApplyAmbientOcclusion(profile);
             ApplyWetGround(profile);
+            ApplyGroundTextures(profile);
             ApplyFidelityViews(profile);
             // Camera weight (prompt 9): extra follow lag from LEVEL 8 only.
             if (chaseCamera != null && _captured)
             {
                 chaseCamera.positionSmoothingSeconds = _origChaseSmoothing + profile.CameraLagSeconds;
             }
+        }
+
+        /// <summary>
+        /// Phase G2 teardown: restore every rebound renderer and free the material instances this driver made.
+        /// The textures themselves belong to the build and are never destroyed.
+        /// </summary>
+        void OnDestroy()
+        {
+            if (_groundTextures != null) _groundTextures.Dispose();
+            _groundTextures = null;
         }
 
         /// <summary>
@@ -842,6 +861,23 @@ namespace Wayfinder.Presentation
                 _wetMaterials.Capture(FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
             }
             _wetMaterials.Apply(_wetGround);
+        }
+
+        /// <summary>
+        /// Phase G2: swaps the generated 256 px ground maps for real 1K CC0 maps when the project ships them.
+        /// Below LEVEL 2 every renderer is put back where it was, so the LEVEL 0 parity contract survives a
+        /// texture being dropped into <c>Resources/Textures/Ground/</c>. With no files (today) this costs one
+        /// cache lookup per ground material and allocates nothing.
+        /// </summary>
+        void ApplyGroundTextures(VisualFidelityProfile profile)
+        {
+            if (_groundTextures == null) _groundTextures = new GroundTextureBinder();
+            if (!_groundTexturesCaptured)
+            {
+                _groundTexturesCaptured = true;
+                _groundTextures.Capture(FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+            }
+            _groundTextures.Apply(profile != null ? profile.Level : 0);
         }
 
         /// <summary>Prompts 7-9: pooled lights, vehicle lamps, weather and spray budgets.</summary>

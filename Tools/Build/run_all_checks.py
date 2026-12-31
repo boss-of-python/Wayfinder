@@ -10,6 +10,7 @@ Runs every deterministic gate in sequence with strict fail-fast exit semantics:
   5. Tools/Build/unity_type_check.py        — full 12-assembly Unity 6 API + URP + InputSystem type check (0 warnings)
   6. unittest discover Tools/Build          — 117 CI/build/diagnostic pipeline tests
   7. Tools/Art/import_cc0_assets.py --check-manifest — LEGAL-01 asset provenance + SHA-256 integrity
+  8. Tools/Build/check_ground_textures.py   — 1024px cap, ground slot names, CC0 texture provenance
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ STEPS = [
     ("12-Assembly Unity API Type Check", [sys.executable, "Tools/Build/unity_type_check.py"]),
     ("CC0 Asset Manifest & Import Map (LEGAL-01)",
      [sys.executable, "Tools/Art/import_cc0_assets.py", "--check-manifest"]),
+    ("Ground Texture Budget & Provenance (G2)", [sys.executable, "Tools/Build/check_ground_textures.py"]),
     ("Build & Cloud CI Diagnostic Unit Suite", [sys.executable, "-m", "unittest", "discover", "-s", "Tools/Build", "-p", "test_*.py"]),
 ]
 
