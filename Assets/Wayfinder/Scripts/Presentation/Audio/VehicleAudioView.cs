@@ -28,6 +28,10 @@ namespace Wayfinder.Presentation
         AudioSource _tyre;
         AudioSource _impact;
         AudioSource _winch;
+
+        // Phase G1: which clips belong to the build (never destroy) and which this process synthesised.
+        bool _engineLoaded, _tyreLoaded, _impactLoaded, _winchLoaded;
+        string _tyreSlot = AudioClipSlots.TyreGravel;
         float _lastCompression;
         float _winchClickTimer;
         float _engineGain;
@@ -54,10 +58,23 @@ namespace Wayfinder.Presentation
         void Awake()
         {
             if (controller == null) controller = GetComponentInParent<VehicleController>();
-            _engine = CreateSource("Engine", ProceduralAudio.EngineHum(), loop: true);
-            _tyre = CreateSource("Tyres", ProceduralAudio.Noise("tyres", 0.55f, 1.0f, 11u), loop: true);
-            _impact = CreateSource("Impact", ProceduralAudio.Click("impact", 0.09f), loop: false);
-            _winch = CreateSource("Winch", ProceduralAudio.Click("winch_click"), loop: false);
+            // Phase G1: a real clip when Resources/Audio ships one, the procedural synth otherwise. The
+            // ownership flag per source is what keeps OnDestroy from destroying a build asset.
+            var engine = AudioClipCatalog.Resolve(AudioClipSlots.EngineIdle,
+                () => ProceduralAudio.EngineHum(), out _engineLoaded);
+            var tyreSurface = controller != null ? controller.CurrentSurface : SurfaceType.PackedDirt;
+            _tyreSlot = AudioClipSlots.TyreSlot(tyreSurface);
+            var tyre = AudioClipCatalog.Resolve(_tyreSlot, () => ProceduralAudio.Noise("tyres", 0.55f, 1.0f, 11u),
+                out _tyreLoaded);
+            var impact = AudioClipCatalog.Resolve(AudioClipSlots.ImpactThud,
+                () => ProceduralAudio.Click("impact", 0.09f), out _impactLoaded);
+            var winch = AudioClipCatalog.Resolve(AudioClipSlots.WinchReel,
+                () => ProceduralAudio.Click("winch_click"), out _winchLoaded);
+
+            _engine = CreateSource("Engine", engine, loop: true);
+            _tyre = CreateSource("Tyres", tyre, loop: true);
+            _impact = CreateSource("Impact", impact, loop: false);
+            _winch = CreateSource("Winch", winch, loop: false);
             if (controller == null) LastNote = "no VehicleController to listen to";
             else _lastCompression = SuspensionCompression();
         }
@@ -91,19 +108,54 @@ namespace Wayfinder.Presentation
             // REM-001: the clips are native objects created by ProceduralAudio, and a scene
             // unload does not free them — release them here or every Title <-> slice round trip
             // leaks audio memory on the phone.
-            ProceduralAudio.ReleaseSource(_engine);
-            ProceduralAudio.ReleaseSource(_tyre);
-            ProceduralAudio.ReleaseSource(_impact);
-            ProceduralAudio.ReleaseSource(_winch);
+            Release(_engine, _engineLoaded);
+            Release(_tyre, _tyreLoaded);
+            Release(_impact, _impactLoaded);
+            Release(_winch, _winchLoaded);
             _engine = null;
             _tyre = null;
             _impact = null;
             _winch = null;
         }
 
+        /// <summary>
+        /// Frees a source's clip only when this process made it. A <c>Resources.Load</c> asset belongs to the
+        /// build and destroying it would punch a hole in every other view playing the same clip.
+        /// </summary>
+        static void Release(AudioSource source, bool loadedFromResources)
+        {
+            if (source == null) return;
+            if (AudioClipLifetime.ShouldDestroy(source.clip != null, loadedFromResources))
+            {
+                ProceduralAudio.ReleaseSource(source);
+                return;
+            }
+            source.Stop();
+            source.clip = null;
+        }
+
+        /// <summary>Swaps the tyre loop when the wheels move onto a different kind of ground (§G1).</summary>
+        void SyncTyreClip()
+        {
+            if (_tyre == null) return;
+            string slot = AudioClipSlots.TyreSlot(controller.CurrentSurface);
+            if (slot == _tyreSlot) return;
+            _tyreSlot = slot;
+            bool loaded;
+            var next = AudioClipCatalog.Resolve(slot,
+                () => ProceduralAudio.Noise("tyres", 0.55f, 1.0f, 11u), out loaded);
+            var previous = _tyre.clip;
+            _tyre.clip = next;
+            _tyre.Play();
+            if (AudioClipLifetime.ShouldDestroy(previous != null, _tyreLoaded))
+                ProceduralAudio.ReleaseSource(_tyre, previous);
+            _tyreLoaded = loaded;
+        }
+
         void Update()
         {
             if (controller == null || _engine == null || _tyre == null) return;
+            SyncTyreClip();
 
             float speedKph = controller.SpeedKph;
             float throttle = Mathf.Clamp01(InputThrottle());

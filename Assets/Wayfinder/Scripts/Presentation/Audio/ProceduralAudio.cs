@@ -117,6 +117,17 @@ namespace Wayfinder.Presentation
             if (clip != null) UnityEngine.Object.Destroy(clip);
         }
 
+        /// <summary>
+        /// Frees a specific clip that a source used to hold (Phase G1). The tyre loop swaps clips by surface,
+        /// so the old clip must be released even though the source keeps playing with a new one.
+        /// </summary>
+        public static void ReleaseSource(AudioSource source, AudioClip clip)
+        {
+            if (clip == null) return;
+            if (source != null && source.clip == clip) source.clip = null;
+            UnityEngine.Object.Destroy(clip);
+        }
+
         static void FadeSeam(float[] data, int fadeSamples)
         {
             if (fadeSamples <= 0) return;
