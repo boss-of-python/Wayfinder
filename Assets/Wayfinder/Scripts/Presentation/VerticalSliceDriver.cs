@@ -106,6 +106,9 @@ namespace Wayfinder.Presentation
         float _nextCompassRefresh;
         float _nextOnboardingCheck;
         bool _onboardingOpenedMap;
+        // Phase F3: the guided first run. One latch, because "attached the winch once" is a fact, not a state.
+        float _nextTutorialCheck;
+        bool _tutorialWinched;
 
         // ---- Phase F4: at-risk haul, Atlas progress, medals, photo mode, hardcore --------------------
         PhotoModeController _photo;
@@ -279,6 +282,7 @@ namespace Wayfinder.Presentation
             TickCompass();
             TickEdgeWarnings();
             if (_session.Expedition.IsActive) TickOnboarding(Time.deltaTime);
+            TickTutorial();
             TickRadioBanner(Time.unscaledDeltaTime);
             if (Time.unscaledTime >= _nextHud && _objective != null)
             {
@@ -286,7 +290,8 @@ namespace Wayfinder.Presentation
                 HudModel.Build(_session, _hud);
                 _objective.text = _hud.ObjectiveLine;
                 _status.text = $"{_hud.FuelLine}{(_hud.FuelWarning ? " ⚠" : "")}\n{_hud.CargoLine}{(_hud.CargoWarning ? " ⚠" : "")}\n" +
-                               $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h";
+                               $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h" +
+                               (_hud.TutorialLine.Length > 0 ? "\n" + _hud.TutorialLine : string.Empty);
                 RefreshTrialButton();
                 RefreshEventButton();
                 RefreshDrivetrainButtons();
@@ -927,6 +932,45 @@ namespace Wayfinder.Presentation
             _toasts.Enqueue(text);
             // A hint is speech, so it rides the same caption channel a subtitles reader uses.
             Caption(text);
+        }
+
+        /// <summary>
+        /// Phase F3: the guided first run, ticked twice a second like the hints. The hints teach a control at
+        /// the moment a player meets it; this teaches the order — drive, map, drivetrain, winch, bank, turn
+        /// in — and shows the current step in the HUD until all six are behind them.
+        ///
+        /// Nothing is gated: a step completes because the world proves it happened, so a player who winches
+        /// before touching the map simply sees the map step disappear.
+        /// </summary>
+        void TickTutorial()
+        {
+            if (_session == null || vehicle == null) return;
+            if (!_session.TutorialInProgress) return;
+            if (Time.unscaledTime < _nextTutorialCheck) return;
+            _nextTutorialCheck = Time.unscaledTime + 0.5f;
+
+            // The winch is the one signal that is not a state: attaching and releasing it is the lesson, so
+            // it is latched rather than read live.
+            if (vehicle.Winch != null && vehicle.Winch.State == WinchState.Attached) _tutorialWinched = true;
+
+            var signals = new TutorialSignals
+            {
+                MetresDriven = _onboardingMetres,
+                OpenedMap = _onboardingOpenedMap,
+                EngagedAllWheelOrLowRange = vehicle.Drivetrain.Awd || vehicle.Drivetrain.LowGear,
+                AttachedWinch = _tutorialWinched,
+                BankedSalvage = _session.Economy.BankedSalvage,
+                CompletedMissions = _session.Missions.CompletedCodeSet.Count,
+                TutorialActive = _session.TutorialActive
+            };
+
+            int before = _session.TutorialStepsCompleted;
+            int after = _session.AdvanceTutorial(signals);
+            if (after <= before) return;
+            string line = TutorialPlan.ProgressLabel(after);
+            _toasts.Enqueue(line);
+            // The step is instruction, so it rides the caption channel an accessibility reader listens to.
+            Caption(line);
         }
 
         /// <summary>

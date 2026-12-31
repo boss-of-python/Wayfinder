@@ -118,7 +118,7 @@ namespace Wayfinder.Campaign
                 Expedition.LastGarageId = garageId;
                 Expedition.Pose = SpawnFor(garageId);
                 Expedition.LastSafePose = Expedition.Pose;
-                if (Missions.IsCompletedCode("Q01")) TutorialFlags.Remove(TutorialFlag);
+                if (Missions.IsCompletedCode("Q01")) FinishTutorial();   // Phase F3: retire the guided first run
                 CheckFinaleCompletion();
                 summary.WalletAfter = Economy.BankedSalvage;
                 Notice(CampaignNoticeKind.Banked, $"Banked {units + escrow} Salvage", units + escrow, garageId);
