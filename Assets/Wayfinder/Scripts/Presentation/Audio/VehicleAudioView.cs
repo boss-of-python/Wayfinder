@@ -64,12 +64,12 @@ namespace Wayfinder.Presentation
                 () => ProceduralAudio.EngineHum(), out _engineLoaded);
             var tyreSurface = controller != null ? controller.CurrentSurface : SurfaceType.PackedDirt;
             _tyreSlot = AudioClipSlots.TyreSlot(tyreSurface);
-            var tyre = AudioClipCatalog.Resolve(_tyreSlot, () => ProceduralAudio.Noise("tyres", 0.55f, 1.0f, 11u),
+            var tyre = AudioClipCatalog.Resolve(_tyreSlot, () => ProceduralAudio.TyreLoop(_tyreSlot),
                 out _tyreLoaded);
             var impact = AudioClipCatalog.Resolve(AudioClipSlots.ImpactThud,
                 () => ProceduralAudio.Click("impact", 0.09f), out _impactLoaded);
             var winch = AudioClipCatalog.Resolve(AudioClipSlots.WinchReel,
-                () => ProceduralAudio.Click("winch_click"), out _winchLoaded);
+                () => ProceduralAudio.WinchRatchet(), out _winchLoaded);
 
             _engine = CreateSource("Engine", engine, loop: true);
             _tyre = CreateSource("Tyres", tyre, loop: true);
@@ -143,7 +143,7 @@ namespace Wayfinder.Presentation
             _tyreSlot = slot;
             bool loaded;
             var next = AudioClipCatalog.Resolve(slot,
-                () => ProceduralAudio.Noise("tyres", 0.55f, 1.0f, 11u), out loaded);
+                () => ProceduralAudio.TyreLoop(slot), out loaded);
             var previous = _tyre.clip;
             _tyre.clip = next;
             _tyre.Play();

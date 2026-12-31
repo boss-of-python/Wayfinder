@@ -361,6 +361,88 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
+        /// LEVEL 2 map size for walls, props and vehicle paint (unchanged since Phase G2).
+        /// </summary>
+        public const int WallTexturePixels = 256;
+
+        /// <summary>
+        /// LEVEL 2 map size for the eight ground surfaces (Phase M5 Batch 2, Fallback C2).
+        /// <para>
+        /// Step 5 of the batch looked for a verified CC0 1.0 seamless 1024px ground set and found none on
+        /// any reachable mirror (the Kenney road-texture pack is a 64px marking overlay, not eight albedo
+        /// maps), so <c>Resources/Textures/Ground/</c> stays README-only and the procedural maps carry
+        /// LEVEL 2+: the ground ids get twice the texels and three extra tileable detail octaves, while
+        /// everything above LEVEL 1 is still built from one heightfield. LEVEL 0 and 1 bind no maps at
+        /// all (<see cref="GroundTextureRules.ShouldBindRealTextures"/>), so the parity capture is untouched.
+        /// </para>
+        /// </summary>
+        public const int GroundTexturePixels = 512;
+
+        /// <summary>Map size the builder uses for this material at LEVEL 2+.</summary>
+        public static int TexturePixelsFor(PbrMaterialDefinition def) =>
+            def != null && PbrGroundShaderRules.IsGroundSurface(def.Id) ? GroundTexturePixels : WallTexturePixels;
+
+        /// <summary>
+        /// How strongly a surface shows its grain, 0 (sheet ice) to 1 (loose gravel). Wet surfaces are
+        /// smoothed by the water film, which is why mud and ice sit at the bottom.
+        /// </summary>
+        public static float GroundGrain(string materialId)
+        {
+            switch (materialId)
+            {
+                case "gravel": return 1f;
+                case "granite_rock": return 0.8f;
+                case "dirt_trail": return 0.65f;
+                case "asphalt_broken": return 0.55f;
+                case "sand_dune": return 0.4f;
+                case "snow_packed": return 0.3f;
+                case "mud_wetland": return 0.2f;
+                case "ice_surface": return 0.12f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Three tileable detail octaves added on top of the base heightfield.</summary>
+        static readonly int[] GroundDetailCells = { 16, 48, 96 };
+        static readonly float[] GroundDetailWeights = { 0.45f, 0.35f, 0.2f };
+
+        /// <summary>
+        /// Ground heightfield for LEVEL 2+: the base field plus three periodic octaves, so gravel crunches
+        /// and asphalt has aggregate instead of a single soft swell. Every octave is
+        /// <see cref="PeriodicNoise01"/> with an integer cell count, so the result tiles exactly: the
+        /// teleport at u=1 is the same value as u=0, which is what keeps a 4 m tile seamless in world space.
+        /// </summary>
+        public static float[] BuildGroundHeightfield(PbrMaterialDefinition def, int pixels, ulong seed)
+        {
+            var height = BuildHeightfield(def, pixels, seed);
+            float grain = GroundGrain(def.Id);
+            if (grain <= 0f) return height;
+            float relief = Math.Max(0.0005f, def.ReliefMeters) * grain;
+            for (int y = 0; y < pixels; y++)
+            for (int x = 0; x < pixels; x++)
+            {
+                float u = x / (float)pixels;
+                float v = y / (float)pixels;
+                float detail = 0f;
+                for (int octave = 0; octave < GroundDetailCells.Length; octave++)
+                {
+                    int cells = Math.Max(2, Math.Min(GroundDetailCells[octave], pixels / 2));
+                    float n = PeriodicNoise01(seed ^ (0x9E37UL * (ulong)(octave + 1)), u, v, cells, cells);
+                    detail += GroundDetailWeights[octave] * (n - 0.5f);
+                }
+                int i = y * pixels + x;
+                height[i] = Math.Max(0f, height[i] + relief * detail);
+            }
+            return height;
+        }
+
+        /// <summary>The heightfield the LEVEL 2 builder should use for this material.</summary>
+        public static float[] BuildDetailedHeightfield(PbrMaterialDefinition def, int pixels, ulong seed) =>
+            def != null && PbrGroundShaderRules.IsGroundSurface(def.Id)
+                ? BuildGroundHeightfield(def, pixels, seed)
+                : BuildHeightfield(def, pixels, seed);
+
+        /// <summary>
         /// Derives colour / normal / roughness / AO maps from one heightfield.
         /// Row order: y = 0 is the bottom of the texture (v = 0), matching
         /// Unity Texture2D rows. Deterministic in (material, height, seed):

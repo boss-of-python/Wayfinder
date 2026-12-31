@@ -1905,3 +1905,75 @@ set audited against the manifest). Gates: `run_all_checks.py` 9/9, `validate_con
 synth fallbacks and the Apple/Android decode are still phone work (KI-065, `Docs/DEVICE_CHECKLIST.md` §4); the
 three structures have not been looked at in a build, and they are stylised stand-ins — a Kenney cottage is not
 a ruined midrise, which is why the city and wetlands architecture was left alone.
+
+## 2026-12-27 (26) — Phase M5 Batch 2: hero vehicles, wheels, 18 world props, the last audio slot (C1/C2)
+
+**The same seam as Batch 1, pushed further: `github.com` only.** Every host in the brief is still unreachable
+(Poly Haven, ambientCG, `kenney.nl`, the raw/release CDNs). Two GitHub carriers of Kenney's CC0 library were
+found by probing `users/KenneyNL/repos` and the org's mirrors: `shorepine/kenney` (136 MB, "The full Kenney
+game-asset library (CC0)" in its README, one `.glb` per file at a stable path, so a pinned commit is enough to
+cite) for meshes, and `ETdoFresh/kenney.nl` (280 MB, each pack keeps its own `License.txt` stating
+*"License: (Creative Commons Zero, CC0)"*) for audio. Both are pinned in the map and the manifest
+(`3694c687…`, `45df48c4…`); the importer now also records a short `licenseEvidence` string per entry, so the
+manifest row itself names the licence file that backs the claim instead of leaving it to a commit message.
+
+**Four rigs, four different bodies — by name filter, not by re-export.** A Kenney kit car is one `.glb` with a
+`body` node plus four `wheel-*` nodes, so the importer learned an optional `nodeName` filter (string or list;
+`.obj` + `nodeName` is an error; an unknown name reports the mesh names the file actually has, which is how the
+first attempt failed visibly). That made `veh.scout.s1.chassis` = Car Kit `suv` (806 triangles),
+`veh.mule.m2.chassis` = `truck-flat` (758), `veh.lynx.l3.chassis` = `van` (747) and `veh.atlas.a4.chassis` =
+`truck` (746) — four distinct body geometry hashes, no mesh reused between rigs, which the test now asserts by
+comparing `sourceUrl` per chassis. Wheels are four different files (`wheel-default`, `wheel-dark`,
+`wheel-racing`, `wheel-tractor-front`, 332 triangles each), keep `axle_center`, and are scaled to exactly **twice
+the collider radius** (0.72 / 0.76 / 0.70 / 0.76 m) so the visual tyre meets the ground where physics thinks it
+does; the chassis is width-fitted (2.0 / 2.24 / 2.12 / 2.48 m) so the fenders still line up with the existing
+1.76 m track and the fleet showcase offsets do not move.
+
+**Eighteen world props, deliberately world-only where the scene would notice.** Forest pine/birch, wetland
+cypress, highland larch and snow pine (134-254 triangles), fallen-log bridge, granite outcrop, mossy cluster,
+canyon hoodoo, basalt columns, mesa spire, route signpost, stilt shack, beached boat, reed cluster, avalanche
+shed, mine portal and a rusted sedan wreck now come from CC0 files (35-697 triangles), each keeping its old
+footprint via `targetExtentMeters` with the dominant axis pinned so the kit's true proportions survive. Three
+candidates were **rejected as bad matches** rather than forced: `tree-trunk` is a stubby cut trunk (not a tall
+deadwood snag), `log_stack` is a pile (not a fallen-log bridge — `bridge_wood` took that slot) and
+`rock-sand-a` is a squat boulder (not a hoodoo — `rock_tallA` took it). `env.tree.forest_deadwood` therefore
+stays project-generated, and its row and mesh were restored rather than left with a stale CC0 claim.
+
+**The hero meshes are slice-spawned, and that is the one parity decision in this batch.** Unlike Batch 1's three
+structures, `VerticalSlice` *does* spawn the fleet chassis and wheels, so LEVEL 0 content changes by design
+here; no fidelity feature leaks (no map is bound below LEVEL 2, no light/fog/post change), the LEVEL 0-vs-9
+capture pair is still produced fresh by one build so there is no stored golden to re-baseline, and every test
+that pins the ladder still passes. What is *not* verified is the look: a 1.47 m tall SUV body on 0.72 m tyres
+has never been rendered, and the fleet showcase's ±0.88 m wheel offsets are wider than the kit's own arches.
+
+**One more real clip, nine richer placeholders.** `contract_complete` now plays Kenney Music Jingles
+`jingles_HIT03.ogg` (0.75 s, stereo, copied byte-verbatim; the pack's `License.txt` is the CC0 evidence), which
+leaves nine procedural slots. No CC0 ambience bed, tyre loop or winch reel exists on any reachable carrier, so
+`ProceduralAudio` grew a real synth instead of one-pole noise: per-biome beds from stacked, shaped layers (leaf
+rustle over a canopy swell, water lap with bullfrog thumps, gusting canyon and highland wind with a whistle
+riding on it, a 55 Hz city hum), a granular gravel crunch with 55 loose stones a second, a mud squelch with
+suction wobble and low bubbles, a sealed-road tread howl, an eleven-pawl winch ratchet over a motor hum, and a
+warm C-major triad as the `contract_complete` fallback. Every looping generator ends through
+`LoopSeamBlend`, which crossfades the tail into the head starting on the nearest zero crossing, so the seam is
+continuous by construction; `SeamJumpRatio` and `Rms` expose the two properties the new tests assert (finite
+samples in [-1,1], audible RMS, seam continuity, gravel rougher than asphalt, mud darker than gravel, and that
+the city bed is spectrally below the wetlands bed below the forest below the highlands).
+
+**Step 5 found nothing, so C2: bigger generated ground, still LEVEL 2+ only.** The one plausible candidate —
+`kenney_roadtextures_2` — is a 38-file, ~1 KB-per-file road *marking* overlay, not eight seamless 1024px
+albedo sets, so `Resources/Textures/Ground/` stays README-only and `check_ground_textures.py` still passes with
+zero files. Instead the eight ground ids get `GroundTexturePixels = 512` (walls stay at 256) and three extra
+tileable detail octaves in `BuildGroundHeightfield`, weighted per surface (`gravel` 1.0 down to `ice_surface`
+0.12) so gravel crunches and ice stays glassy. LEVEL 0/1 bind nothing (`ShouldBindRealTextures`), which the new
+test asserts alongside the old field being returned unchanged for every non-ground id.
+
+Tests: **553/553** headless (+3: ground heightfields wrap in both axes and keep unit-length seam normals, grain
+ordering, and the richer detail being LEVEL 2-only with walls keeping the Phase G2 field) and **222** Python
+tests (+5: `nodeName` single/list selection, unknown name lists the available meshes, empty or mistyped filters
+are rejected, `.obj` + `nodeName` is rejected in both `read_mesh` and `validate_entry`, and the repository map
+now has to hold 29 imported assets with 29 distinct source URLs and four distinct chassis sources). The Unity-
+only synth suite (`ProceduralAudioSynthTests`, 8 tests) runs in the editor, not headlessly. Gates:
+`run_all_checks.py` 9/9, `generate_streaming_assets.py --verify` 60/60 at 17,609 triangles, `check-manifest` 0
+problems, `validate_content.py` 0 errors / 0 warnings.
+**Unverified on device:** nobody has heard the nine synthesised slots (KI-065), nobody has seen the four rigs in
+a build, and the wheel-arch/body proportion is a judgement that needs one screenshot (KI-050).

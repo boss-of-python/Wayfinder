@@ -490,6 +490,126 @@ namespace Wayfinder.Tests
             Assert.Greater(Math.Abs(set.NormalX[set.Index(18, 16)]), 0.02f, "right wall of the groove tilts");
         }
 
+        // ------------------------------------------------- Prompt 3 / M5 Batch 2 step 5: ground detail (C2)
+
+        /// <summary>Mean absolute neighbour difference along one axis, wrapping at the edge.</summary>
+        static float MeanStep(float[] field, int pixels, bool alongX)
+        {
+            double sum = 0;
+            for (int y = 0; y < pixels; y++)
+            for (int x = 0; x < pixels; x++)
+            {
+                int nx = alongX ? (x + 1) % pixels : x;
+                int ny = alongX ? y : (y + 1) % pixels;
+                sum += Math.Abs(field[ny * pixels + nx] - field[y * pixels + x]);
+            }
+            return (float)(sum / (pixels * pixels));
+        }
+
+        [Test]
+        public void GroundHeightfieldsTileSeamlesslyAndCarryMoreGrainThanWalls_C2()
+        {
+            // Step 5 found no verified CC0 seamless ground set on any reachable mirror, so LEVEL 2+ still
+            // uses generated maps — and a generated map that does not tile is a visible grid in world space.
+            foreach (string id in GroundTextureRules.MaterialIds)
+            {
+                var material = PbrCatalog.ById(id);
+                Assert.IsNotNull(material, id + " is a ground id without a catalog material");
+                var field = PbrSetGenerator.BuildGroundHeightfield(material, 128, 99UL);
+                Assert.AreEqual(128 * 128, field.Length);
+
+                // The texel across the seam must differ no more than a typical neighbouring texel does.
+                float stepX = MeanStep(field, 128, alongX: true);
+                float stepY = MeanStep(field, 128, alongX: false);
+                float seamX = 0f, seamY = 0f;
+                for (int i = 0; i < 128; i++)
+                {
+                    seamX += Math.Abs(field[i * 128 + 127] - field[i * 128]);
+                    seamY += Math.Abs(field[127 * 128 + i] - field[i]);
+                }
+                if (stepX > 1e-6f) Assert.LessOrEqual(seamX / 128f, stepX * 6f, id + ": the map does not wrap in X");
+                if (stepY > 1e-6f) Assert.LessOrEqual(seamY / 128f, stepY * 6f, id + ": the map does not wrap in Y");
+
+                // And the normals derived from it stay unit length across the seam, so no dark line appears.
+                var set = PbrSetGenerator.Generate(material, field, 128, 128,
+                    PbrSetGenerator.TexelWorldMeters(material, 128), 99UL);
+                for (int i = 0; i < 128; i++)
+                {
+                    int index = set.Index(i, 0);
+                    float length = (float)Math.Sqrt(
+                        set.NormalX[index] * set.NormalX[index] +
+                        set.NormalY[index] * set.NormalY[index] +
+                        set.NormalZ[index] * set.NormalZ[index]);
+                    Assert.AreEqual(1f, length, 1e-3, id + ": seam normal is not unit length");
+                }
+            }
+
+            // Grain ordering: loose gravel must be rougher than sheet ice, or the detail is not doing work.
+            float GravelRoughness()
+            {
+                var gravel = PbrCatalog.ById("gravel");
+                var field = PbrSetGenerator.BuildGroundHeightfield(gravel, 128, 5UL);
+                return MeanStep(field, 128, alongX: true);
+            }
+            float IceRoughness()
+            {
+                var ice = PbrCatalog.ById("ice_surface");
+                var field = PbrSetGenerator.BuildGroundHeightfield(ice, 128, 5UL);
+                return MeanStep(field, 128, alongX: true);
+            }
+            Assert.Greater(GravelRoughness(), IceRoughness(), "gravel must carry more grain than sheet ice");
+        }
+
+        [Test]
+        public void GroundDetailIsLevelTwoOnlyAndKeepsTheOldFieldForWalls_C2()
+        {
+            // LEVEL 0/1 are the pixel-parity contract: no map may be bound there, whatever we generate.
+            Assert.IsFalse(GroundTextureRules.ShouldBindRealTextures(0), "LEVEL 0 is the parity baseline");
+            Assert.IsFalse(GroundTextureRules.ShouldBindRealTextures(1), "LEVEL 1 is the parity baseline");
+            Assert.IsTrue(GroundTextureRules.ShouldBindRealTextures(GroundTextureRules.FirstLevelThatMayBind));
+
+            // The richer maps are bigger, but never above the mobile cap.
+            foreach (string id in GroundTextureRules.MaterialIds)
+            {
+                var material = PbrCatalog.ById(id);
+                Assert.AreEqual(PbrSetGenerator.GroundTexturePixels, PbrSetGenerator.TexturePixelsFor(material), id);
+                Assert.LessOrEqual(PbrSetGenerator.TexturePixelsFor(material), GroundTextureRules.MaxTexturePixels,
+                    id + " exceeds the 1024px mobile cap");
+                Assert.Greater(PbrSetGenerator.GroundGrain(id), 0f, id + " is a ground surface with no grain");
+            }
+            foreach (string id in PbrGroundShaderRules.NeverGroundSurfaceIds)
+            {
+                var material = PbrCatalog.ById(id);
+                if (material == null) continue;
+                Assert.AreEqual(PbrSetGenerator.WallTexturePixels, PbrSetGenerator.TexturePixelsFor(material), id);
+                Assert.AreEqual(0f, PbrSetGenerator.GroundGrain(id), id + " is not ground");
+                var wall = PbrSetGenerator.BuildDetailedHeightfield(material, 64, 3UL);
+                var plain = PbrSetGenerator.BuildHeightfield(material, 64, 3UL);
+                for (int i = 0; i < plain.Length; i++)
+                    Assert.AreEqual(plain[i], wall[i], id + ": a wall must keep the Phase G2 heightfield");
+            }
+
+            Assert.AreEqual(PbrSetGenerator.WallTexturePixels, PbrSetGenerator.TexturePixelsFor(null),
+                "a null material falls back to the wall size rather than throwing");
+        }
+
+        [Test]
+        public void NoGroundTextureShipsUntilAVerifiedCc0SetExists_C2()
+        {
+            // The folder is README-only on purpose: the nine ground slots are filled by the generated
+            // maps above, and check_ground_textures.py fails the build if anything lands here that is
+            // not a legal, correctly named, <=1024px CC0 file.
+            string folder = Path.GetFullPath(Path.Combine(CampaignTestKit.ContentDir, "..", "Resources", "Textures", "Ground"));
+            Assert.IsTrue(Directory.Exists(folder), "missing " + folder);
+            var images = Directory.GetFiles(folder)
+                .Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                            || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                            || f.EndsWith(".tga", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            Assert.IsEmpty(images,
+                "a ground texture was dropped in without a CC0 provenance row: " + string.Join(", ", images));
+        }
+
         [Test]
         public void PbrGenerator_Deterministic_SeedMovesStainsOnly()
         {

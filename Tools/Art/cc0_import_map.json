@@ -16,196 +16,76 @@
   },
   "entries": [
     {
-      "assetId": "veh.scout.s1.chassis",
+      "assetId": "env.hub.outpost_garage",
       "kind": "Model",
-      "description": "Scout S1 chassis, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/scout_s1_chassis.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/scout_s1_chassis.glb",
-      "packName": "TODO: CC0 pack name + author",
+      "description": "Outpost garage bay \u2014 Kenney City Kit 'building-garage' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-garage.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-garage.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
       "license": "CC0 1.0",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        2.0,
-        2.1,
-        4.2
+        12.5,
+        5.6,
+        11.7
       ],
       "rotateDeg": [
         0,
-        180,
+        0,
         0
       ],
-      "maxTrianglesLod0": 45000,
+      "maxTrianglesLod0": 900,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/scout_s1_chassis.obj"
+      "destination": "Assets/StreamingAssets/Models/outpost_garage_bay.obj"
     },
     {
-      "assetId": "veh.mule.m2.chassis",
+      "assetId": "env.forest.ranger_cabin",
       "kind": "Model",
-      "description": "Mule M2 chassis, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/mule_m2_chassis.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/mule_m2_chassis.glb",
-      "packName": "TODO: CC0 pack name + author",
+      "description": "Forest ranger cabin \u2014 Kenney City Kit 'building-small-a' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-small-a.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-a.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
       "license": "CC0 1.0",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        2.2,
-        2.4,
-        5.0
+        8.0,
+        6.3,
+        8.0
       ],
       "rotateDeg": [
         0,
-        180,
+        0,
         0
       ],
-      "maxTrianglesLod0": 45000,
+      "maxTrianglesLod0": 900,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/mule_m2_chassis.obj"
+      "destination": "Assets/StreamingAssets/Models/forest_ranger_cabin.obj"
     },
     {
-      "assetId": "veh.lynx.l3.chassis",
+      "assetId": "env.highlands.alpine_shelter",
       "kind": "Model",
-      "description": "Lynx L3 chassis, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/lynx_l3_chassis.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/lynx_l3_chassis.glb",
-      "packName": "TODO: CC0 pack name + author",
+      "description": "Highlands alpine shelter \u2014 Kenney City Kit 'building-small-d' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-small-d.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-d.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
       "license": "CC0 1.0",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        2.0,
-        2.2,
-        4.4
-      ],
-      "rotateDeg": [
-        0,
-        180,
-        0
-      ],
-      "maxTrianglesLod0": 45000,
-      "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/lynx_l3_chassis.obj"
-    },
-    {
-      "assetId": "veh.atlas.a4.chassis",
-      "kind": "Model",
-      "description": "Atlas A4 chassis, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/atlas_a4_chassis.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/atlas_a4_chassis.glb",
-      "packName": "TODO: CC0 pack name + author",
-      "license": "CC0 1.0",
-      "pivotMode": "ground_datum_y0",
-      "targetExtentMeters": [
-        2.4,
-        2.6,
-        5.4
-      ],
-      "rotateDeg": [
-        0,
-        180,
-        0
-      ],
-      "maxTrianglesLod0": 45000,
-      "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/atlas_a4_chassis.obj"
-    },
-    {
-      "assetId": "veh.scout.s1.wheel",
-      "kind": "Model",
-      "description": "Scout S1 wheel, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/scout_s1_wheel.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/scout_s1_wheel.glb",
-      "packName": "TODO: CC0 pack name + author",
-      "license": "CC0 1.0",
-      "pivotMode": "axle_center",
-      "targetExtentMeters": [
-        0.72,
-        0.72,
-        0.3
+        7.2,
+        6.0,
+        6.5
       ],
       "rotateDeg": [
         0,
         0,
         0
       ],
-      "maxTrianglesLod0": 4500,
+      "maxTrianglesLod0": 900,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/scout_s1_wheel.obj"
-    },
-    {
-      "assetId": "veh.mule.m2.wheel",
-      "kind": "Model",
-      "description": "Mule M2 wheel, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/mule_m2_wheel.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/mule_m2_wheel.glb",
-      "packName": "TODO: CC0 pack name + author",
-      "license": "CC0 1.0",
-      "pivotMode": "axle_center",
-      "targetExtentMeters": [
-        0.82,
-        0.82,
-        0.34
-      ],
-      "rotateDeg": [
-        0,
-        0,
-        0
-      ],
-      "maxTrianglesLod0": 4500,
-      "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/mule_m2_wheel.obj"
-    },
-    {
-      "assetId": "veh.lynx.l3.wheel",
-      "kind": "Model",
-      "description": "Lynx L3 wheel, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/lynx_l3_wheel.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/lynx_l3_wheel.glb",
-      "packName": "TODO: CC0 pack name + author",
-      "license": "CC0 1.0",
-      "pivotMode": "axle_center",
-      "targetExtentMeters": [
-        0.78,
-        0.78,
-        0.32
-      ],
-      "rotateDeg": [
-        0,
-        0,
-        0
-      ],
-      "maxTrianglesLod0": 4500,
-      "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/lynx_l3_wheel.obj"
-    },
-    {
-      "assetId": "veh.atlas.a4.wheel",
-      "kind": "Model",
-      "description": "Atlas A4 wheel, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "vehicles/atlas_a4_wheel.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/atlas_a4_wheel.glb",
-      "packName": "TODO: CC0 pack name + author",
-      "license": "CC0 1.0",
-      "pivotMode": "axle_center",
-      "targetExtentMeters": [
-        0.92,
-        0.92,
-        0.38
-      ],
-      "rotateDeg": [
-        0,
-        0,
-        0
-      ],
-      "maxTrianglesLod0": 4500,
-      "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/atlas_a4_wheel.obj"
+      "destination": "Assets/StreamingAssets/Models/highlands_alpine_shelter.obj"
     },
     {
       "assetId": "env.landmark.watchtower",
@@ -304,67 +184,499 @@
       "destination": "Assets/StreamingAssets/Models/highland_weather_dome.obj"
     },
     {
-      "assetId": "env.hub.outpost_garage",
+      "assetId": "veh.scout.s1.chassis",
       "kind": "Model",
-      "description": "Outpost garage bay \u2014 Kenney City Kit 'building-garage' (CC0)",
+      "description": "Scout S1 chassis \u2014 Kenney Car Kit 'suv' (body node, CC0)",
       "enabled": true,
-      "sourcePath": "kenney-city-kit/models/building-garage.glb",
-      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-garage.glb",
-      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "sourcePath": "kenney/3d/car/suv.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/suv.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
       "license": "CC0 1.0",
+      "nodeName": "body",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        12.5,
-        5.6,
-        11.7
+        2.0,
+        0,
+        0
       ],
       "rotateDeg": [
         0,
         0,
         0
       ],
-      "maxTrianglesLod0": 900,
+      "maxTrianglesLod0": 45000,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/outpost_garage_bay.obj"
+      "destination": "Assets/StreamingAssets/Models/scout_s1_chassis.obj"
     },
     {
-      "assetId": "env.forest.ranger_cabin",
+      "assetId": "veh.mule.m2.chassis",
       "kind": "Model",
-      "description": "Forest ranger cabin \u2014 Kenney City Kit 'building-small-a' (CC0)",
+      "description": "Mule M2 chassis \u2014 Kenney Car Kit 'truck-flat' (body node, CC0)",
       "enabled": true,
-      "sourcePath": "kenney-city-kit/models/building-small-a.glb",
-      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-a.glb",
-      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "sourcePath": "kenney/3d/car/truck-flat.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/truck-flat.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
       "license": "CC0 1.0",
+      "nodeName": "body",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        8.0,
-        6.3,
-        8.0
+        2.24,
+        0,
+        0
       ],
       "rotateDeg": [
         0,
         0,
         0
       ],
-      "maxTrianglesLod0": 900,
+      "maxTrianglesLod0": 45000,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/forest_ranger_cabin.obj"
+      "destination": "Assets/StreamingAssets/Models/mule_m2_chassis.obj"
     },
     {
-      "assetId": "env.highlands.alpine_shelter",
+      "assetId": "veh.lynx.l3.chassis",
       "kind": "Model",
-      "description": "Highlands alpine shelter \u2014 Kenney City Kit 'building-small-d' (CC0)",
+      "description": "Lynx L3 chassis \u2014 Kenney Car Kit 'van' (body node, CC0)",
       "enabled": true,
-      "sourcePath": "kenney-city-kit/models/building-small-d.glb",
-      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-d.glb",
-      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "sourcePath": "kenney/3d/car/van.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/van.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "nodeName": "body",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.12,
+        0,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/lynx_l3_chassis.obj"
+    },
+    {
+      "assetId": "veh.atlas.a4.chassis",
+      "kind": "Model",
+      "description": "Atlas A4 chassis \u2014 Kenney Car Kit 'truck' (body node, CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/truck.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/truck.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "nodeName": "body",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.48,
+        0,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/atlas_a4_chassis.obj"
+    },
+    {
+      "assetId": "veh.scout.s1.wheel",
+      "kind": "Model",
+      "description": "Scout S1 wheel \u2014 Kenney Car Kit 'wheel-default' (CC0, 2x the 0.36 m collider radius)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/wheel-default.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-default.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0,
+        0.72,
+        0.72
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/scout_s1_wheel.obj"
+    },
+    {
+      "assetId": "veh.mule.m2.wheel",
+      "kind": "Model",
+      "description": "Mule M2 wheel \u2014 Kenney Car Kit 'wheel-dark' (CC0, 2x the 0.38 m collider radius)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/wheel-dark.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-dark.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0,
+        0.76,
+        0.76
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/mule_m2_wheel.obj"
+    },
+    {
+      "assetId": "veh.lynx.l3.wheel",
+      "kind": "Model",
+      "description": "Lynx L3 wheel \u2014 Kenney Car Kit 'wheel-racing' (CC0, 2x the 0.35 m collider radius)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/wheel-racing.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-racing.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0,
+        0.7,
+        0.7
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/lynx_l3_wheel.obj"
+    },
+    {
+      "assetId": "veh.atlas.a4.wheel",
+      "kind": "Model",
+      "description": "Atlas A4 wheel \u2014 Kenney Car Kit 'wheel-tractor-front' (CC0, 2x the 0.38 m collider radius)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/wheel-tractor-front.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/wheel-tractor-front.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0,
+        0.76,
+        0.76
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/atlas_a4_wheel.obj"
+    },
+    {
+      "assetId": "env.tree.forest_pine",
+      "kind": "Model",
+      "description": "Forest pine \u2014 Kenney Nature Kit 'tree_pineTallA_detailed' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/tree_pineTallA_detailed.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_pineTallA_detailed.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
       "license": "CC0 1.0",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        7.2,
-        6.0,
-        6.5
+        0,
+        8.5,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_pine_tree.obj"
+    },
+    {
+      "assetId": "env.tree.forest_birch",
+      "kind": "Model",
+      "description": "Forest birch \u2014 Kenney Nature Kit 'tree_thin' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/tree_thin.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_thin.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        10.1,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_birch_tree.obj"
+    },
+    {
+      "assetId": "env.tree.wetland_cypress",
+      "kind": "Model",
+      "description": "Wetland cypress \u2014 Kenney Survival Kit 'tree-tall' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/tree-tall.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/tree-tall.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        6.9,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/wetland_cypress_tree.obj"
+    },
+    {
+      "assetId": "env.tree.highland_larch",
+      "kind": "Model",
+      "description": "Highland larch \u2014 Kenney Nature Kit 'tree_cone' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/tree_cone.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_cone.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        7.6,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highland_windswept_larch.obj"
+    },
+    {
+      "assetId": "env.tree.snow_pine",
+      "kind": "Model",
+      "description": "Snow pine \u2014 Kenney Nature Kit 'tree_pineDefaultA' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/tree_pineDefaultA.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_pineDefaultA.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        8.1,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highlands_snow_pine.obj"
+    },
+    {
+      "assetId": "env.forest.fallen_log_bridge",
+      "kind": "Model",
+      "description": "Fallen log bridge \u2014 Kenney Nature Kit 'bridge_wood' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/bridge_wood.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/bridge_wood.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        0,
+        4.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 3000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_fallen_log_bridge.obj"
+    },
+    {
+      "assetId": "env.rock.granite_outcrop",
+      "kind": "Model",
+      "description": "Granite outcrop \u2014 Kenney Nature Kit 'rock_largeA' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/rock_largeA.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_largeA.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        0,
+        3.4
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 2000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/granite_boulder_outcrop.obj"
+    },
+    {
+      "assetId": "env.rock.mossy_cluster",
+      "kind": "Model",
+      "description": "Mossy rock cluster \u2014 Kenney Nature Kit 'rock_largeC' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/rock_largeC.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_largeC.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        0,
+        2.34
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 2000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_mossy_rock_cluster.obj"
+    },
+    {
+      "assetId": "env.rock.canyon_hoodoo",
+      "kind": "Model",
+      "description": "Canyon hoodoo \u2014 Kenney Nature Kit 'rock_tallA' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/rock_tallA.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_tallA.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        3.65,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 2000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/canyon_sandstone_hoodoo.obj"
+    },
+    {
+      "assetId": "env.rock.basalt_column_cluster",
+      "kind": "Model",
+      "description": "Basalt column cluster \u2014 Kenney Nature Kit 'stone_tallC' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/stone_tallC.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/stone_tallC.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        4.78,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 2000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highland_basalt_columns.obj"
+    },
+    {
+      "assetId": "env.canyon.mesa_spire",
+      "kind": "Model",
+      "description": "Mesa spire \u2014 Kenney Nature Kit 'rock_tallD' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/rock_tallD.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/rock_tallD.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        14.05,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 2500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/canyon_mesa_spire.obj"
+    },
+    {
+      "assetId": "env.wetlands.reed_cluster",
+      "kind": "Model",
+      "description": "Reed cluster \u2014 Kenney Nature Kit 'grass_leafsLarge' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/grass_leafsLarge.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/grass_leafsLarge.glb",
+      "packName": "Kenney \u00b7 Nature Kit 2.1 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_natureKit_2.1/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        1.6,
+        0,
+        1.6
       ],
       "rotateDeg": [
         0,
@@ -373,7 +685,158 @@
       ],
       "maxTrianglesLod0": 900,
       "textureMaxPixels": 1024,
-      "destination": "Assets/StreamingAssets/Models/highlands_alpine_shelter.obj"
+      "destination": "Assets/StreamingAssets/Models/wetlands_reed_cluster.obj"
+    },
+    {
+      "assetId": "env.wetlands.stilt_shack",
+      "kind": "Model",
+      "description": "Stilt shack \u2014 Kenney Watercraft 'boat-house-a' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/watercraft/boat-house-a.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/boat-house-a.glb",
+      "packName": "Kenney \u00b7 Watercraft Pack (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_watercraft_updated/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        4.0,
+        0,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 3000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/wetlands_stilt_shack.obj"
+    },
+    {
+      "assetId": "env.wetlands.beached_boat",
+      "kind": "Model",
+      "description": "Beached boat \u2014 Kenney Watercraft 'boat-row-small' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/watercraft/boat-row-small.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/boat-row-small.glb",
+      "packName": "Kenney \u00b7 Watercraft Pack (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_watercraft_updated/License.txt",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        4.6,
+        0,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 1500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/wetlands_beached_boat.obj"
+    },
+    {
+      "assetId": "env.highlands.avalanche_shed",
+      "kind": "Model",
+      "description": "Avalanche shed \u2014 Kenney Survival Kit 'structure-metal' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/structure-metal.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/structure-metal.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        4.9,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 3000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highlands_avalanche_shed.obj"
+    },
+    {
+      "assetId": "env.canyon.mine_portal",
+      "kind": "Model",
+      "description": "Mine portal \u2014 Kenney Survival Kit 'structure-metal-doorway' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/structure-metal-doorway.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/structure-metal-doorway.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        8.4,
+        3.95,
+        8.6
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 3000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/canyon_mine_portal.obj"
+    },
+    {
+      "assetId": "env.canyon.route_signpost",
+      "kind": "Model",
+      "description": "Route signpost \u2014 Kenney Survival Kit 'signpost' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/signpost.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/signpost.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        0,
+        3.1,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/canyon_route_signpost.obj"
+    },
+    {
+      "assetId": "env.city.rusted_sedan_wreck",
+      "kind": "Model",
+      "description": "Rusted sedan wreck \u2014 Kenney Car Kit 'sedan' (body node, CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/car/sedan.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/car/sedan.glb",
+      "packName": "Kenney \u00b7 Car Kit 1.4 (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License: (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/carkit_v1.4/License.txt",
+      "license": "CC0 1.0",
+      "nodeName": "body",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.04,
+        0,
+        0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 1200,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/city_rusted_sedan_wreck.obj"
     }
   ],
   "_audioNote": "Phase M5 CC0 audio import. Each entry copies one verified CC0 1.0 clip from ThirdParty_Staging/<sourcePath> into Assets/Wayfinder/Resources/Audio/<slot>.<ext> and writes its manifest row. 'loop' selects the length window Resources/Audio/README.txt documents (one-shots 0.05-2 s, loops 0.5-30 s). Slots with no entry keep the procedural synth. Entries are satisfied by committed state when the pack is not staged, so CI never needs the download.",
@@ -447,7 +910,18 @@
       "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer/blob/3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/sounds/coin.ogg",
       "packName": "Kenney \u00b7 Starter Kit 3D Platformer (assets CC0 1.0)",
       "license": "CC0 1.0"
+    },
+    {
+      "slot": "contract_complete",
+      "enabled": true,
+      "loop": false,
+      "description": "Contract turned in (Kenney Music Jingles, CC0)",
+      "sourcePath": "kenney-audio/musicjingles/jingles_HIT03.ogg",
+      "sourceUrl": "https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_musicjingles/Audio/Hit%20jingles/jingles_HIT03.ogg",
+      "packName": "Kenney \u00b7 Music Jingles (assets CC0 1.0)",
+      "licenseEvidence": "pack License.txt states 'License (Creative Commons Zero, CC0)' https://github.com/ETdoFresh/kenney.nl/blob/45df48c4d45f8716216b1a9e22df0b69cd9f5932/kenney_musicjingles/License.txt",
+      "license": "CC0 1.0"
     }
   ],
-  "_provenanceNote": "Why these packs are CC0 1.0 (LEGAL-01). Each source repository's README states, verbatim: \"Assets included in this package (2D sprites, 3D models and sound effects) are CC0 licensed\", linking to https://creativecommons.org/publicdomain/zero/1.0/ . The repository *code* in those packs is MIT; only the media files listed here are imported, byte-for-byte, from the commit pinned in each sourceUrl. Starter-Kit-City-Builder @ 4535092b740b378b700efd9df9e27a631815b84a, Starter-Kit-Racing @ 2f2e5f2646dda89cb21d4e8539bab60c6e955dc8, Starter-Kit-3D-Platformer @ 3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0."
+  "_provenanceNote": "Why these packs are CC0 1.0 (LEGAL-01). Model bytes come from github.com/shorepine/kenney at commit 3694c6879e487c108f55677be7dd2ca75b07cc3b, whose README describes it as \"The full Kenney game-asset library (CC0)\"; each entry names the Kenney pack it belongs to and carries the URL of that pack's own License.txt ('License: (Creative Commons Zero, CC0)', creativecommons.org/publicdomain/zero/1.0/). The audio clip comes from github.com/ETdoFresh/kenney.nl (commit 45df48c4d45f8716216b1a9e22df0b69cd9f5932), which keeps each pack's License.txt beside its files. Earlier Phase M5 entries (three City Builder structures and seven Starter Kit clips) came from KenneyNL/Starter-Kit-* directly. Nothing here is CC-BY, GPL or unlicensed, and no file was edited: --apply copies mesh geometry through the normaliser and audio bytes verbatim."
 }

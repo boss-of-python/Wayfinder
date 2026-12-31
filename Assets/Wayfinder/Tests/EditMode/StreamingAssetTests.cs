@@ -276,6 +276,23 @@ namespace Wayfinder.Tests
             }
         }
 
+        /// <summary>
+        /// Floor for a hero mesh: structures, landmarks, vehicles and their wheels are the silhouettes the
+        /// player looks at for seconds, so a 40-triangle blob would be a placeholder, not an asset.
+        /// </summary>
+        private const int HeroMeshTriangleFloor = 100;
+
+        /// <summary>
+        /// Floor for a scatter prop. Phase M5 Batch 2 imported Kenney trees, rocks and reeds that are far
+        /// cheaper than a set piece (a 35-triangle basalt column, a 44-triangle signpost), and the world
+        /// scatters them by the hundred, so the E1 floor of 100 cannot apply to them. The floor still
+        /// catches a degenerate or truncated mesh.
+        /// </summary>
+        private const int ScatterMeshTriangleFloor = 20;
+
+        /// <summary>The hero ceiling from §14.2 / E1 also applies to every imported CC0 mesh.</summary>
+        private const int ImportedMeshTriangleCeiling = 900;
+
         [Test]
         public void ImportedCc0MeshesRecordTheirUrlAndPackAndStayInsideTheirBracket()
         {
@@ -283,8 +300,8 @@ namespace Wayfinder.Tests
                 .Where(def => def.License == "CC0 1.0")
                 .ToArray();
 
-            Assert.GreaterOrEqual(imported.Length, 3,
-                "Phase M5 imports at least the three Kenney structures; a regression to zero means the import was reverted");
+            Assert.GreaterOrEqual(imported.Length, 20,
+                "Phase M5 imports the Kenney structures, vehicles, wheels and scatter props; a regression toward zero means the import was reverted");
 
             foreach (var def in imported)
             {
@@ -294,17 +311,39 @@ namespace Wayfinder.Tests
                 StringAssert.Contains("CC0", def.PackName, $"{def.Id}: the pack credit must state the licence");
                 Assert.AreEqual("Tools/Art/import_cc0_assets.py", def.Generator,
                     $"{def.Id}: only the importer may write a CC0 row");
-                Assert.AreEqual("ground_datum_y0", def.PivotConvention, $"{def.Id}: buildings sit on the ground datum");
-                Assert.LessOrEqual(def.TriangleCount, def.MaxTrianglesLod0);
-                Assert.GreaterOrEqual(def.TriangleCount, 100);
-                Assert.LessOrEqual(def.TriangleCount, 900,
-                    $"{def.Id}: Phase E1 structure set pieces stay inside the 900-triangle hero bracket");
+
+                if (def.Category == "vehicle_wheel")
+                    Assert.AreEqual("axle_center", def.PivotConvention,
+                        $"{def.Id}: a wheel pivots on its axle so it can spin with the collider");
+                else
+                    Assert.AreEqual("ground_datum_y0", def.PivotConvention,
+                        $"{def.Id}: everything else sits on the ground datum");
+
+                Assert.LessOrEqual(def.TriangleCount, def.MaxTrianglesLod0, $"{def.Id} exceeds its own bracket");
+                int floor = def.Category == "tree" || def.Category == "rock" || def.Category == "prop"
+                    ? ScatterMeshTriangleFloor
+                    : HeroMeshTriangleFloor;
+                Assert.GreaterOrEqual(def.TriangleCount, floor,
+                    $"{def.Id}: {def.TriangleCount} triangles is below the {(floor == HeroMeshTriangleFloor ? "hero" : "scatter")} floor");
+                Assert.LessOrEqual(def.TriangleCount, ImportedMeshTriangleCeiling,
+                    $"{def.Id}: imported meshes stay inside the 900-triangle hero bracket");
+                Assert.Greater(def.BoundsMax.y - def.BoundsMin.y, 0.2f,
+                    $"{def.Id}: a flat mesh has no silhouette to stream");
             }
 
             // The revision pinned in the manifest is what makes the CC0 claim checkable later.
             var garage = Content.StreamingAssets["env.hub.outpost_garage"];
             StringAssert.Contains("/Starter-Kit-City-Builder/blob/", garage.SourceUrl);
             StringAssert.Contains("building-garage.glb", garage.SourceUrl);
+
+            // Batch 2 meshes come from the pinned Kenney library mirror, one file per vehicle body, so
+            // no two rigs share a silhouette.
+            var scout = Content.StreamingAssets["veh.scout.s1.chassis"];
+            StringAssert.Contains("/shorepine/kenney/blob/", scout.SourceUrl);
+            StringAssert.Contains("3d/car/suv.glb", scout.SourceUrl);
+            Assert.AreNotEqual(Content.StreamingAssets["veh.mule.m2.chassis"].SourceUrl, scout.SourceUrl);
+            Assert.AreNotEqual(Content.StreamingAssets["veh.lynx.l3.chassis"].SourceUrl, scout.SourceUrl);
+            Assert.AreNotEqual(Content.StreamingAssets["veh.atlas.a4.chassis"].SourceUrl, scout.SourceUrl);
         }
 
         [Test]
