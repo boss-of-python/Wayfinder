@@ -330,7 +330,7 @@ not).
 
 ## 6. Localization (English + Spanish shipped; KI-066 narrowed to "no third language yet")
 
-Two full tables ship (`loc_en.json`, `loc_es.json`, 221 keys each, identical keys and `{n}`
+Two full tables ship (`loc_en.json`, `loc_es.json`, 220 keys each, identical keys and `{n}`
 placeholders — `validate_content.py` fails on any drift). Switch language in Settings and walk the
 title screen, the Journal and the map again: the new slot cards and the expedition certificate are the
 two surfaces that quote the most text at once.

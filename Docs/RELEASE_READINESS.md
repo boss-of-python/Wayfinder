@@ -8,13 +8,13 @@ Nothing in §1 is an estimate, and nothing in §2 has been done yet — that is 
 
 | Surface | State | Command that proves it |
 |---|---|---|
-| Headless C# (EditMode) | **614 / 614** | `python3 Tools/Build/headless_cs.py all` |
-| Python tooling (importers, pipeline, CI diagnostics) | **228 / 228** | gate 9 of `python3 Tools/Build/run_all_checks.py` |
+| Headless C# (EditMode) | **621 / 621** | `python3 Tools/Build/headless_cs.py all` |
+| Python tooling (importers, pipeline, CI diagnostics) | **239 / 239** | gate 9 of `python3 Tools/Build/run_all_checks.py` |
 | CI gates | **9 / 9**, 0 errors, 0 warnings | `python3 Tools/Build/run_all_checks.py` |
 | Streaming models (Phase E1) | **60 / 60** — 41 real CC0 1.0 imports + 19 procedural rebuilds, **19 881** triangles | `python3 Tools/Art/generate_streaming_assets.py --verify` |
 | Asset provenance | **0 problems** (every row: URL + pinned commit + pack + `licenseEvidence` + SHA-256) | `python3 Tools/Art/import_cc0_assets.py --check-manifest` |
-| Audio slots | **17 / 17** — 7 CC0 `.ogg` clips + 10 procedural beds; `Resources/Audio/` far under 10 MB | `--check-manifest` (both directions) |
-| Localization | **221 EN / 221 ES** keys, identical keys and `{n}` placeholders | `python3 Tools/Validation/validate_content.py` |
+| Audio slots | **17 / 17** — 8 CC0 `.ogg` clips + 9 procedural beds; `Resources/Audio/` far under 10 MB | `--check-manifest` (both directions) |
+| Localization | **220 EN / 220 ES** keys, identical keys and `{n}` placeholders | `python3 Tools/Validation/validate_content.py` |
 | Visual ladder | LEVEL 0–9 implemented, tier-capped, LEVEL 0 parity untouched by construction | `Docs/VISUAL_FIDELITY_LEVELS.md`, `unity_type_check` |
 | MonoBehaviour lifetime | clean (no engine object in a field initializer) | `Tools/Build/monobehaviour_lifecycle_check.py` |
 | Unity-dependent C# | 73 files, 0 syntax errors, type-checked against the URP/Unity stubs | `python3 Tools/Build/headless_cs.py syntax`, `unity_type_check` |
@@ -64,12 +64,20 @@ the haptics and TalkBack output are untested. Those are exactly §2.
 ## 4. How to re-verify everything before a tag
 
 ```bash
-python3 Tools/Build/headless_cs.py all                  # compile + 614 EditMode tests
+python3 Tools/Build/headless_cs.py all                  # compile + 621 EditMode tests
 python3 Tools/Build/run_all_checks.py                   # the 9 gates, ~3 minutes
 python3 Tools/Validation/validate_content.py            # content + localization, 0/0
 python3 Tools/Art/generate_streaming_assets.py --verify # 60/60 models, SHA-256 intact
 python3 Tools/Art/import_cc0_assets.py --check-manifest # every row: URL, pack, licence, hash
+python3 Tools/Build/release_readiness.py --check        # this document's numbers vs the repository
 ```
+
+`Docs/RELEASE_READINESS.md` is generated: `python3 Tools/Build/release_readiness.py --write` recounts the
+models, the audio clips, the localization keys, the gates and the tests from the repository itself, and
+`--check` fails when the document and the repository disagree. It exists because this page shipped a
+snapshot that was one commit early (614 tests written while `main` had 621, "seven CC0 clips" after an
+eighth had been imported). `Tools/Build/test_release_readiness.py` pins that it only rewrites rows it
+owns and that it reports drift instead of passing silently.
 
 If any of those five lines prints anything other than what §1 claims, the release is not ready — and
 the numbers in §1 are wrong, which is worth fixing first.
