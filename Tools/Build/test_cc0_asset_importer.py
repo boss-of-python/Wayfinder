@@ -352,7 +352,9 @@ class ObjTests(unittest.TestCase):
         the asset id, the source URL, the pack name and the SHA-256 on disk all have to agree.
         """
         mapping = importer.load_map(importer.DEFAULT_MAP)
-        self.assertEqual(29, len(mapping), "Phase M5 imported 3 structures in Batch 1 and 26 meshes in Batch 2")
+        self.assertEqual(41, len(mapping),
+                         "Phase M5 imported 3 structures in Batch 1, 26 meshes in Batch 2 and 12 "
+                         "structures and props in Batch 3")
         asset_ids = {entry["assetId"] for entry in mapping}
         for batch1 in ("env.hub.outpost_garage", "env.forest.ranger_cabin", "env.highlands.alpine_shelter"):
             self.assertIn(batch1, asset_ids)
@@ -360,6 +362,14 @@ class ObjTests(unittest.TestCase):
         for vehicle in ("scout.s1", "mule.m2", "lynx.l3", "atlas.a4"):
             self.assertIn(f"veh.{vehicle}.chassis", asset_ids)
             self.assertIn(f"veh.{vehicle}.wheel", asset_ids)
+        # Batch 3: the world-only props and structures that finally had an honest CC0 match.
+        for batch3 in ("env.landmark.watchtower", "env.forest.timber_dock",
+                       "env.wetlands.raised_boardwalk", "env.wetlands.sluice_gate",
+                       "env.city.highway_gantry", "env.city.collapsed_billboard",
+                       "env.city.concrete_barrier", "env.prop.fuel_depot_tank",
+                       "env.prop.cargo_pallet_stack", "env.prop.salvage_cache",
+                       "env.hub.field_camp", "env.tree.forest_deadwood"):
+            self.assertIn(batch3, asset_ids, "Batch 3 must import the structures it can license")
         # Every biome needs its own scatter silhouettes, not one tree reused five times.
         for scatter in ("env.tree.forest_pine", "env.tree.forest_birch", "env.tree.wetland_cypress",
                         "env.tree.highland_larch", "env.tree.snow_pine", "env.rock.granite_outcrop",

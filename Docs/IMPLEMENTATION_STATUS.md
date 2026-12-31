@@ -2022,3 +2022,66 @@ translated, and the plan reads the table rather than its English default). Gates
 **Unverified on device:** nobody has read these eight lines on a phone, the HUD status block is now five lines
 tall, and the Spanish is authored rather than reviewed by a native speaker — text fit, reading order through a
 screen reader and the first ten minutes themselves are still device work (KI-050 / KI-065 family).
+
+## 2026-12-27 (28) — M5 Batch 3: all sixty streaming models, and a lock on the CC0 rows
+
+**The world stops being half placeholders.** Batch 1 and Batch 2 left 29 of the 60 required streaming
+models as real CC0 meshes and 31 as project geometry. Batch 3 closes the last third of that list:
+**12 more Kenney meshes imported from the pinned mirror** (41/60 now CC0 1.0, all with the exact
+`https://github.com/shorepine/kenney/blob/3694c687…` source URL, pack credit, license evidence and a
+recorded SHA-256) and **19 that stay procedural but were rebuilt so each one is legible at 100 m**
+(19/60, 19,881 triangles across all 60 files).
+
+| imported | source (Kenney kit) | tris | replaced |
+| --- | --- | --- | --- |
+| `env.landmark.watchtower` | Pirate · `tower-complete-small` | 634 | 452-tri tower |
+| `env.forest.timber_dock` | Pirate · `structure-platform-dock` | 324 | 300-tri dock |
+| `env.wetlands.raised_boardwalk` | Factory · `catwalk-straight` | 328 | 468-tri boardwalk |
+| `env.wetlands.sluice_gate` | Watercraft · `gate` | 104 | 284-tri gate |
+| `env.city.highway_gantry` | City Roads · `sign-highway-detailed` | 254 | 300-tri gantry |
+| `env.city.collapsed_billboard` | Racing · `billboard` | 125 | 108-tri panel |
+| `env.city.concrete_barrier` | City Roads · `construction-barrier` | 56 | 72-tri barrier |
+| `env.prop.fuel_depot_tank` | City Industrial · `detail-tank` | 233 | 272-tri tank |
+| `env.prop.cargo_pallet_stack` | Watercraft · `cargo-pile-a` | 176 | 240-tri stack |
+| `env.prop.salvage_cache` | Survival · `chest` | 317 | 148-tri crate |
+| `env.hub.field_camp` | Survival · `tent` | 124 | 204-tri shelter |
+| `env.tree.forest_deadwood` | Nature · `tree_detailed_dark` | 402 | 127-tri snag |
+
+**Rejected honestly.** Three slots had no genuine CC0 1.0 match and were *not* forced: the highland
+observatory, the ruined city overpass and the timber bridge span (Kenney's bridge and tower kits are
+1-unit modular tiles, so importing one gives a cube, not a span). Their disabled map entries now say so.
+`env.city.water_tower` (a hopper read as a tank), `env.city.ruined_midrise` (a 1:4 slab at 27 m),
+`env.city.bus_shelter`, `env.city.gas_station_canopy`, `env.prop.solar_beacon_pod`,
+`env.prop.winch_anchor_bollard`, `env.prop.trail_cairn_marker` and `env.prop.creek_gauge` also stayed
+procedural: the candidate meshes were the wrong silhouette or the wrong prop, and a wrong prop at 100 m
+is worse than a made one.
+
+**The five bespoke landmarks the brief names were rebuilt.** The observatory had a real defect — its
+rib cage and antennae floated 2 m above a dome that ended at 6.2 m — so it is now a plinth, a collared
+drum, a deck ring with a handrail, a five-ring ribbed dome with a raised telescope slit, an anemometer
+mast with three cups and an entry vestibule with stairs. The relay tower went from three smooth frustum
+stages to a four-legged tapered lattice (12 leg sections, four rings and 24 X-brace members) with a dish
+head, two panel antennas, a service ladder and four guy struts to ground anchors. The sandstone arch now
+carries three cantilevered ribs over a stepped intrados, bedding ledges on both piers and a talus apron.
+The trestle's bents are splayed A-frames with tie beams, knee braces, sway bracing between bents and a
+planked deck. The ski-lift pylon is a raked twin-column mast with X-lacing, a cantilevered crossarm on a
+king post, a four-wheel sheave train under a guard frame and four haul ropes out to the neighbouring
+pylons. Every one of them stays inside the 900-triangle hero bracket the set-piece test enforces
+(892 / 874 / 776 / 888 / 868 triangles).
+
+**The importer now owns what it imports.** `generate_streaming_assets.py` wrote all 60 rows
+unconditionally, so a single `python3 Tools/Art/generate_streaming_assets.py` after an import would have
+replaced pinned CC0 art with project geometry while the provenance columns still said "CC0 1.0". It now
+reads the existing manifest first and copies any row whose license is not `Project-owned generated`
+straight through — .obj bytes, SHA-256, `o <assetId>` header, generator string and the
+`Docs/ASSET_MANIFEST.csv` row — so the CC0 block cannot be overwritten by a regeneration. Six new Python
+tests pin that down (imports survive a regeneration byte-for-byte, their `.obj` is never written, their
+manifest row keeps its URL and pack, generated rows stay project-owned, a blank license hands an asset
+back to the builders, and a missing manifest preserves nothing).
+
+Gates: `generate_streaming_assets.py --verify` **60/60** (19,881 triangles, SHA-256 intact),
+`import_cc0_assets.py --check-manifest` 0 problems, `run_all_checks.py` 9/9, `validate_content.py`
+0 errors / 0 warnings, headless **561/561**, Python **228** tests (+6).
+**Unverified on device:** nobody has seen these twelve imports or the five rebuilt landmarks in a build,
+`ThirdParty_Staging/` is deleted so CI validates the committed `.obj` files rather than a re-import, and
+texture look (Kenney's flat colormaps against the project's PBR ground) is still an owner screenshot.

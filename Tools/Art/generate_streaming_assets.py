@@ -23,6 +23,10 @@ STREAMING_MODELS_DIR = os.path.join(ROOT, "Assets", "StreamingAssets", "Models")
 MANIFEST_PATH = os.path.join(ROOT, "Assets", "Wayfinder", "Content", "streaming_assets.json")
 ASSET_MANIFEST_CSV = os.path.join(ROOT, "Docs", "ASSET_MANIFEST.csv")
 
+# The only license this generator may claim. Any other license on an existing row means a CC0 importer
+# owns that asset, and the deterministic builders must leave it alone (see preserved_imports()).
+PROJECT_OWNED_LICENSE = "Project-owned generated"
+
 
 class MeshBuilder:
     """Builds a deterministic Wavefront OBJ mesh with positions, UVs, and per-face normals."""
@@ -441,28 +445,50 @@ def build_landmark_watchtower() -> MeshBuilder:
 
 
 def build_relay_tower() -> MeshBuilder:
-    m = MeshBuilder("env.prop.relay_tower", "Regional radio relay lattice tower, base cabinet and dish (§6.1, §14.2)")
-    # Concrete anchor pad
-    m.add_box(-1.20, 0.00, -1.20, 1.20, 0.50, 1.20)
-    # Base transceiver cabinet
-    m.add_box(0.45, 0.50, -0.60, 1.10, 1.90, 0.60)
-    # 3-stage tapered mast sections
-    m.add_frustum_y(0.0, 0.0, 0.50, 6.50, 0.55, 0.55, 0.38, 0.38, segments=6)
-    m.add_frustum_y(0.0, 0.0, 6.50, 13.00, 0.38, 0.38, 0.22, 0.22, segments=6)
-    m.add_frustum_y(0.0, 0.0, 13.00, 18.00, 0.22, 0.22, 0.08, 0.08, segments=6)
-    # Crossbars / dish mount near top
-    m.add_box(-0.85, 15.20, -0.15, 0.85, 15.55, 0.15)
+    m = MeshBuilder("env.prop.relay_tower",
+                    "Regional radio relay: four-legged tapered lattice mast with X-bracing, guy struts, "
+                    "dish head and a service cabinet (§6.1, §14.2)")
+    m.add_box(-1.30, 0.00, -1.30, 1.30, 0.45, 1.30)                    # anchor pad
+    m.add_box(0.45, 0.45, -0.60, 1.15, 1.95, 0.60)                     # transceiver cabinet
 
-    # Phase E1: lattice bracing between mast stages, dish and lightning rod.
-    for h in (2.20, 4.40, 8.50, 11.00, 14.50, 17.00):
-        r = 0.55 - (h / 18.0) * 0.40
-        m.add_beam((-r, h, 0.0), (0.0, h, r), 0.05)
-        m.add_beam((0.0, h, -r), (r, h, 0.0), 0.05)
-        m.add_beam((-r, h, 0.0), (0.0, h, -r), 0.05)
-        m.add_beam((0.0, h, r), (r, h, 0.0), 0.05)
-    m.add_dish(0.55, 0.0, 15.55, 0.85, 0.50, segments=8)           # dish
-    m.add_beam((0.0, 18.00, 0.0), (0.0, 19.60, 0.0), 0.04)         # lightning rod
-    m.add_beam((0.55, 1.90, 0.0), (0.55, 15.50, 0.0), 0.07)         # feeder cable
+    # Four tapered legs, in three sections, with a horizontal ring and X-bracing per bay.
+    levels = (0.45, 6.00, 11.60, 17.20)
+    radii = (1.45, 1.02, 0.62, 0.26)
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    for i in range(len(levels) - 1):
+        y0, y1 = levels[i], levels[i + 1]
+        r0, r1 = radii[i], radii[i + 1]
+        for (sx, sz) in corners:
+            m.add_beam((sx * r0, y0, sz * r0), (sx * r1, y1, sz * r1), 0.13)
+        for (sx, sz) in corners:                                       # horizontal ring
+            nxt = (-sz, sx)
+            m.add_beam((sx * r1, y1, sz * r1), (nxt[0] * r1, y1, nxt[1] * r1), 0.07)
+        for (sx, sz) in corners:                                       # face X-bracing
+            nxt = (-sz, sx)
+            m.add_beam((sx * r0, y0, sz * r0), (nxt[0] * r1, y1, nxt[1] * r1), 0.055)
+            m.add_beam((nxt[0] * r0, y0, nxt[1] * r0), (sx * r1, y1, sz * r1), 0.055)
+
+    # Head: platform, dish, panel antennas on a crossarm and a lightning rod.
+    m.add_box(-0.42, 17.20, -0.42, 0.42, 17.55, 0.42)
+    m.add_dish(0.00, 0.00, 17.55, 1.05, 0.62, segments=10)
+    m.add_beam((-1.35, 16.10, 0.0), (1.35, 16.10, 0.0), 0.09)          # crossarm
+    for x in (-1.25, 1.25):
+        m.add_box(x - 0.16, 15.20, -0.12, x + 0.16, 16.10, 0.12)       # panel antennas
+    m.add_beam((0.00, 17.55, 0.00), (0.00, 19.70, 0.00), 0.04)         # lightning rod
+    m.add_beam((0.80, 1.95, 0.0), (0.80, 16.10, 0.0), 0.06)            # feeder run
+
+    # Four guy struts down to ground anchors — the read that says "guyed mast" at 100 m.
+    for i in range(4):
+        a = math.radians(45.0 + 90.0 * i)
+        ca, sa = math.cos(a), math.sin(a)
+        m.add_beam((0.56 * ca, 11.60, 0.56 * sa), (4.30 * ca, 0.30, 4.30 * sa), 0.075)
+        m.add_box(4.30 * ca - 0.32, 0.00, 4.30 * sa - 0.32,
+                  4.30 * ca + 0.32, 0.55, 4.30 * sa + 0.32)            # guy anchor block
+        m.add_beam((4.30 * ca, 0.55, 4.30 * sa), (4.30 * ca, 1.05, 4.30 * sa), 0.06)
+
+    # Service ladder up the -Z face.
+    for y in (2.40, 6.40, 10.40, 14.40):
+        m.add_box(-0.22, y, -1.06, 0.22, y + 0.06, -0.98)
     return m
 
 
@@ -896,28 +922,60 @@ def build_outpost_garage() -> MeshBuilder:
 
 
 def build_highland_observatory() -> MeshBuilder:
-    m = MeshBuilder("env.landmark.highland_observatory", "Highland ridge weather observatory dome, stone plinth and anemometer mast (§6.2, §8.2)")
-    # Octagonal stone foundation plinth (Y=0)
+    m = MeshBuilder("env.landmark.highland_observatory",
+                    "Highland ridge weather observatory: stone plinth, collared observation drum, "
+                    "ribbed observatory dome with an open slit and an anemometer mast (§6.2, §8.2)")
+    # Octagonal stone plinth, collar course and instrument drum (Y=0 datum).
     m.add_frustum_y(0.0, 0.0, 0.00, 1.20, 3.40, 3.40, 3.10, 3.10, segments=8)
-    # Cylindrical instrument drum wall
-    m.add_frustum_y(0.0, 0.0, 1.20, 3.80, 2.65, 2.65, 2.65, 2.65, segments=8)
-    # Two-stage geodesic-style weather dome
-    m.add_frustum_y(0.0, 0.0, 3.80, 5.30, 2.70, 2.70, 1.75, 1.75, segments=8)
-    m.add_frustum_y(0.0, 0.0, 5.30, 6.20, 1.75, 1.75, 0.35, 0.35, segments=8)
-    # Entry vestibule + anemometer mast
-    m.add_box(-1.10, 0.00, 2.40, 1.10, 2.70, 3.80)
-    m.add_box(2.20, 1.20, -0.25, 2.50, 7.10, 0.25)
+    m.add_frustum_y(0.0, 0.0, 1.20, 1.60, 3.22, 3.22, 3.00, 3.00, segments=8)
+    m.add_frustum_y(0.0, 0.0, 1.60, 3.60, 2.65, 2.65, 2.65, 2.65, segments=8)
+    for i in range(3):
+        a = math.radians(120.0 * i)
+        m.add_box(2.60 * math.cos(a) - 0.12, 2.10, 2.60 * math.sin(a) - 0.12,
+                  2.60 * math.cos(a) + 0.12, 2.95, 2.60 * math.sin(a) + 0.12)   # louvre ribs
 
-    # Phase E1: dome ribs, observation stairs, deck railing and an antenna array.
-    for i in range(8):
-        a = math.radians(22.5 * i)
-        m.add_beam((3.30 * math.cos(a), 8.30, 3.30 * math.sin(a)),
-                   (0.45 * math.cos(a), 11.40, 0.45 * math.sin(a)), 0.05)
-    m.add_stairs(-0.60, 0.60, -1.60, 0.00, 0.30, 0.46, 16, direction=1)   # entry flight
-    m.add_railing(-3.40, -3.40, -3.40, 3.40, 8.30, height=1.00, posts=4)
-    m.add_railing(3.40, -3.40, 3.40, 3.40, 8.30, height=1.00, posts=4)
+    # Observation deck ring and handrail — the first unmistakable band of the silhouette.
+    m.add_frustum_y(0.0, 0.0, 3.60, 3.95, 3.15, 3.15, 3.15, 3.15, segments=8)
+    deck = [(3.05 * math.cos(math.radians(90.0 * i + 45.0)),
+             3.05 * math.sin(math.radians(90.0 * i + 45.0))) for i in range(4)]
     for i in range(4):
-        m.add_beam((-1.20 + i * 0.80, 11.40, 0.0), (-1.20 + i * 0.80, 12.60, 0.0), 0.04)   # antennae
+        x0, z0 = deck[i]
+        x1, z1 = deck[(i + 1) % 4]
+        m.add_railing(x0, z0, x1, z1, 3.95, height=1.00, posts=2)
+
+    # Dome: collared hemisphere in five ribbed rings.
+    m.add_frustum_y(0.0, 0.0, 3.95, 4.20, 2.76, 2.76, 2.70, 2.70, segments=8)
+    rings = ((4.20, 5.10, 2.70, 2.36), (5.10, 5.95, 2.36, 1.92), (5.95, 6.70, 1.92, 1.35),
+             (6.70, 7.30, 1.35, 0.78), (7.30, 7.62, 0.78, 0.00))
+    for (y0, y1, r0, r1) in rings:
+        m.add_frustum_y(0.0, 0.0, y0, y1, r0, r0, r1, r1, segments=8, cap_top=(r1 > 1e-5))
+    for i in range(4):                                  # four meridian ribs hugging the shell
+        a = math.radians(90.0 * i + 45.0)
+        ca, sa = math.cos(a), math.sin(a)
+        m.add_beam((2.66 * ca, 4.22, 2.66 * sa), (1.90 * ca, 5.92, 1.90 * sa), 0.06)
+        m.add_beam((1.90 * ca, 5.92, 1.90 * sa), (0.70 * ca, 7.32, 0.70 * sa), 0.055)
+
+    # Telescope slit: a raised double lip along the +X meridian, open at the crown.
+    for side in (-0.28, 0.28):
+        m.add_beam((2.84, 4.28, side), (1.96, 5.96, side), 0.16)
+        m.add_beam((1.96, 5.96, side), (0.76, 7.36, side), 0.14)
+
+    # Anemometer mast, three cups and a lightning rod on the crown.
+    m.add_frustum_y(0.0, 0.0, 7.55, 10.10, 0.075, 0.075, 0.045, 0.045, segments=6)
+    for i in range(3):
+        a = math.radians(120.0 * i)
+        ca, sa = math.cos(a), math.sin(a)
+        m.add_beam((0.0, 9.95, 0.0), (0.60 * ca, 9.95, 0.60 * sa), 0.035)
+        m.add_box(0.60 * ca - 0.11, 9.82, 0.60 * sa - 0.11,
+                  0.60 * ca + 0.11, 10.12, 0.60 * sa + 0.11)             # anemometer cups
+    m.add_beam((0.0, 10.10, 0.0), (0.0, 11.30, 0.0), 0.03)               # lightning rod
+
+    # Entry vestibule on the -Z side, with a short external stair up to the deck.
+    m.add_box(-1.05, 0.00, -3.80, 1.05, 2.55, -2.40)
+    m.add_box(-1.20, 2.55, -3.95, 1.20, 2.78, -2.30)                     # vestibule canopy
+    m.add_stairs(-0.75, 0.75, 1.40, 0.00, 0.42, 0.60, 9, direction=1)
+    for x in (-0.82, 0.82):
+        m.add_beam((x, 0.00, 1.25), (x, 3.78, 6.90), 0.08)               # stair stringers
     return m
 
 
@@ -1258,13 +1316,35 @@ def build_forest_mossy_rock_cluster() -> MeshBuilder:
 # ---- Redscar Canyon -----------------------------------------------------------------
 
 def build_canyon_sandstone_arch() -> MeshBuilder:
-    m = MeshBuilder("env.canyon.sandstone_arch", "Redscar sandstone arch spanning a dry wash (§7.6, REM-E1)")
-    m.add_frustum_y(0.00, -6.20, 0.00, 8.20, 2.20, 1.90, 1.55, 1.35, segments=7)   # far pier
-    m.add_frustum_y(0.00, 6.20, 0.00, 8.20, 2.20, 1.90, 1.55, 1.35, segments=7)    # near pier
-    m.add_arch_band(-1.75, 1.75, 8.20, 0.00, 4.60, 6.40, segments=9, start_deg=8.0, end_deg=172.0)
-    m.add_box(-1.90, 8.20, -7.60, 1.90, 9.30, -4.60)              # abutment caps
-    m.add_box(-1.90, 8.20, 4.60, 1.90, 9.30, 7.60)
-    m.add_frustum_y(0.00, 0.00, 12.40, 13.40, 2.10, 2.60, 0.90, 1.40, segments=6)  # eroded crest
+    m = MeshBuilder("env.canyon.sandstone_arch",
+                    "Redscar sandstone arch: twin piers, three cantilevered arch ribs, stepped intrados "
+                    "and a talus apron (§7.6, REM-E1)")
+    for z in (-6.20, 6.20):                                            # piers
+        m.add_frustum_y(0.00, z, 0.00, 8.20, 2.20, 1.90, 1.55, 1.35, segments=7)
+        for y in (2.20, 4.60, 6.80):                                   # bedding strata ledges
+            m.add_box(-2.30, y, z - 2.00, 2.30, y + 0.26, z + 2.00)
+        m.add_box(-1.90, 8.20, z - 1.60, 1.90, 9.30, z + 1.60)         # abutment caps
+
+    # Three cantilevered ribs: a deep centre rib flanked by two thinner exposed ribs, plus the
+    # stepped intrados between them, so the span reads as eroded sandstone rather than a hoop.
+    m.add_arch_band(-1.95, 1.95, 8.20, 0.00, 4.30, 6.60, segments=11, start_deg=6.0, end_deg=174.0)
+    for (x0, x1, r_in, r_out) in ((-2.45, -1.95, 4.85, 7.05), (1.95, 2.45, 4.85, 7.05)):
+        m.add_arch_band(x0, x1, 8.20, 0.00, r_in, r_out, segments=9, start_deg=10.0, end_deg=170.0)
+    for (x0, x1, r_in, r_out, segs) in ((-1.95, -0.65, 4.05, 6.35, 9),
+                                        (-0.65, 0.65, 3.85, 6.55, 10),
+                                        (0.65, 1.95, 4.05, 6.35, 9)):
+        m.add_arch_band(x0, x1, 8.20, 0.00, r_in, r_out, segments=segs, start_deg=8.0, end_deg=172.0)
+
+    # Eroded crest above the crown, with a wind-carved window through it.
+    m.add_frustum_y(0.00, 0.00, 13.10, 14.60, 2.10, 2.60, 0.90, 1.40, segments=6)
+    m.add_box(-1.20, 15.20, -0.60, 0.60, 16.40, 0.85)                  # hoodoo fin
+    m.add_beam((-0.90, 16.40, 0.30), (0.40, 17.20, -0.20), 0.10)
+
+    # Talus apron: fallen blocks piled around both pier feet.
+    for (x, z, r, h) in ((-2.60, -7.40, 1.05, 1.30), (2.40, -6.90, 0.85, 0.95),
+                         (-2.30, 7.10, 0.95, 1.10), (2.70, 7.60, 1.15, 1.45),
+                         (0.90, -7.90, 0.70, 0.80), (-1.10, 8.20, 0.80, 0.90)):
+        m.add_frustum_y(x, z, 0.00, h, r, r, r * 0.55, r * 0.55, segments=5)
     return m
 
 
@@ -1299,20 +1379,35 @@ def build_canyon_mine_portal() -> MeshBuilder:
 
 
 def build_canyon_wooden_trestle() -> MeshBuilder:
-    m = MeshBuilder("env.canyon.wooden_trestle", "Redscar timber trestle bridging a wash (§7.6, REM-E1)")
-    m.add_box(-1.60, 3.60, -7.00, 1.60, 4.10, 7.00)               # deck
-    for z in (-6.40, -2.20, 2.20, 6.40):                          # bents
-        h = 3.60
-        for x in (-1.35, 1.35):
-            m.add_beam((x * 1.55, 0.00, z), (x, h, z), 0.22)
-        m.add_beam((-1.35, 0.60, z), (1.35, 2.90, z), 0.10)        # X bracing
-        m.add_beam((1.35, 0.60, z), (-1.35, 2.90, z), 0.10)
-        m.add_box(-1.75, 0.00, z - 0.35, 1.75, 0.50, z + 0.35)     # sill
-        m.add_box(-1.45, 2.90, z - 0.20, 1.45, 3.60, z + 0.20)     # cap
-    for z in (-4.30, 0.00, 4.30):                                  # longitudinal stringers
-        m.add_beam((-1.05, 3.75, z), (1.05, 3.75, z + 0.0), 0.16)
-    m.add_railing(-1.55, -6.90, -1.55, 6.90, 4.10, height=0.90, posts=5)
-    m.add_railing(1.55, -6.90, 1.55, 6.90, 4.10, height=0.90, posts=5)
+    m = MeshBuilder("env.canyon.wooden_trestle",
+                    "Redscar timber trestle: splayed A-frame bents, capped piles, longitudinal girts "
+                    "and a planked deck with railings (§7.6, REM-E1)")
+    m.add_box(-1.70, 3.55, -7.00, 1.70, 4.05, 7.00)                    # deck
+    bents = (-6.40, -2.20, 2.20, 6.40)
+    for index, z in enumerate(bents):
+        cap = 3.55
+        spread = 2.15 + 0.10 * abs(index - 1.5)                        # outer bents lean a little wider
+        for sx in (-1, 1):
+            m.add_beam((sx * spread, 0.00, z), (sx * 0.85, cap, z), 0.24)      # A-frame leg
+            m.add_beam((sx * spread, 0.00, z), (sx * 2.05, 1.20, z), 0.16)     # splayed toe
+            m.add_box(sx * spread - 0.40, 0.00, z - 0.42, sx * spread + 0.40, 0.34, z + 0.42)
+        m.add_beam((-1.55, 1.70, z), (1.55, 1.70, z), 0.13)            # tie beam
+        m.add_beam((-1.55, 1.70, z), (0.85, 3.55, z), 0.11)            # A-frame knee braces
+        m.add_beam((1.55, 1.70, z), (-0.85, 3.55, z), 0.11)
+        m.add_beam((-1.90, 0.45, z), (1.90, 3.10, z), 0.09)            # X bracing across the bent
+        m.add_beam((1.90, 0.45, z), (-1.90, 3.10, z), 0.09)
+        m.add_box(-1.95, 3.10, z - 0.24, 1.95, cap, z + 0.24)          # cap block
+        m.add_box(-2.35, 0.00, z - 0.36, 2.35, 0.40, z + 0.36)         # sill
+
+    for z in (-4.30, 0.00, 4.30):                                      # longitudinal stringers
+        m.add_beam((-1.05, 3.72, z), (1.05, 3.72, z), 0.16)
+    for z0, z1 in zip(bents, bents[1:]):                               # sway bracing between bents
+        for sx in (-1, 1):
+            m.add_beam((sx * 1.85, 0.55, z0), (sx * 1.55, 3.05, z1), 0.09)
+    m.add_railing(-1.60, -6.90, -1.60, 6.90, 4.05, height=0.95, posts=4)
+    m.add_railing(1.60, -6.90, 1.60, 6.90, 4.05, height=0.95, posts=4)
+    for z in (-6.90, 6.90):                                            # end sills / abutment beams
+        m.add_box(-2.05, 0.00, z - 0.25, 2.05, 0.45, z + 0.25)
     return m
 
 
@@ -1475,21 +1570,56 @@ def build_highlands_avalanche_shed() -> MeshBuilder:
 
 
 def build_highlands_ski_lift_pylon() -> MeshBuilder:
-    m = MeshBuilder("env.highlands.ski_lift_pylon", "Frostline ski-lift pylon with sheave train and cables (§7.6, REM-E1)")
-    for dz in (-0.85, 0.85):                                        # A-frame legs
-        m.add_beam((-1.55, 0.00, dz), (0.00, 7.60, dz * 0.35), 0.20)
-        m.add_beam((1.55, 0.00, dz), (0.00, 7.60, dz * 0.35), 0.20)
-        m.add_box(-1.85, 0.00, dz - 0.30, -1.25, 0.35, dz + 0.30)   # footings
-        m.add_box(1.25, 0.00, dz - 0.30, 1.85, 0.35, dz + 0.30)
-    m.add_beam((-1.10, 2.60, -0.85), (1.10, 2.60, 0.85), 0.10)      # cross ties
-    m.add_beam((1.10, 2.60, -0.85), (-1.10, 2.60, 0.85), 0.10)
-    m.add_box(-0.18, 7.60, -0.18, 0.18, 8.60, 0.18)                 # mast head
-    m.add_beam((-0.18, 8.20, 0.00), (-2.60, 7.90, 0.00), 0.12)      # cross arm
-    m.add_beam((0.18, 8.20, 0.00), (2.60, 7.90, 0.00), 0.12)
-    for x in (-2.20, -1.20, 1.20, 2.20):                            # sheave wheels
-        m.add_arch_band(x - 0.09, x + 0.09, 7.70, 0.00, 0.16, 0.30, segments=8, start_deg=0.0, end_deg=360.0)
-    m.add_beam((-12.00, 7.55, 0.00), (-2.40, 7.62, 0.00), 0.05)      # cables toward the next pylon
-    m.add_beam((2.40, 7.62, 0.00), (12.00, 7.55, 0.00), 0.05)
+    m = MeshBuilder("env.highlands.ski_lift_pylon",
+                    "Frostline ski-lift pylon: raked lattice mast, forward crossarm, sheave train and "
+                    "haul-rope cables (§7.6, REM-E1)")
+    mast_base, mast_top = (0.00, 0.35, 0.00), (-1.05, 8.55, 0.00)      # raked back up the hill
+    for dz in (-0.52, 0.52):                                           # twin raked columns
+        m.add_beam((mast_base[0], mast_base[1], dz), (mast_top[0], mast_top[1], dz), 0.20)
+        for sx in (-1.55, 1.55):                                       # footings
+            m.add_box(sx - 0.42, 0.00, dz - 0.34, sx + 0.42, 0.38, dz + 0.34)
+            m.add_beam((sx, 0.38, dz), (mast_base[0], 2.20, dz), 0.20)  # splayed lower legs
+
+    # Lattice lacing up the raked column (front and back faces).
+    for step in range(4):
+        t0, t1 = step / 4.0, (step + 1) / 4.0
+        y0 = 1.20 + t0 * 6.60
+        y1 = 1.20 + t1 * 6.60
+        x0 = -1.05 * (y0 / 8.55)
+        x1 = -1.05 * (y1 / 8.55)
+        for dz in (-0.52, 0.52):
+            m.add_beam((x0, y0, dz), (x1, y1, dz + 0.0), 0.11)
+        m.add_beam((x0, y0, -0.52), (x1, y1, 0.52), 0.07)              # X lacing
+        m.add_beam((x0, y0, 0.52), (x1, y1, -0.52), 0.07)
+        m.add_beam((x1, y1, -0.52), (x1, y1, 0.52), 0.07)              # cross ties
+
+    # Head: crossarm cantilevered downhill (+X), with a king post and two hanger struts.
+    m.add_box(-1.30, 8.40, -0.26, -0.80, 8.95, 0.26)                   # head block
+    m.add_beam((-1.10, 8.70, 0.00), (3.40, 8.70, 0.00), 0.16)          # crossarm
+    m.add_beam((-1.00, 8.70, 0.00), (-0.30, 9.85, 0.00), 0.11)         # king post
+    m.add_beam((-0.30, 9.85, 0.00), (2.60, 8.72, 0.00), 0.10)          # hanger strut
+    m.add_beam((-0.30, 9.85, 0.00), (0.60, 8.72, 0.00), 0.08)
+
+    # Sheave train: five pulley wheels under the crossarm, in the haul-rope plane.
+    for x in (-0.20, 0.85, 1.90, 2.80):
+        m.add_beam((x, 8.66, 0.00), (x, 8.34, 0.00), 0.055)            # hanger
+        m.add_arch_band(x - 0.10, x + 0.10, 8.18, 0.00, 0.10, 0.26,
+                        segments=8, start_deg=0.0, end_deg=360.0)      # sheave wheel
+    m.add_box(-0.35, 8.05, -0.28, 3.10, 8.34, 0.28)                    # sheave guard frame
+
+    # Haul rope and return rope running out to the next pylon.
+    m.add_beam((-0.30, 8.18, -0.16), (-14.00, 7.90, -0.16), 0.045)
+    m.add_beam((-0.30, 8.18, 0.16), (-14.00, 7.90, 0.16), 0.045)
+    m.add_beam((3.05, 8.18, -0.16), (14.00, 7.90, -0.16), 0.045)
+    m.add_beam((3.05, 8.18, 0.16), (14.00, 7.90, 0.16), 0.045)
+    for x in (-8.40, 8.40):                                           # cable sag stubs
+        m.add_beam((x - 0.55, 8.02, -0.16), (x + 0.55, 7.98, -0.16), 0.04)
+
+    # Service ladder up the uphill face.
+    for step in range(5):
+        y = 1.40 + step * 1.35
+        x = -1.05 * (y / 8.55) - 0.16
+        m.add_box(x - 0.20, y, -0.16, x + 0.20, y + 0.06, 0.16)
     return m
 
 
@@ -1937,36 +2067,76 @@ ASSET_MANIFEST_HEADER = ["asset_id", "kind", "description", "source", "license",
 ASSET_MANIFEST_KIND = "3D Streaming Asset"
 
 
-def update_asset_manifest(mesh_rows):
-    """Refreshes the Docs/ASSET_MANIFEST.csv provenance rows for every generated 3D streaming asset.
+def preserved_imports(path=MANIFEST_PATH):
+    """Rows a CC0 importer owns: the generator may never rebuild one of these (LEGAL-01).
+
+    Phase M5 imports real CC0 meshes into the same 60-row manifest. Rebuilding one from a
+    deterministic builder would silently swap pinned third-party art for project geometry while the
+    provenance columns still said CC0, so an imported row is preserved verbatim — bytes, sha256,
+    generator string and manifest row all stay exactly as ``Tools/Art/import_cc0_assets.py`` wrote
+    them. Delete the row (or flip its license back) to hand the asset back to the builders.
+    """
+    if not os.path.isfile(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as f:
+        rows = json.load(f)
+    return {row["id"]: row for row in rows
+            if str(row.get("license") or "").strip() != PROJECT_OWNED_LICENSE}
+
+
+def update_asset_manifest(mesh_rows, preserved_ids=(), path=None):
+    """Refreshes the Docs/ASSET_MANIFEST.csv provenance rows for every streaming mesh.
 
     The nine non-mesh columns stay hand-curated; this only owns provenance for the deterministic
     meshes (sha256, triangle count, pivot convention), so the manifest cannot drift from the
-    generator. The block keeps its original position in the file and grows to all 60 assets.
+    generator. The block keeps its original position and order in the file, so a regeneration only
+    rewrites the rows that actually changed. Rows in ``preserved_ids`` belong to the CC0 importer
+    (they carry their own kind, source URL and pack credit) and are copied through untouched.
     """
-    with open(ASSET_MANIFEST_CSV, newline="", encoding="utf-8") as f:
+    path = path or ASSET_MANIFEST_CSV
+    with open(path, newline="", encoding="utf-8") as f:
         existing = list(csv.reader(f))
     header, body = existing[0], existing[1:]
     if header[:8] != ASSET_MANIFEST_HEADER:
         raise SystemExit(f"unexpected ASSET_MANIFEST.csv header: {header}")
 
-    insert_at = next((i for i, row in enumerate(body) if row[1] == ASSET_MANIFEST_KIND), len(body))
-    kept = [row for row in body if row[1] != ASSET_MANIFEST_KIND]
-    fresh = []
+    mesh_ids = {row["id"] for row in mesh_rows}
+    preserved = set(preserved_ids)
+    owned = {row[0]: row for row in body if row[0] in mesh_ids}
+    kept, insert_at, seen = [], None, False
+    for row in body:
+        if row[0] in mesh_ids:
+            if not seen:
+                insert_at, seen = len(kept), True
+            continue
+        kept.append(row)
+    if insert_at is None:
+        insert_at = len(kept)
+
+    rewritten = {}
     for row in mesh_rows:
-        fresh.append([
+        if row["id"] in preserved and row["id"] in owned:
+            rewritten[row["id"]] = owned[row["id"]]
+            continue
+        rewritten[row["id"]] = [
             row["id"],
             ASSET_MANIFEST_KIND,
             f"{row['name']} Mesh (Assets/StreamingAssets/{row['relativePath']})",
             "Generated by Tools/Art/generate_streaming_assets.py",
-            "Project-owned generated",
+            PROJECT_OWNED_LICENSE,
             f"Generated in-project (sha256 {row['sha256']})",
             "Final for greybox scope",
             f"Required 3D streaming asset ({row['triangleCount']}/{row['maxTrianglesLod0']} tris; "
             f"{row['pivotConvention']})",
-        ])
+        ]
+
+    # Keep the order the file already uses so a regeneration only rewrites the rows that changed.
+    fresh = [rewritten[existing_row[0]] for existing_row in body
+             if existing_row[0] in rewritten]
+    fresh += [row for asset_id, row in rewritten.items()
+              if asset_id not in {existing_row[0] for existing_row in body}]
     rebuilt = kept[:insert_at] + fresh + kept[insert_at:]
-    with open(ASSET_MANIFEST_CSV, "w", newline="", encoding="utf-8") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(header)
         writer.writerows(rebuilt)
@@ -1982,10 +2152,38 @@ def main():
     if args.verify:
         sys.exit(verify_on_disk(mirror_resources=args.mirror_resources))
 
-    os.makedirs(STREAMING_MODELS_DIR, exist_ok=True)
+    preserved = preserved_imports()
+    rows, written = generate_assets(preserved)
+    print(f"Generated {written} of {len(rows)} 3D streaming assets in {STREAMING_MODELS_DIR} "
+          f"({len(preserved)} CC0 import(s) left untouched)")
+    for row in rows:
+        marker = "preserved" if row["id"] in preserved else "generated"
+        print(f"  {row['id']:28s} -> {row['relativePath']:32s} "
+              f"tris={row['triangleCount']:3d}/{row['maxTrianglesLod0']:5d} "
+              f"{marker} sha256={row['sha256'][:12]}…")
+
+
+def generate_assets(preserved=None, models_dir=None, manifest_path=None,
+                    manifest_csv=None):
+    """Writes every spec the CC0 importer does not own. Returns (rows, written_count).
+
+    ``preserved`` maps asset id -> the existing manifest row; those rows are copied through verbatim
+    and their .obj files are not touched, so a regeneration can never downgrade imported CC0 art.
+    The paths are parameters so the guard is testable without writing into the repository.
+    """
+    preserved = preserved or {}
+    models_dir = models_dir or STREAMING_MODELS_DIR
+    manifest_path = manifest_path or MANIFEST_PATH
+    os.makedirs(models_dir, exist_ok=True)
     manifest_rows = []
+    written = 0
 
     for spec in ASSET_SPECS:
+        existing = preserved.get(spec["id"])
+        if existing is not None:
+            manifest_rows.append(existing)
+            continue
+
         mesh = spec["builder"]()
         if spec["pivotConvention"] == "ground_datum_y0":
             mesh.snap_ground_datum()
@@ -1994,9 +2192,10 @@ def main():
         sha256_hex = hashlib.sha256(obj_bytes).hexdigest()
         bmin, bmax = mesh.bounds()
 
-        out_path = os.path.join(STREAMING_MODELS_DIR, spec["filename"])
+        out_path = os.path.join(models_dir, spec["filename"])
         with open(out_path, "wb") as f:
             f.write(obj_bytes)
+        written += 1
 
         manifest_rows.append({
             "id": spec["id"],
@@ -2014,20 +2213,16 @@ def main():
             "boundsMin": bmin,
             "boundsMax": bmax,
             "sha256": sha256_hex,
-            "license": "Project-owned generated",
+            "license": PROJECT_OWNED_LICENSE,
             "generator": "Tools/Art/generate_streaming_assets.py",
         })
 
     manifest_json = json.dumps(manifest_rows, indent=2) + "\n"
-    with open(MANIFEST_PATH, "wb") as f:
+    with open(manifest_path, "wb") as f:
         f.write(manifest_json.encode("utf-8"))
 
-    update_asset_manifest(manifest_rows)
-
-    print(f"Generated {len(manifest_rows)} 3D streaming assets in {STREAMING_MODELS_DIR}")
-    for row in manifest_rows:
-        print(f"  {row['id']:28s} -> {row['relativePath']:32s} "
-              f"tris={row['triangleCount']:3d}/{row['maxTrianglesLod0']:5d} sha256={row['sha256'][:12]}…")
+    update_asset_manifest(manifest_rows, preserved_ids=preserved, path=manifest_csv)
+    return manifest_rows, written
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {
-  "_note": "Phase G1/M5 CC0 import map. Every enabled entry must be CC0 1.0 (LEGAL-01); anything else is a hard failure. Import with: python3 Tools/Art/import_cc0_assets.py --dry-run | --apply | --check-manifest. Model entries use 'entries'; audio entries use 'audio'. An entry whose staged source is absent but whose committed output already carries the same URL, pack and SHA-256 counts as satisfied, so CI validates the committed state without the pack or the network. The disabled vehicles and landmarks below are the M5 slots no reachable CC0 pack could fill without touching LEVEL 0 VerticalSlice parity.",
+  "_note": "Phase G1/M5 CC0 import map. Every enabled entry must be CC0 1.0 (LEGAL-01); anything else is a hard failure. Import with: python3 Tools/Art/import_cc0_assets.py --dry-run | --apply | --check-manifest. Model entries use 'entries'; audio entries use 'audio'. An entry whose staged source is absent but whose committed output already carries the same URL, pack and SHA-256 counts as satisfied, so CI validates the committed state without the pack or the network. M5 Batch 3 adds twelve Kenney structures and props from the pinned library mirror and records the three landmark slots that stay procedural because no reachable CC0 pack fills them honestly: generate_streaming_assets.py never rebuilds a row whose license is not 'Project-owned generated', so an import cannot be overwritten.",
   "_schema": {
     "assetId": "must exist in Assets/Wayfinder/Content/streaming_assets.json",
     "sourcePath": "path relative to ThirdParty_Staging/ (or the --staging directory)",
@@ -90,31 +90,32 @@
     {
       "assetId": "env.landmark.watchtower",
       "kind": "Model",
-      "description": "Forest watchtower, CC0 replacement",
-      "enabled": false,
-      "sourcePath": "landmarks/forest_watchtower.glb",
-      "sourceUrl": "https://example.invalid/cc0-pack/landmarks/forest_watchtower.glb",
-      "packName": "TODO: CC0 pack name + author",
+      "description": "Forest lookout watchtower \u2014 Kenney Pirate Kit 'tower-complete-small' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/pirate/tower-complete-small.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/pirate/tower-complete-small.glb",
+      "packName": "Kenney \u00b7 Pirate Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
       "license": "CC0 1.0",
       "pivotMode": "ground_datum_y0",
       "targetExtentMeters": [
-        6.0,
-        14.0,
-        6.0
+        7.0,
+        14.2,
+        7.66
       ],
       "rotateDeg": [
         0,
         0,
         0
       ],
-      "maxTrianglesLod0": 25000,
+      "maxTrianglesLod0": 900,
       "textureMaxPixels": 1024,
       "destination": "Assets/StreamingAssets/Models/landmark_watchtower.obj"
     },
     {
       "assetId": "env.landmark.bridge_span",
       "kind": "Model",
-      "description": "Timber bridge span, CC0 replacement",
+      "description": "Timber bridge span \u2014 no genuine CC0 1.0 match (Kenney bridge tiles are 1-unit road modules, not a span); kept procedural and rebuilt in M5 Batch 3",
       "enabled": false,
       "sourcePath": "landmarks/timber_bridge_span.glb",
       "sourceUrl": "https://example.invalid/cc0-pack/landmarks/timber_bridge_span.glb",
@@ -138,7 +139,7 @@
     {
       "assetId": "env.landmark.city_overpass",
       "kind": "Model",
-      "description": "Ruined city overpass, CC0 replacement",
+      "description": "Ruined city overpass \u2014 no genuine CC0 1.0 match (Kenney bridge blocks are cube-sized modules); kept procedural and rebuilt in M5 Batch 3",
       "enabled": false,
       "sourcePath": "landmarks/city_overpass.glb",
       "sourceUrl": "https://example.invalid/cc0-pack/landmarks/city_overpass.glb",
@@ -162,7 +163,7 @@
     {
       "assetId": "env.landmark.highland_observatory",
       "kind": "Model",
-      "description": "Highland weather dome, CC0 replacement",
+      "description": "Highland observatory dome \u2014 bespoke landmark, no honest CC0 substitute; kept procedural and rebuilt (geodesic dome + slit + collar) in M5 Batch 3",
       "enabled": false,
       "sourcePath": "landmarks/highland_dome.glb",
       "sourceUrl": "https://example.invalid/cc0-pack/landmarks/highland_dome.glb",
@@ -837,6 +838,281 @@
       "maxTrianglesLod0": 1200,
       "textureMaxPixels": 1024,
       "destination": "Assets/StreamingAssets/Models/city_rusted_sedan_wreck.obj"
+    },
+    {
+      "assetId": "env.forest.timber_dock",
+      "kind": "Model",
+      "description": "Timber river dock \u2014 Kenney Pirate Kit 'structure-platform-dock' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/pirate/structure-platform-dock.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/pirate/structure-platform-dock.glb",
+      "packName": "Kenney \u00b7 Pirate Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        6.0,
+        3.2,
+        6.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_timber_dock.obj"
+    },
+    {
+      "assetId": "env.wetlands.raised_boardwalk",
+      "kind": "Model",
+      "description": "Raised timber boardwalk \u2014 Kenney Factory Kit 'catwalk-straight' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/factory/catwalk-straight.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/factory/catwalk-straight.glb",
+      "packName": "Kenney \u00b7 Factory Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        5.0,
+        2.27,
+        8.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/wetlands_raised_boardwalk.obj"
+    },
+    {
+      "assetId": "env.wetlands.sluice_gate",
+      "kind": "Model",
+      "description": "Wetland sluice gate \u2014 Kenney Watercraft Kit 'gate' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/watercraft/gate.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/gate.glb",
+      "packName": "Kenney \u00b7 Watercraft Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        9.5,
+        5.9,
+        2.85
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/wetlands_sluice_gate.obj"
+    },
+    {
+      "assetId": "env.city.concrete_barrier",
+      "kind": "Model",
+      "description": "Roadside concrete barrier \u2014 Kenney City Kit Roads 'construction-barrier' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/city-roads/construction-barrier.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/city-roads/construction-barrier.glb",
+      "packName": "Kenney \u00b7 City Kit Roads (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        1.8,
+        0.9,
+        4.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/city_concrete_barrier.obj"
+    },
+    {
+      "assetId": "env.city.highway_gantry",
+      "kind": "Model",
+      "description": "Highway sign gantry \u2014 Kenney City Kit Roads 'sign-highway-detailed' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/city-roads/sign-highway-detailed.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/city-roads/sign-highway-detailed.glb",
+      "packName": "Kenney \u00b7 City Kit Roads (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        10.6,
+        9.1,
+        1.5
+      ],
+      "rotateDeg": [
+        0,
+        90,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/city_highway_gantry.obj"
+    },
+    {
+      "assetId": "env.city.collapsed_billboard",
+      "kind": "Model",
+      "description": "Roadside billboard \u2014 Kenney Racing Kit 'billboard' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/racing/billboard.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/racing/billboard.glb",
+      "packName": "Kenney \u00b7 Racing Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        8.9,
+        6.4,
+        5.6
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/city_collapsed_billboard.obj"
+    },
+    {
+      "assetId": "env.prop.fuel_depot_tank",
+      "kind": "Model",
+      "description": "Garage fuel reserve tank \u2014 Kenney City Kit Industrial 'detail-tank' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/city-industrial/detail-tank.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/city-industrial/detail-tank.glb",
+      "packName": "Kenney \u00b7 City Kit Industrial (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        6.8,
+        3.4,
+        4.2
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/fuel_depot_tank.obj"
+    },
+    {
+      "assetId": "env.prop.cargo_pallet_stack",
+      "kind": "Model",
+      "description": "Cargo pallet stack \u2014 Kenney Watercraft Kit 'cargo-pile-a' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/watercraft/cargo-pile-a.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/watercraft/cargo-pile-a.glb",
+      "packName": "Kenney \u00b7 Watercraft Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.6,
+        1.3,
+        2.8
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/cargo_pallet_stack.obj"
+    },
+    {
+      "assetId": "env.prop.salvage_cache",
+      "kind": "Model",
+      "description": "Salvage cache chest \u2014 Kenney Survival Kit 'chest' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/chest.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/chest.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        1.2,
+        0.83,
+        0.9
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/salvage_cache_crate.obj"
+    },
+    {
+      "assetId": "env.hub.field_camp",
+      "kind": "Model",
+      "description": "Expedition field camp tent \u2014 Kenney Survival Kit 'tent' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/survival/tent.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/survival/tent.glb",
+      "packName": "Kenney \u00b7 Survival Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        5.0,
+        2.8,
+        5.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/field_camp_shelter.obj"
+    },
+    {
+      "assetId": "env.tree.forest_deadwood",
+      "kind": "Model",
+      "description": "Bare deadwood snag \u2014 Kenney Nature Kit 'tree_detailed_dark' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney/3d/nature/tree_detailed_dark.glb",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/nature/tree_detailed_dark.glb",
+      "packName": "Kenney \u00b7 Nature Kit (assets CC0 1.0)",
+      "licenseEvidence": "library README: 'The full Kenney game-asset library (CC0)' https://github.com/shorepine/kenney/blob/3694c6879e487c108f55677be7dd2ca75b07cc3b/README.md",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        4.9,
+        9.4,
+        4.5
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_deadwood_snag.obj"
     }
   ],
   "_audioNote": "Phase M5 CC0 audio import. Each entry copies one verified CC0 1.0 clip from ThirdParty_Staging/<sourcePath> into Assets/Wayfinder/Resources/Audio/<slot>.<ext> and writes its manifest row. 'loop' selects the length window Resources/Audio/README.txt documents (one-shots 0.05-2 s, loops 0.5-30 s). Slots with no entry keep the procedural synth. Entries are satisfied by committed state when the pack is not staged, so CI never needs the download.",
