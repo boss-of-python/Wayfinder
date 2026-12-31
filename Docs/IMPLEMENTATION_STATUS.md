@@ -1800,3 +1800,45 @@ fetch, CC-BY refusal, missing licence, relative URL, wrong extension, hash misma
 **Unverified on device:** no real texture has ever been loaded, so nobody has seen a swapped ground or a seam;
 the tile scale of any future 1K file against `PbrCatalog.TileWorldSizeMeters` is an eyeball check on a phone
 (`Docs/DEVICE_CHECKLIST.md` §3).
+
+## 2026-12-27 (24) — Phase G3: something that speaks, and the last of the raw English (KI-064, KI-066)
+
+**KI-064 is no longer "labels only".** `Core/ScreenReaderRules.cs` holds the decisions — a low-fuel warning at
+0.15 that re-arms only above 0.25, engine damage at 0.30 re-arming above 0.45, and one-shot announcements for
+contract complete, relay restored and trial complete — so the *when* is engine-free and unit-tested.
+`AnnouncementGate` is the throttle: identical text is never repeated inside 1.5 s, and two different
+announcements never land inside 0.4 s, because TalkBack queues them into an unintelligible pile.
+`Presentation/Accessibility/ScreenReaderBridge.cs` is the only platform code: on Android it posts
+`announceForAccessibility` onto the Activity's decor view from the UI thread, every call wrapped in
+`try/catch` so a missing method on an old OS degrades to silence; on iOS it is deliberately silent, because a
+`P/Invoke` without the `.mm` plugin is how an "accessibility stub" breaks a link step. It does **not** make the
+controls swipe-navigable, and nothing here has been heard by a human.
+
+**The announcer is cheap and quiet.** `ScreenReaderAnnouncer` polls at 0.25 s (not per frame), reuses one list
+and one struct, reads `Missions.CompletedCodeSet` rather than the allocating `CodesInState`, primes silently so
+loading a save at 8 % fuel does not shout, and is created and detached by `VerticalSliceDriver`.
+
+**The last raw English in a translated sentence is gone.** Three leaks were real, not hypothetical: the
+settings row printed the save value (`Quality Tier: Low`), the tide line printed the enum (`Current Wetlands
+Tide: LowWater`), and the map header and camp names glued English around an id (`Forest test area`,
+`Silt Camp 3`). All four now go through `Loc` with 13 new keys in **both** tables — `settings.quality.*`,
+`settings.tide.state.*`, `map.region`, `map.camp`, `map.camp.generic` and the five `a11y.announce.*` strings —
+with placeholder parity asserted and the announcement text proven to follow the active language (`Queda poca
+gasolina`).
+
+**`Docs/KNOWN_ISSUES.md` was audited against the repository, not its own history.** KI-003 (Unity-facing C#
+"parse-checked only"), KI-026 (campaign glue "syntax-checked only") and KI-034 (four assemblies never compiled
+by Unity) are closed: `unity_type_check.py` type-checks 12/12 assemblies at 0/0, and CI's real Unity compiles
+all twelve and produces an APK on every branch push. KI-064/065/066 are narrowed to the part only a phone can
+answer and marked **Open (Owner / Device Gate)**. Device gates (KI-001/002/004/005/040 and the Moto G45 soak)
+are labelled as such rather than quietly dropped.
+
+Tests: **546/546** headless (+17 `ScreenReaderAnnouncementTests`: empty/whitespace guards, 1.5 s dedupe, the
+0.4 s rate limit, reset, silent first snapshot, low-fuel crossing with hysteresis and re-arming, damage
+re-arming, increase-only achievements, every announcement key having text and a matching const, en/es key and
+placeholder parity, Spanish announcement text, the map header, translated camp names, the quality/tide
+translation scan, the bridge's platform guards, and the announcer's slow poll + teardown wiring). Gates:
+`run_all_checks.py` 9/9, `validate_content.py` 0 errors / 0 warnings (181 keys × 2 languages),
+`monobehaviour_lifecycle_check.py` OK.
+**Unverified on device:** not one announcement has been heard, the Android bridge has never been compiled by an
+Android player build here, and the Spanish is still machine-authored (`Docs/DEVICE_CHECKLIST.md` §5).

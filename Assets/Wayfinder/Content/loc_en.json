@@ -166,5 +166,18 @@
   "a11y.photo.orbit": "Orbit camera",
   "a11y.photo.zoom": "Zoom camera",
   "a11y.title.hardcore": "Hardcore expedition",
-  "a11y.title.hardcore.hint": "Opt-in for new saves: more fuel burn, no fast travel, darker nights."
+  "a11y.title.hardcore.hint": "Opt-in for new saves: more fuel burn, no fast travel, darker nights.",
+  "a11y.announce.fuel_low": "Fuel is low",
+  "a11y.announce.engine_damage": "Engine damage",
+  "a11y.announce.contract_complete": "Contract complete",
+  "a11y.announce.relay_restored": "Relay restored",
+  "a11y.announce.trial_complete": "Frontier trial complete",
+  "settings.quality.low": "Low",
+  "settings.quality.balanced": "Balanced",
+  "settings.quality.high": "High",
+  "settings.tide.state.low": "Low Water",
+  "settings.tide.state.high": "High Water",
+  "map.region": "{0} test area",
+  "map.camp": "{0} Camp {1}",
+  "map.camp.generic": "Camp"
 }

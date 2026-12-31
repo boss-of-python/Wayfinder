@@ -301,9 +301,12 @@ join, where the synth never did.
 
 ## 5. Accessibility (KI-064 — labels are not spoken yet)
 
-The 48 dp hit areas, contrast maths and labels are real and unit-tested. **TalkBack and VoiceOver
-say nothing**: Unity has no native accessibility bridge, and that is a known, open issue. Do not
-record "screen reader works" — record what you actually hear.
+The 48 dp hit areas, contrast maths and labels are real and unit-tested. **Phase G3 added a speaking bridge,
+not a navigable one:** the game can *announce* a sentence (low fuel, engine damage, contract complete, relay
+restored, trial complete) onto Android's decor view, which TalkBack reads out; it still cannot expose the
+controls as swipe-navigable nodes, and iOS stays silent until a native plugin exists. Do not record "screen
+reader support" — record exactly which sentence you heard, and whether swiping to a button worked (it should
+not).
 
 - [ ] UI scale 100 → 125 → 150 %: nothing overlaps or clips off-screen; the layout still fits.
 - [ ] High contrast on: text and boundaries stay legible; nothing becomes invisible.
@@ -311,8 +314,13 @@ record "screen reader works" — record what you actually hear.
 - [ ] Left-handed layout: the important buttons swap sides and stay reachable.
 - [ ] Reduced camera motion: the camera transitions stop swinging.
 - [ ] Tap a small button deliberately at its *corner*: the 48 dp hit area should still take it.
-- [ ] Turn TalkBack on and tap through the map and settings: **expected result is silence.** If
-      anything is spoken, that is news worth recording (it would mean a bridge exists somewhere).
+- [ ] Turn TalkBack on and tap through the map and settings: **expected result is still silence** — those
+      screens only carry labels, not announcements.
+- [ ] Turn TalkBack on, then drive until fuel drops under 15 %: expect **one** announcement ("fuel is low"),
+      not one per second. Refuel past 25 % and drop under 15 % again: it should speak again.
+- [ ] Bottle a hard landing until engine condition drops under 30 %: one "engine damage" announcement.
+- [ ] Finish a contract and restore a relay with TalkBack on: one sentence each, and no queue of repeats
+      afterwards (the 1.5 s dedupe and 0.4 s floor are what to listen for).
 
 ## 6. Localization (KI-066 — English only)
 

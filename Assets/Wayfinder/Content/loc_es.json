@@ -166,5 +166,18 @@
   "a11y.photo.orbit": "Girar la cámara",
   "a11y.photo.zoom": "Zoom de la cámara",
   "a11y.title.hardcore": "Expedición extrema",
-  "a11y.title.hardcore.hint": "Opcional para partidas nuevas: más consumo, sin viaje rápido, noches más oscuras."
+  "a11y.title.hardcore.hint": "Opcional para partidas nuevas: más consumo, sin viaje rápido, noches más oscuras.",
+  "a11y.announce.fuel_low": "Queda poca gasolina",
+  "a11y.announce.engine_damage": "Motor dañado",
+  "a11y.announce.contract_complete": "Contrato completado",
+  "a11y.announce.relay_restored": "Repetidor restaurado",
+  "a11y.announce.trial_complete": "Prueba de la frontera completada",
+  "settings.quality.low": "Bajo",
+  "settings.quality.balanced": "Equilibrado",
+  "settings.quality.high": "Alto",
+  "settings.tide.state.low": "Aguas bajas",
+  "settings.tide.state.high": "Aguas altas",
+  "map.region": "Zona de pruebas: {0}",
+  "map.camp": "Campamento de {0} {1}",
+  "map.camp.generic": "Campamento"
 }
