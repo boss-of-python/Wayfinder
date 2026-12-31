@@ -232,10 +232,15 @@ namespace Wayfinder.Campaign
 
         public static string CampName(string campId)
         {
-            if (string.IsNullOrEmpty(campId)) return "Camp";
+            if (string.IsNullOrEmpty(campId)) return Loc.Get("map.camp.generic", "Camp");
             var parts = campId.Split('.');
-            if (parts.Length == 3 && parts[0] == "camp" && parts[2].Length > 0)
-                return char.ToUpperInvariant(parts[1][0]) + parts[1].Substring(1) + " Camp " + parts[2].ToUpperInvariant();
+            if (parts.Length == 3 && parts[0] == "camp" && parts[1].Length > 0 && parts[2].Length > 0)
+            {
+                // Phase G3 (KI-066): the old wording glued English around the id ("Silt Camp 3").
+                string biome = Loc.Get("journal.biome." + parts[1],
+                    char.ToUpperInvariant(parts[1][0]) + parts[1].Substring(1));
+                return Loc.Format("map.camp", "{0} Camp {1}", biome, parts[2].ToUpperInvariant());
+            }
             return DisplayNames.Item(campId);
         }
 

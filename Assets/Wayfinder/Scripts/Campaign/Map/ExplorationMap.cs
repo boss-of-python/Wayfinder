@@ -275,8 +275,13 @@ namespace Wayfinder.Campaign
         public static string RegionName(CampaignSession s)
         {
             var home = s.Content.Garages.TryGetValue(s.Content.Slice.GarageId, out var g) ? g.Biome : "forest";
-            string biome = string.IsNullOrEmpty(home) ? "Forest" : char.ToUpperInvariant(home[0]) + home.Substring(1);
-            return biome + " test area";
+            // Phase G3 (KI-066): the map header used to read "<Biome> test area" in English no matter the
+            // language. The biome names already exist for the Journal atlas, so reuse those keys.
+            string key = "journal.biome." + (string.IsNullOrEmpty(home) ? "forest" : home);
+            string biome = Loc.Get(key, string.IsNullOrEmpty(home)
+                ? "Forest"
+                : char.ToUpperInvariant(home[0]) + home.Substring(1));
+            return Loc.Format("map.region", "{0} test area", biome);
         }
 
         static (float x, float z) PlayerXZ(CampaignSession s)

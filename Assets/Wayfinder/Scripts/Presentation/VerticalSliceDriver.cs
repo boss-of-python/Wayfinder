@@ -127,6 +127,7 @@ namespace Wayfinder.Presentation
             ModuleSlot.Utility, ModuleSlot.Tires
         };
         readonly Queue<string> _captions = new Queue<string>();
+        ScreenReaderAnnouncer _screenReader;
         string _lastCaptionedEventId = string.Empty;
 
         void Start()
@@ -148,6 +149,10 @@ namespace Wayfinder.Presentation
             }
             _lifecycle = gameObject.AddComponent<LifecycleHandler>();
             _lifecycle.OnSuspendRequested += OnSuspend;
+            // Phase G3 (KI-064): the voice of the run. It polls at 0.25 s, announces transitions only, and stays
+            // completely silent when no platform screen reader is on.
+            _screenReader = gameObject.AddComponent<ScreenReaderAnnouncer>();
+            _screenReader.Track(_session);
             _field = new SliceFieldController(_session) { LineOfSight = HasLineOfSight };
 
             // ISS-026: the map asks the session for routes, so give it the same authored
@@ -2118,7 +2123,7 @@ namespace Wayfinder.Presentation
                 Loc.Format("settings.left_handed", "Left-Handed Controls: {0}", OnOff(s.leftHandedLayout)),
                 () => _session.UpdateSettings(cfg => cfg.leftHandedLayout = !cfg.leftHandedLayout));
             Toggle(overlay, "quality", .52f, .70f, .97f, .76f,
-                Loc.Format("settings.quality", "Quality Tier: {0}", s.qualityTier),
+                Loc.Format("settings.quality", "Quality Tier: {0}", QualityTierName(s.qualityTier)),
                 () => _session.UpdateSettings(cfg => cfg.qualityTier = cfg.qualityTier == "Low" ? "Balanced" : cfg.qualityTier == "Balanced" ? "High" : "Low"));
             Toggle(overlay, "reduced_motion", .03f, .62f, .48f, .68f,
                 Loc.Format("settings.accessibility.motion", "Reduce camera motion: {0}", OnOff(s.reducedCameraMotion)),
@@ -2175,7 +2180,7 @@ namespace Wayfinder.Presentation
                 () => _session.UpdateSettings(cfg => cfg.subtitlesEnabled = !cfg.subtitlesEnabled),
                 a11yId: "settings.subtitles");
 
-            PrototypeUi.Label(overlay, Loc.Format("settings.tide", "Current Wetlands Tide: {0}", _session.CurrentTideState),
+            PrototypeUi.Label(overlay, Loc.Format("settings.tide", "Current Wetlands Tide: {0}", TideName(_session.CurrentTideState)),
                 new Vector2(.52f, .30f), new Vector2(.97f, .36f), 18).alignment = TextAnchor.MiddleLeft;
             PrototypeUi.Button(overlay, Loc.Get("settings.tide.low", "Rest → Low Tide"), new Vector2(.03f, .19f), new Vector2(.48f, .26f))
                 .onClick.AddListener(() => { _session.WaitForTide(Wayfinder.World.WetlandWaterState.LowWater); ShowSettingsOverlay(); });
@@ -2243,6 +2248,26 @@ namespace Wayfinder.Presentation
             }
         }
 
+        /// <summary>
+        /// Phase G3 (KI-066): the quality tier used to be printed as the raw save value ("Low"/"Balanced"/"High"),
+        /// which put untranslated English inside a translated sentence. The three names are now loc keys.
+        /// </summary>
+        static string QualityTierName(string tier)
+        {
+            switch (tier)
+            {
+                case "Low": return Loc.Get("settings.quality.low", "Low");
+                case "High": return Loc.Get("settings.quality.high", "High");
+                default: return Loc.Get("settings.quality.balanced", "Balanced");
+            }
+        }
+
+        /// <summary>The tide line printed the enum itself ("LowWater"). Now a real, translated phrase.</summary>
+        static string TideName(WetlandWaterState state) =>
+            state == WetlandWaterState.HighWater
+                ? Loc.Get("settings.tide.state.high", "High Water")
+                : Loc.Get("settings.tide.state.low", "Low Water");
+
         static string OnOff(bool value) =>
             value ? Loc.Get("settings.on", "On") : Loc.Get("settings.off", "Off");
 
@@ -2301,6 +2326,7 @@ namespace Wayfinder.Presentation
         void OnDestroy()
         {
             if (_lifecycle != null) _lifecycle.OnSuspendRequested -= OnSuspend;
+            _screenReader?.Detach();
             _mapPresenter?.Dispose();
             Time.timeScale = 1f;
         }
