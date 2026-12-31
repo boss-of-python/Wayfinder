@@ -1701,3 +1701,53 @@ placeholder equality for every new key.
 Gates: `run_all_checks.py` 7/7, 0 errors, 0 warnings.
 **Unverified on device:** the medal feel, the photo-mode framing and the hardcore difficulty curve are all judgement
 calls nobody has made on a Moto G45 yet (`Docs/DEVICE_CHECKLIST.md` §3j).
+
+## 2026-12-27 (22) — Phase G1: a real asset door, with a lock on the licence (M5)
+
+**A CC0 importer that refuses to guess.** `Tools/Art/import_cc0_assets.py` is pure standard library — no pip
+step in CI — and turns a declarative `Tools/Art/cc0_import_map.json` into clean, deterministic `.obj` meshes. It
+reads wavefront OBJ (triangulating polygons, resolving negative indices, keeping per-corner uv/normal sets) and
+binary glTF 2.0 (`.glb`: JSON + BIN chunks, `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices`, FLOAT and
+unsigned-byte/short/int accessors, node TRS and matrix transforms). Normalisation is a declared rule, not a
+convention: `pivotMode` is `ground_datum_y0` (min Y on 0, centred in X/Z) or `axle_center` (bounding-box centre,
+for wheels), plus `rotateDeg`, a `targetExtentMeters` box that keeps the aspect ratio, and a hard
+`maxTrianglesLod0` ceiling. Output is pure ASCII, `%.5f`, LF, no timestamps — the same source always produces the
+same bytes, therefore the same SHA-256, which is what makes `--apply` idempotent and the manifest check meaningful.
+
+**The licence gate is first, and it is fatal.** Anything other than exactly `CC0 1.0` aborts before a byte is
+written; so does a relative `sourceUrl`, an unknown pivot mode, a missing staged file, a triangle overrun, or a
+texture above the 1024 px mobile cap (LEGAL-01). `--check-manifest` walks `Docs/ASSET_MANIFEST.csv` and enforces
+the same rules in reverse: every row must name a licence and a source, every row that claims CC0 must be exactly
+`CC0 1.0`, link to its download URL and record a 64-hex SHA-256 (cross-checked against `streaming_assets.json` and
+the file on disk), and no row may carry a CC-BY / GPL / non-commercial / no-derivatives licence at all. It runs as
+its own gate in `run_all_checks.py`.
+
+The map ships **12 disabled entries** — four hero vehicles, four wheels, four biome landmarks — with the schema
+documented in the file, so CI validates the pipeline today and the owner only has to stage a pack and flip
+`enabled`. Nothing was downloaded: the sandbox's outbound access does not include the CC0 pack hosts, so no
+third-party bytes were added and `Resources/Audio/` deliberately holds a README only.
+
+**Real audio where it exists, synth where it does not.** `Core/AudioClipSlots.cs` names the 17 canonical slots
+(`engine_idle`, `engine_load`, `tire_gravel`/`mud`/`asphalt`, `winch_reel`, `impact_thud`, the four UI cues, six
+`ambient_*` beds) and owns the two mappings — `TyreSlot(SurfaceType)` and `AmbientSlot(AmbientBed)` — so the
+surface rules are unit-tested rather than duplicated in a view. `Presentation/Audio/AudioClipCatalog.cs` asks
+`Resources.Load<AudioClip>("Audio/<slot>")`, caches, and returns null cleanly when no file ships;
+`Resolve(slot, proceduralFallback, out loadedFromResources)` is the single call a view makes, and the flag it
+returns is the whole point.
+
+**The lifecycle rule, stated once.** `AudioClipLifetime` decides whether a clip may be destroyed: ours (synthesised
+this session) yes, a `Resources.Load` asset never — destroying one punches a hole in every other view playing the
+same clip. Both audio views now carry a per-source ownership flag, `OnDestroy` releases through that rule, and a
+tyre loop that swaps clips when the wheels change surface frees only the clip it replaced
+(`ProceduralAudio.ReleaseSource(source, clip)`). The headless lifetime test was tightened to match: every view must
+route destruction through `AudioClipLifetime.ShouldDestroy`, and a new test fails any view that calls `Destroy` on
+a clip without asking that rule first.
+
+Tests: **520/520** headless (+5: slot table uniqueness/namespace, biome and surface mapping, the disposable rule,
+the clip-swap release overload, and the no-unguarded-destroy scan) and **33** importer unittests (OBJ
+triangulation and per-corner dedup, both pivot modes, rotation, aspect-preserving metre scaling, byte-identical
+repeat runs, synthetic GLB with and without a node transform, CC-BY/GPL rejection, triangle and texture ceilings,
+manifest round-trip, idempotent apply, dry-run writes nothing, SHA-256 tamper detection). Gates:
+`run_all_checks.py` 8/8, 0 errors, 0 warnings.
+**Unverified on device:** no real audio exists yet, so nobody has heard a single replaced slot; the importer has
+never been run against a real CC0 pack, only against synthetic meshes (`Docs/DEVICE_CHECKLIST.md` §4).

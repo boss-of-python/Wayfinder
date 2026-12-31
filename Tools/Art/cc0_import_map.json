@@ -1,0 +1,307 @@
+{
+  "_note": "Phase G1 CC0 import map. Every enabled entry must be CC0 1.0 (LEGAL-01); anything else is a hard failure. Import with: python3 Tools/Art/import_cc0_assets.py --dry-run | --apply | --check-manifest. Entries ship with \"enabled\": false until the CC0 source is staged under ThirdParty_Staging/, so CI validates the schema without needing any download.",
+  "_schema": {
+    "assetId": "must exist in Assets/Wayfinder/Content/streaming_assets.json",
+    "sourcePath": "path relative to ThirdParty_Staging/ (or the --staging directory)",
+    "sourceUrl": "exact download URL of the CC0 pack page or file",
+    "packName": "author + pack name, as credited",
+    "license": "must be exactly 'CC0 1.0'",
+    "pivotMode": "ground_datum_y0 (minY on 0, centred X/Z) | axle_center (centre of the bounding box, for wheels)",
+    "targetExtentMeters": "[widthX, heightY, lengthZ] box to fit inside; aspect ratio is preserved unless preserveAspectRatio is false",
+    "rotateDeg": "[rx, ry, rz] to normalise to +Y up / +Z forward (180 on Y flips an imported glTF that faces -Z)",
+    "maxTrianglesLod0": "hard ceiling; the import fails above it",
+    "textureMaxPixels": "optional, capped at 1024 for mobile",
+    "destination": "target .obj under Assets/StreamingAssets/",
+    "enabled": "false skips the entry until the CC0 source is staged"
+  },
+  "entries": [
+    {
+      "assetId": "veh.scout.s1.chassis",
+      "kind": "Model",
+      "description": "Scout S1 chassis, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/scout_s1_chassis.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/scout_s1_chassis.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.0,
+        2.1,
+        4.2
+      ],
+      "rotateDeg": [
+        0,
+        180,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/scout_s1_chassis.obj"
+    },
+    {
+      "assetId": "veh.mule.m2.chassis",
+      "kind": "Model",
+      "description": "Mule M2 chassis, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/mule_m2_chassis.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/mule_m2_chassis.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.2,
+        2.4,
+        5.0
+      ],
+      "rotateDeg": [
+        0,
+        180,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/mule_m2_chassis.obj"
+    },
+    {
+      "assetId": "veh.lynx.l3.chassis",
+      "kind": "Model",
+      "description": "Lynx L3 chassis, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/lynx_l3_chassis.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/lynx_l3_chassis.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.0,
+        2.2,
+        4.4
+      ],
+      "rotateDeg": [
+        0,
+        180,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/lynx_l3_chassis.obj"
+    },
+    {
+      "assetId": "veh.atlas.a4.chassis",
+      "kind": "Model",
+      "description": "Atlas A4 chassis, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/atlas_a4_chassis.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/atlas_a4_chassis.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        2.4,
+        2.6,
+        5.4
+      ],
+      "rotateDeg": [
+        0,
+        180,
+        0
+      ],
+      "maxTrianglesLod0": 45000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/atlas_a4_chassis.obj"
+    },
+    {
+      "assetId": "veh.scout.s1.wheel",
+      "kind": "Model",
+      "description": "Scout S1 wheel, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/scout_s1_wheel.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/scout_s1_wheel.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0.72,
+        0.72,
+        0.3
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/scout_s1_wheel.obj"
+    },
+    {
+      "assetId": "veh.mule.m2.wheel",
+      "kind": "Model",
+      "description": "Mule M2 wheel, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/mule_m2_wheel.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/mule_m2_wheel.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0.82,
+        0.82,
+        0.34
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/mule_m2_wheel.obj"
+    },
+    {
+      "assetId": "veh.lynx.l3.wheel",
+      "kind": "Model",
+      "description": "Lynx L3 wheel, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/lynx_l3_wheel.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/lynx_l3_wheel.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0.78,
+        0.78,
+        0.32
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/lynx_l3_wheel.obj"
+    },
+    {
+      "assetId": "veh.atlas.a4.wheel",
+      "kind": "Model",
+      "description": "Atlas A4 wheel, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "vehicles/atlas_a4_wheel.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/vehicles/atlas_a4_wheel.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "axle_center",
+      "targetExtentMeters": [
+        0.92,
+        0.92,
+        0.38
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 4500,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/atlas_a4_wheel.obj"
+    },
+    {
+      "assetId": "env.landmark.watchtower",
+      "kind": "Model",
+      "description": "Forest watchtower, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "landmarks/forest_watchtower.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/landmarks/forest_watchtower.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        6.0,
+        14.0,
+        6.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 25000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/landmark_watchtower.obj"
+    },
+    {
+      "assetId": "env.landmark.bridge_span",
+      "kind": "Model",
+      "description": "Timber bridge span, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "landmarks/timber_bridge_span.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/landmarks/timber_bridge_span.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        8.0,
+        6.0,
+        24.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 25000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/timber_bridge_span.obj"
+    },
+    {
+      "assetId": "env.landmark.city_overpass",
+      "kind": "Model",
+      "description": "Ruined city overpass, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "landmarks/city_overpass.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/landmarks/city_overpass.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        10.0,
+        9.0,
+        30.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 25000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/ruined_city_overpass.obj"
+    },
+    {
+      "assetId": "env.landmark.highland_observatory",
+      "kind": "Model",
+      "description": "Highland weather dome, CC0 replacement",
+      "enabled": false,
+      "sourcePath": "landmarks/highland_dome.glb",
+      "sourceUrl": "https://example.invalid/cc0-pack/landmarks/highland_dome.glb",
+      "packName": "TODO: CC0 pack name + author",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        8.0,
+        10.0,
+        8.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 25000,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highland_weather_dome.obj"
+    }
+  ]
+}

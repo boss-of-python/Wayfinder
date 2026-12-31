@@ -9,6 +9,7 @@ Runs every deterministic gate in sequence with strict fail-fast exit semantics:
   4. Tools/Build/headless_cs.py all         — Roslyn C# 9 compile, 319+ NUnit EditMode tests, .NET Standard 2.1 profile, syntax check
   5. Tools/Build/unity_type_check.py        — full 12-assembly Unity 6 API + URP + InputSystem type check (0 warnings)
   6. unittest discover Tools/Build          — 117 CI/build/diagnostic pipeline tests
+  7. Tools/Art/import_cc0_assets.py --check-manifest — LEGAL-01 asset provenance + SHA-256 integrity
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ STEPS = [
     ("Economy Progression & Arbitrage Sim", [sys.executable, "Tools/Balance/economy_sim.py"]),
     ("Headless C# Compile + NUnit Suite + .NET Standard 2.1", [sys.executable, "Tools/Build/headless_cs.py", "all"]),
     ("12-Assembly Unity API Type Check", [sys.executable, "Tools/Build/unity_type_check.py"]),
+    ("CC0 Asset Manifest & Import Map (LEGAL-01)",
+     [sys.executable, "Tools/Art/import_cc0_assets.py", "--check-manifest"]),
     ("Build & Cloud CI Diagnostic Unit Suite", [sys.executable, "-m", "unittest", "discover", "-s", "Tools/Build", "-p", "test_*.py"]),
 ]
 

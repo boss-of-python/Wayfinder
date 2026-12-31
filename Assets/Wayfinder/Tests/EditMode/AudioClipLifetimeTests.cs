@@ -86,15 +86,26 @@ namespace Wayfinder.Tests
                     problems.Add(view + ": no OnDestroy() — runtime clips created in Awake would leak (REM-001)");
                     continue;
                 }
-                if (onDestroy.IndexOf("ProceduralAudio.ReleaseSource(", StringComparison.Ordinal) < 0)
+                // Directly, or through the ownership-aware Release(source, loaded) helper Phase G1 added.
+                bool releases = onDestroy.IndexOf("ProceduralAudio.ReleaseSource(", StringComparison.Ordinal) >= 0
+                                || (onDestroy.IndexOf("Release(", StringComparison.Ordinal) >= 0
+                                    && source.IndexOf("ProceduralAudio.ReleaseSource(", StringComparison.Ordinal) >= 0);
+                if (!releases)
                     problems.Add(view + ": OnDestroy() does not call ProceduralAudio.ReleaseSource");
 
-                // Every AudioSource field that can hold a procedural clip must be released by name.
+                // Phase G1: a source may now be freed through Release(source, loadedFromResources), which
+                // asks the ownership rule first. Either way the field must be named in OnDestroy().
+                if (source.IndexOf("AudioClipLifetime.ShouldDestroy", StringComparison.Ordinal) < 0)
+                    problems.Add(view + ": no AudioClipLifetime.ShouldDestroy guard — a Resources asset could be destroyed");
+
                 int released = 0;
                 foreach (Match m in Regex.Matches(source, @"\bAudioSource\s+(_\w+)\s*;"))
                 {
                     string field = m.Groups[1].Value;
-                    if (onDestroy.IndexOf("ReleaseSource(" + field + ")", StringComparison.Ordinal) >= 0) released++;
+                    bool named = onDestroy.IndexOf("ReleaseSource(" + field, StringComparison.Ordinal) >= 0
+                                 || onDestroy.IndexOf("Release(" + field, StringComparison.Ordinal) >= 0
+                                 || onDestroy.IndexOf("ReplaceClip(" + field, StringComparison.Ordinal) >= 0;
+                    if (named) released++;
                     else problems.Add(view + ": audio source " + field + " is not released in OnDestroy()");
                 }
                 if (released == 0) problems.Add(view + ": OnDestroy() releases no audio source at all");
@@ -110,6 +121,36 @@ namespace Wayfinder.Tests
             StringAssert.Contains("source.Stop()", body);
             StringAssert.Contains("source.clip = null", body);
             StringAssert.Contains("Destroy(clip)", body);
+        }
+
+        [Test]
+        public void ReleaseSourceOverloadFreesOnlyTheClipItIsGiven()
+        {
+            // The tyre loop swaps clips by surface, so the old clip must be freed while the source keeps
+            // playing. The overload clears the slot first, then destroys exactly that clip.
+            string body = MethodBody(Read("Presentation/Audio/ProceduralAudio.cs"),
+                "public static void ReleaseSource(AudioSource source, AudioClip clip)");
+            Assert.IsNotEmpty(body, "ProceduralAudio.ReleaseSource(AudioSource, AudioClip) must exist");
+            StringAssert.Contains("source.clip == clip", body);
+            StringAssert.Contains("Destroy(clip)", body);
+        }
+
+        [Test]
+        public void NoAudioViewDestroysAClipWithoutAskingTheOwnershipRule()
+        {
+            // A Resources asset is shared and owned by the build. Any Destroy() of a clip in these views
+            // must therefore sit next to an AudioClipLifetime decision.
+            foreach (string view in Views)
+            {
+                string source = Read(view);
+                foreach (Match m in Regex.Matches(source, @"Destroy\s*\(\s*(previous|clip)\s*\)"))
+                {
+                    int window = Math.Max(0, m.Index - 400);
+                    string nearby = source.Substring(window, m.Index - window);
+                    Assert.IsTrue(nearby.Contains("ShouldDestroy"),
+                        view + ": destroys '" + m.Groups[1].Value + "' without AudioClipLifetime.ShouldDestroy");
+                }
+            }
         }
 
         [Test]
