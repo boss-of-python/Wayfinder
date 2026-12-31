@@ -328,8 +328,15 @@ not).
 - [ ] Finish a contract and restore a relay with TalkBack on: one sentence each, and no queue of repeats
       afterwards (the 1.5 s dedupe and 0.4 s floor are what to listen for).
 
-## 6. Localization (KI-066 — English only)
+## 6. Localization (English + Spanish shipped; KI-066 narrowed to "no third language yet")
 
+Two full tables ship (`loc_en.json`, `loc_es.json`, 221 keys each, identical keys and `{n}`
+placeholders — `validate_content.py` fails on any drift). Switch language in Settings and walk the
+title screen, the Journal and the map again: the new slot cards and the expedition certificate are the
+two surfaces that quote the most text at once.
+
+- [ ] Switch to Spanish in Settings: the title screen, the slot cards (`Ranura 1 · Scout S1 · Bosque`,
+      `Tiempo de juego 12h 34m`) and the certificate (`Certificado de expedición`) all read in Spanish.
 - [ ] The map header reads like `Forest · 37% mapped` (region · percent), not a raw key.
 - [ ] Set a route: `Route to …: 2.4 km by road, driven before (solid)` variants appear, and a
       straight-line estimate says `(dashed)`.
