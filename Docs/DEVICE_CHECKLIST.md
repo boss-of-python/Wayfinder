@@ -274,16 +274,22 @@ a screenshot.
 - [ ] On the title screen, turn Hardcore ON and start a new save: fuel should drain noticeably faster, hub fast
       travel should refuse with a message, and nights should be darker. Load an older save: everything normal.
 
-## 4. Audio (placeholder clips, KI-065)
+## 4. Audio (seven CC0 clips, ten placeholders, KI-065)
 
-The clips are synthesised by `ProceduralAudio`; nobody has heard them. Expect "functional", not
-"good". The mixing rules are unit-tested; the sound is not.
+Ten of the 17 slots are synthesised by `ProceduralAudio` and seven are real CC0 1.0 clips (Phase M5);
+nobody has heard any of them. Expect "functional", not "good" — especially where a real clip meets a
+synth neighbour. The mixing rules are unit-tested; the sound is not.
 
 Phase G1 added the door for real audio: drop a CC0 `.ogg`/`.wav` named after a slot (see
 `Assets/Wayfinder/Resources/Audio/README.txt`) and that slot plays the file instead of the synth, with
-no code change. **Nothing has been imported yet**, so the build you are testing still synthesises every
-clip. If a slot is replaced, the first thing to listen for is a *seam* — a real loop clicks at the
-join, where the synth never did.
+no code change. **Phase M5 filled seven of the 17 slots** with CC0 1.0 clips (see that README for the
+table): `engine_idle`, `engine_load`, `tire_asphalt`, `impact_thud`, `ui_click`, `ui_confirm` and
+`relay_chime`. The other ten — gravel and mud tyre loops, the winch, the contract chime, the five biome
+beds, rain — are still synthesised, so the mix you hear is deliberately half real and half synth: a
+volume or timbre jump between a new clip and its synth neighbour is expected, and worth writing down
+rather than "fixing" by ear. Three of the seven (`engine_idle`, `engine_load`, `tire_asphalt`) are
+**loops**, so the first thing to listen for is a *seam* — a real loop clicks at the join, where the
+synth never did.
 
 - [ ] Idle → accelerate → release: engine pitch follows rpm, no clicks or dropouts.
 - [ ] Drive over two different surfaces: the tyre tone changes character between them.
@@ -294,7 +300,7 @@ join, where the synth never did.
 - [ ] Settings → each bus to 0 % then back: **Master 0 must silence everything**, including the
       one-shots. If a click still fires at master 0, that is a real bug — record it.
 - [ ] Settings → audio bus rows cycle 0 / 25 / 50 / 75 / 100 % and persist across a relaunch.
-- [ ] If a real clip has been imported: loop it for a full minute. Any click at the loop point, any
+- [ ] If a real clip has been imported (seven are, since M5): loop it for a full minute. Any click at the loop point, any
       volume jump between the clip and its neighbours, or any silence after returning from the hub is
       worth recording — and remember a `Resources` clip must **never** be destroyed on teardown, so the
       last round trip back into the slice must still have sound.

@@ -520,7 +520,9 @@ namespace Wayfinder.Campaign
                         : (0f, 0f, 0f),
                     Sha256 = Str(sa, "sha256"),
                     License = Str(sa, "license"),
-                    Generator = Str(sa, "generator")
+                    Generator = Str(sa, "generator"),
+                    SourceUrl = Str(sa, "sourceUrl"),
+                    PackName = Str(sa, "packName")
                 };
                 if (string.IsNullOrEmpty(def.Id))
                     throw new InvalidDataException("streaming_assets.json: entry missing id");

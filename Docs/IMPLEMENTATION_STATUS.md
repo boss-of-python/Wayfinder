@@ -1842,3 +1842,66 @@ translation scan, the bridge's platform guards, and the announcer's slow poll + 
 `monobehaviour_lifecycle_check.py` OK.
 **Unverified on device:** not one announcement has been heard, the Android bridge has never been compiled by an
 Android player build here, and the Spanish is still machine-authored (`Docs/DEVICE_CHECKLIST.md` §5).
+
+## 2026-12-27 (25) — Phase M5: the first real CC0 bytes, imported and auditable
+
+**The hosts named in the brief are still unreachable; one carrier is not.** Ten probes, 10 s timeout each:
+`api.polyhaven.com`, `dl.polyhaven.org`, `kenney.nl`, `ambientcg.com`, `cc0-assets.nayuengin.dev`,
+`raw.githubusercontent.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com` all
+fail (`000`, or a 302 to an SSL error on the release CDN). `github.com` / `api.github.com` /
+`codeload.github.com` work. Poly Haven and ambientCG therefore still supply nothing, and the seam that does
+work is GitHub itself: Kenney's own starter-kit repositories ship the pack sources **in Git**, and their
+READMEs state the licence in as many words — *"Assets included in this package (2D sprites, 3D models and
+sound effects) are [CC0 licensed](https://creativecommons.org/publicdomain/zero/1.0/)"*. That statement, the
+pinned commit and the file SHA-256 are what the manifest records; the repository *code* in those packs is MIT,
+the imported media is the CC0 part.
+
+**Three structures became real.** `env.hub.outpost_garage` now uses Kenney City Kit `building-garage.glb`
+(195 triangles), `env.forest.ranger_cabin` uses `building-small-a.glb` (440), `env.highlands.alpine_shelter`
+uses `building-small-d.glb` (438). All three are **world-only**: the VerticalSlice scene spawns the home
+garage, the fuel depot, the cargo pallets, the fleet chassis/wheels, the forest landmarks, the caches and the
+field camps — none of the three imported ids — so LEVEL 0 pixel parity is untouched by construction, the same
+rule G2 encoded for textures. Each one keeps its old footprint box (`targetExtentMeters`), sits on
+`ground_datum_y0`, and stays inside the 100-900 triangle bracket the Phase E1 structure test enforces.
+
+**Seven audio slots are no longer synthesised.** `engine_idle`, `engine_load` and `tire_asphalt` come from
+Starter Kit Racing (`engine.ogg` 8.00 s, `engine-motorcycle.ogg` 8.01 s, `skid.ogg` 3.51 s — all three are
+marked `loop=true` in the pack's own Godot import files, which is the seam evidence), `impact_thud` from
+`impact.ogg` (0.65 s), `ui_click`/`ui_confirm` from the City Builder placement clips (0.10 s each) and
+`relay_chime` from the 3D Platformer `coin.ogg` (0.29 s). Bytes are copied, never re-encoded, so the manifest
+hash is the pack's own file. Ten slots (gravel/mud tyre loops, winch, contract chime, five biome beds, rain)
+still play `ProceduralAudio`: no reachable CC0 pack had a matching loop, and inventing one was not an option.
+
+**The importer learned audio, and learned three things the C# verifier would have rejected.** The map's new
+`audio` list drives the same licence gate (exactly `CC0 1.0`, absolute URL, known slot, `.ogg`/`.wav`), then
+reads the Ogg Vorbis/Opus (or RIFF/WAVE) header in pure standard library — no `ffprobe` on the build image —
+for codec, channels, sample rate and duration, and enforces the windows `README.txt` documents (one-shots
+0.05-2 s, loops 0.5-30 s, ambience stereo) plus the 10 MB folder budget. `--check-manifest` now also verifies
+the shipped clips in both directions: every file has a row, every row has a file, one file per slot, hash and
+URL intact. Separately, the first real import exposed three ways our own meshes could never have failed:
+`StreamingAssetCatalog.VerifyAssetContent` requires an `o <assetId>` line (the generator writes one, the
+importer did not), unit-length normals, and no zero-area triangles — Kenney's exports carry 1/12/10 collapsed
+faces respectively — so `normalize()` now emits the object name, unit-normalises normals and drops degenerate
+faces, and `--apply` prints exactly how many it dropped.
+
+**The licence rule is written once per language.** `streaming_assets.json` may now say `CC0 1.0` instead of
+`Project-owned generated`, but only with `sourceUrl` and `packName` present: `validate_content.py`,
+`StreamingAssetCatalog.IsLegalLicense` (new, shared by the verifier and the tests) and the manifest checker all
+enforce the same three-part claim, so a bare `"CC0 1.0"` string is a failure everywhere. CI still needs no
+network and no staging directory: an enabled map entry whose staged pack is absent counts as *satisfied* only
+when the committed file's SHA-256, source URL and pack name all match, so `--dry-run` validates the committed
+state instead of demanding a download. `ThirdParty_Staging/` stays out of Git and is now ignored.
+
+Tests: **550/550** headless (+4: imported CC0 meshes must carry an https URL, a pack credit, the importer as
+generator and stay inside the bracket; `IsLegalLicense` accepts generated and provenanced CC0 but rejects a
+bare claim, a missing pack and CC-BY; shipped clips are known slots with a CC0 row, URL and SHA-256; no row
+claims a clip the build does not ship) and **217** Python tooling tests (+25: Ogg Vorbis/Opus/WAV header
+reading, unknown slot, CC-BY, relative URL, mp3, both length windows, stereo ambience, staged-file-absent,
+apply/dry-run, byte-verbatim copy, satisfied state and its invalidation when the URL changes, stale-extension
+cleanup, five `check_audio` failure modes, the slot table compared against `AudioClipSlots.cs`, and the shipped
+set audited against the manifest). Gates: `run_all_checks.py` 9/9, `validate_content.py` 0 errors /
+0 warnings, `generate_streaming_assets.py --verify` 60/60 at 17,030 triangles, `check-manifest` 0 problems.
+**Unverified on device:** nobody has heard these seven clips, so the loop seams, the mix balance against the
+synth fallbacks and the Apple/Android decode are still phone work (KI-065, `Docs/DEVICE_CHECKLIST.md` §4); the
+three structures have not been looked at in a build, and they are stylised stand-ins — a Kenney cottage is not
+a ruined midrise, which is why the city and wetlands architecture was left alone.

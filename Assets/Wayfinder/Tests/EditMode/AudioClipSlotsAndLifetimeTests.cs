@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Wayfinder.Core;
 
@@ -62,6 +65,85 @@ namespace Wayfinder.Tests
             Assert.IsFalse(AudioClipLifetime.ShouldDestroy(true, true),
                 "destroying a loaded asset would break every other view using it");
             Assert.IsFalse(AudioClipLifetime.ShouldDestroy(false, false), "nothing to destroy");
+        }
+
+        static string RepoRoot
+        {
+            get
+            {
+                foreach (string start in new[] { Directory.GetCurrentDirectory(), System.AppContext.BaseDirectory })
+                {
+                    var dir = new DirectoryInfo(start);
+                    while (dir != null)
+                    {
+                        if (Directory.Exists(Path.Combine(dir.FullName, "Assets", "Wayfinder", "Scripts")))
+                            return dir.FullName;
+                        dir = dir.Parent;
+                    }
+                }
+                throw new DirectoryNotFoundException("repository root not found");
+            }
+        }
+
+        static string[] ManifestLines() =>
+            File.ReadAllLines(Path.Combine(RepoRoot, "Docs", "ASSET_MANIFEST.csv"));
+
+        /// <summary>
+        /// Phase M5: every clip in Resources/Audio is a known slot, one file per slot, and carries a CC0 1.0
+        /// manifest row with its exact URL and SHA-256 — the same rules the Python gate enforces, restated
+        /// where a Unity run can see them.
+        /// </summary>
+        [Test]
+        public void ShippedAudioClipsAreKnownSlotsWithACc0ManifestRow()
+        {
+            string folder = Path.Combine(RepoRoot, "Assets", "Wayfinder", "Resources", "Audio");
+            Assert.IsTrue(Directory.Exists(folder), "Resources/Audio must exist");
+
+            var clips = Directory.GetFiles(folder)
+                .Where(path => path.EndsWith(".ogg") || path.EndsWith(".wav"))
+                .OrderBy(path => path)
+                .ToArray();
+            Assert.GreaterOrEqual(clips.Length, 7,
+                "Phase M5 ships the seven verified CC0 clips; a drop means the import was reverted");
+
+            var manifest = ManifestLines();
+            var slots = new HashSet<string>();
+            long total = 0;
+            foreach (string clip in clips)
+            {
+                string slot = Path.GetFileNameWithoutExtension(clip);
+                Assert.IsTrue(AudioClipSlots.IsKnown(slot), $"'{slot}' is not a slot in AudioClipSlots");
+                Assert.IsTrue(slots.Add(slot), $"two files claim slot '{slot}'");
+                total += new FileInfo(clip).Length;
+
+                string row = manifest.FirstOrDefault(line => line.StartsWith("audio." + slot + ","));
+                Assert.IsNotNull(row, $"Resources/Audio/{slot} has no ASSET_MANIFEST.csv row");
+                StringAssert.Contains("CC0 1.0", row, $"{slot}: only CC0 1.0 may cover shipped audio");
+                StringAssert.Contains("https://", row, $"{slot}: the row needs the exact download URL");
+                Assert.IsTrue(Regex.IsMatch(row, @"\b[0-9a-f]{64}\b"),
+                    $"{slot}: the row must record the file SHA-256");
+            }
+
+            Assert.Less(total, 10L * 1024 * 1024, "Resources/Audio must stay well under the 10 MB APK budget");
+        }
+
+        /// <summary>The manifest cannot claim a clip the build does not ship.</summary>
+        [Test]
+        public void EveryAudioManifestRowHasAShippedClip()
+        {
+            string folder = Path.Combine(RepoRoot, "Assets", "Wayfinder", "Resources", "Audio");
+            var shipped = new HashSet<string>(Directory.Exists(folder)
+                ? Directory.GetFiles(folder).Select(Path.GetFileNameWithoutExtension)
+                : Enumerable.Empty<string>());
+
+            foreach (string line in ManifestLines())
+            {
+                // Only the imported clips carry this kind; the older audio.* rows describe placeholders.
+                if (!line.Contains(",Audio Clip,")) continue;
+                string slot = line.Split(',')[0].Substring("audio.".Length);
+                Assert.IsTrue(AudioClipSlots.IsKnown(slot), $"manifest row 'audio.{slot}' names an unknown slot");
+                Assert.IsTrue(shipped.Contains(slot), $"manifest row 'audio.{slot}' has no clip in Resources/Audio");
+            }
         }
     }
 }

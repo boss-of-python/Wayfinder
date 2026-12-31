@@ -627,8 +627,16 @@ def check_streaming_assets():
             err(f"streaming_asset {aid}: must have required=true")
         if entry.get("format") != "obj":
             err(f"streaming_asset {aid}: unsupported format '{entry.get('format')}' (expected 'obj')")
-        if entry.get("license") != "Project-owned generated":
-            err(f"streaming_asset {aid}: invalid license '{entry.get('license')}'")
+        # Phase G1 meshes are generated in-project; Phase M5 may replace one with an imported CC0
+        # mesh, which is only legal when the row also carries the exact URL and pack it came from.
+        license_value = entry.get("license")
+        if license_value not in ("Project-owned generated", "CC0 1.0"):
+            err(f"streaming_asset {aid}: invalid license '{license_value}'")
+        elif license_value == "CC0 1.0":
+            if not str(entry.get("sourceUrl", "")).startswith(("http://", "https://")):
+                err(f"streaming_asset {aid}: a CC0 1.0 mesh needs its exact download URL as sourceUrl")
+            if not str(entry.get("packName", "")).strip():
+                err(f"streaming_asset {aid}: a CC0 1.0 mesh must name its pack in packName")
         rel_path = entry.get("relativePath", "")
         if not rel_path or ".." in rel_path or rel_path.startswith("/"):
             err(f"streaming_asset {aid}: unsafe relativePath '{rel_path}'")

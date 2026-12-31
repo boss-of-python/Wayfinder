@@ -33,7 +33,8 @@ namespace Wayfinder.Tests
                     $"Missing required 3D streaming asset '{requiredId}'");
                 Assert.IsTrue(def.Required, $"Streaming asset '{requiredId}' must be marked required");
                 Assert.AreEqual("obj", def.Format);
-                Assert.AreEqual("Project-owned generated", def.License);
+                Assert.IsTrue(StreamingAssetCatalog.IsLegalLicense(def),
+                    $"Streaming asset '{requiredId}' has an illegal licence '{def.License}'");
                 Assert.Greater(def.VertexCount, 0);
                 Assert.Greater(def.TriangleCount, 0);
                 Assert.LessOrEqual(def.TriangleCount, def.MaxTrianglesLod0);
@@ -273,6 +274,73 @@ namespace Wayfinder.Tests
                         $"Biome scatter rule '{rule.SpeciesId}' ({biome}) resolved to unknown 3D asset '{assetId}'");
                 }
             }
+        }
+
+        [Test]
+        public void ImportedCc0MeshesRecordTheirUrlAndPackAndStayInsideTheirBracket()
+        {
+            var imported = Content.StreamingAssets.Values
+                .Where(def => def.License == "CC0 1.0")
+                .ToArray();
+
+            Assert.GreaterOrEqual(imported.Length, 3,
+                "Phase M5 imports at least the three Kenney structures; a regression to zero means the import was reverted");
+
+            foreach (var def in imported)
+            {
+                Assert.IsTrue(StreamingAssetCatalog.IsLegalLicense(def),
+                    $"{def.Id}: a CC0 mesh must carry an absolute sourceUrl and a packName (LEGAL-01)");
+                StringAssert.StartsWith("https://", def.SourceUrl, $"{def.Id}: source URL must be https");
+                StringAssert.Contains("CC0", def.PackName, $"{def.Id}: the pack credit must state the licence");
+                Assert.AreEqual("Tools/Art/import_cc0_assets.py", def.Generator,
+                    $"{def.Id}: only the importer may write a CC0 row");
+                Assert.AreEqual("ground_datum_y0", def.PivotConvention, $"{def.Id}: buildings sit on the ground datum");
+                Assert.LessOrEqual(def.TriangleCount, def.MaxTrianglesLod0);
+                Assert.GreaterOrEqual(def.TriangleCount, 100);
+                Assert.LessOrEqual(def.TriangleCount, 900,
+                    $"{def.Id}: Phase E1 structure set pieces stay inside the 900-triangle hero bracket");
+            }
+
+            // The revision pinned in the manifest is what makes the CC0 claim checkable later.
+            var garage = Content.StreamingAssets["env.hub.outpost_garage"];
+            StringAssert.Contains("/Starter-Kit-City-Builder/blob/", garage.SourceUrl);
+            StringAssert.Contains("building-garage.glb", garage.SourceUrl);
+        }
+
+        [Test]
+        public void AProjectGeneratedMeshNeedsNoSourceButACc0OneDoes()
+        {
+            var generated = new StreamingAssetDefinition
+            {
+                Id = "env.tree.forest_pine",
+                License = "Project-owned generated"
+            };
+            Assert.IsTrue(StreamingAssetCatalog.IsLegalLicense(generated));
+
+            var cc0WithoutProvenance = new StreamingAssetDefinition
+            {
+                Id = "env.hub.outpost_garage",
+                License = "CC0 1.0"
+            };
+            Assert.IsFalse(StreamingAssetCatalog.IsLegalLicense(cc0WithoutProvenance),
+                "a bare 'CC0 1.0' string is not provenance");
+
+            cc0WithoutProvenance.SourceUrl = "https://example.com/building.glb";
+            Assert.IsFalse(StreamingAssetCatalog.IsLegalLicense(cc0WithoutProvenance),
+                "the pack credit is part of the claim");
+
+            cc0WithoutProvenance.PackName = "Example · Pack (assets CC0 1.0)";
+            Assert.IsTrue(StreamingAssetCatalog.IsLegalLicense(cc0WithoutProvenance));
+
+            var ccBy = new StreamingAssetDefinition
+            {
+                Id = "env.tree.forest_birch",
+                License = "CC-BY 4.0",
+                SourceUrl = "https://example.com/x.glb",
+                PackName = "Example"
+            };
+            Assert.IsFalse(StreamingAssetCatalog.IsLegalLicense(ccBy), "CC-BY can never cover shipped art");
+            Assert.IsFalse(StreamingAssetCatalog.IsLegalLicense(null));
         }
     }
 }

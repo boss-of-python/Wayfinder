@@ -1,5 +1,5 @@
 {
-  "_note": "Phase G1 CC0 import map. Every enabled entry must be CC0 1.0 (LEGAL-01); anything else is a hard failure. Import with: python3 Tools/Art/import_cc0_assets.py --dry-run | --apply | --check-manifest. Entries ship with \"enabled\": false until the CC0 source is staged under ThirdParty_Staging/, so CI validates the schema without needing any download.",
+  "_note": "Phase G1/M5 CC0 import map. Every enabled entry must be CC0 1.0 (LEGAL-01); anything else is a hard failure. Import with: python3 Tools/Art/import_cc0_assets.py --dry-run | --apply | --check-manifest. Model entries use 'entries'; audio entries use 'audio'. An entry whose staged source is absent but whose committed output already carries the same URL, pack and SHA-256 counts as satisfied, so CI validates the committed state without the pack or the network. The disabled vehicles and landmarks below are the M5 slots no reachable CC0 pack could fill without touching LEVEL 0 VerticalSlice parity.",
   "_schema": {
     "assetId": "must exist in Assets/Wayfinder/Content/streaming_assets.json",
     "sourcePath": "path relative to ThirdParty_Staging/ (or the --staging directory)",
@@ -302,6 +302,152 @@
       "maxTrianglesLod0": 25000,
       "textureMaxPixels": 1024,
       "destination": "Assets/StreamingAssets/Models/highland_weather_dome.obj"
+    },
+    {
+      "assetId": "env.hub.outpost_garage",
+      "kind": "Model",
+      "description": "Outpost garage bay \u2014 Kenney City Kit 'building-garage' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-garage.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-garage.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        12.5,
+        5.6,
+        11.7
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/outpost_garage_bay.obj"
+    },
+    {
+      "assetId": "env.forest.ranger_cabin",
+      "kind": "Model",
+      "description": "Forest ranger cabin \u2014 Kenney City Kit 'building-small-a' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-small-a.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-a.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        8.0,
+        6.3,
+        8.0
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/forest_ranger_cabin.obj"
+    },
+    {
+      "assetId": "env.highlands.alpine_shelter",
+      "kind": "Model",
+      "description": "Highlands alpine shelter \u2014 Kenney City Kit 'building-small-d' (CC0)",
+      "enabled": true,
+      "sourcePath": "kenney-city-kit/models/building-small-d.glb",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/models/building-small-d.glb",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "license": "CC0 1.0",
+      "pivotMode": "ground_datum_y0",
+      "targetExtentMeters": [
+        7.2,
+        6.0,
+        6.5
+      ],
+      "rotateDeg": [
+        0,
+        0,
+        0
+      ],
+      "maxTrianglesLod0": 900,
+      "textureMaxPixels": 1024,
+      "destination": "Assets/StreamingAssets/Models/highlands_alpine_shelter.obj"
     }
-  ]
+  ],
+  "_audioNote": "Phase M5 CC0 audio import. Each entry copies one verified CC0 1.0 clip from ThirdParty_Staging/<sourcePath> into Assets/Wayfinder/Resources/Audio/<slot>.<ext> and writes its manifest row. 'loop' selects the length window Resources/Audio/README.txt documents (one-shots 0.05-2 s, loops 0.5-30 s). Slots with no entry keep the procedural synth. Entries are satisfied by committed state when the pack is not staged, so CI never needs the download.",
+  "audio": [
+    {
+      "slot": "engine_idle",
+      "enabled": true,
+      "loop": true,
+      "description": "Engine load loop, pitched by RPM at runtime",
+      "sourcePath": "kenney-racing/audio/engine.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-Racing/blob/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio/engine.ogg",
+      "packName": "Kenney \u00b7 Starter Kit Racing (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "engine_load",
+      "enabled": true,
+      "loop": true,
+      "description": "On-throttle engine layer",
+      "sourcePath": "kenney-racing/audio/engine-motorcycle.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-Racing/blob/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio/engine-motorcycle.ogg",
+      "packName": "Kenney \u00b7 Starter Kit Racing (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "tire_asphalt",
+      "enabled": true,
+      "loop": true,
+      "description": "Tyre roll on sealed and broken asphalt",
+      "sourcePath": "kenney-racing/audio/skid.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-Racing/blob/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio/skid.ogg",
+      "packName": "Kenney \u00b7 Starter Kit Racing (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "impact_thud",
+      "enabled": true,
+      "loop": false,
+      "description": "Suspension bottom-out thud (one-shot)",
+      "sourcePath": "kenney-racing/audio/impact.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-Racing/blob/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio/impact.ogg",
+      "packName": "Kenney \u00b7 Starter Kit Racing (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "ui_click",
+      "enabled": true,
+      "loop": false,
+      "description": "Generic button tap",
+      "sourcePath": "kenney-city-kit/sounds/placement-a.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/sounds/placement-a.ogg",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "ui_confirm",
+      "enabled": true,
+      "loop": false,
+      "description": "Confirmation",
+      "sourcePath": "kenney-city-kit/sounds/placement-b.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/blob/4535092b740b378b700efd9df9e27a631815b84a/sounds/placement-b.ogg",
+      "packName": "Kenney \u00b7 Starter Kit City Builder (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    },
+    {
+      "slot": "relay_chime",
+      "enabled": true,
+      "loop": false,
+      "description": "Relay restored",
+      "sourcePath": "kenney-platformer/sounds/coin.ogg",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer/blob/3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/sounds/coin.ogg",
+      "packName": "Kenney \u00b7 Starter Kit 3D Platformer (assets CC0 1.0)",
+      "license": "CC0 1.0"
+    }
+  ],
+  "_provenanceNote": "Why these packs are CC0 1.0 (LEGAL-01). Each source repository's README states, verbatim: \"Assets included in this package (2D sprites, 3D models and sound effects) are CC0 licensed\", linking to https://creativecommons.org/publicdomain/zero/1.0/ . The repository *code* in those packs is MIT; only the media files listed here are imported, byte-for-byte, from the commit pinned in each sourceUrl. Starter-Kit-City-Builder @ 4535092b740b378b700efd9df9e27a631815b84a, Starter-Kit-Racing @ 2f2e5f2646dda89cb21d4e8539bab60c6e955dc8, Starter-Kit-3D-Platformer @ 3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0."
 }
