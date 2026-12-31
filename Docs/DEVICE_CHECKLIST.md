@@ -66,6 +66,12 @@ screenshot. Do not skip ahead: the point is to know which notch introduced a pro
 | 9 | split-tone grading, filmic contrast | crushed blacks or banding |
 
 - [ ] Every notch: screenshot + a one-line verdict ("as expected" / "what I saw instead").
+- [ ] **Notch 2 with a real texture set installed (Phase G2):** the eight ground materials either all
+      swap to the 1K files or all stay on the generated maps — a half-swapped set means a slot name is
+      wrong. At notch 0/1 the picture must be **unchanged** from before the files were added; if it moved,
+      the LEVEL gate is broken and that is a blocker, not a note.
+- [ ] With a real set installed: look for a visible seam every `TileWorldSizeMeters` (1.2–2.0 m) and for
+      normal-map lighting that fights the sun direction (a flipped green channel looks like lit-from-below).
 - [ ] Note the tier at which the frame pacing first becomes visibly rough — **describe** it
       ("stutters when turning"), never convert it into an FPS number.
 

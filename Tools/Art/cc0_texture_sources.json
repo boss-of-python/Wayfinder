@@ -1,0 +1,22 @@
+{
+  "_note": "Phase G2 owner-machine texture sources. Left empty on purpose: nothing in this repository may claim a CC0 pack that was never downloaded and verified. Fill an entry per shipped file, then run 'python3 Tools/Art/fetch_cc0_textures.py --fetch --accept-new' to download and pin the hashes, and '--apply' to install them into Resources/Textures/Ground/ with ASSET_MANIFEST.csv rows.",
+  "_schema": {
+    "slot": "must be one of GroundTextureRules.AllSlots: <ground material id>_albedo|_normal|_roughness (ids: asphalt_broken, dirt_trail, gravel, granite_rock, mud_wetland, sand_dune, snow_packed, ice_surface)",
+    "url": "exact download URL of the CC0 file (ambientCG/Poly Haven/Kenney mirror); the tool never derives one",
+    "packName": "pack name as credited",
+    "author": "author as credited (optional)",
+    "license": "must be exactly 'CC0 1.0'; anything else is refused before a byte is written",
+    "sha256": "64-character hex digest of the file. Empty means 'unpinned' and requires --accept-new, which prints the hash it pinned so you can commit it knowingly",
+    "enabled": "false skips the entry"
+  },
+  "_example": {
+    "slot": "mud_wetland_albedo",
+    "url": "https://example.invalid/cc0-pack/mud_wetland_albedo.png",
+    "packName": "TODO: CC0 pack name",
+    "author": "TODO: author",
+    "license": "CC0 1.0",
+    "sha256": "",
+    "enabled": false
+  },
+  "entries": []
+}
