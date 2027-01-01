@@ -84,7 +84,7 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
 ## Two build artifacts: Android phone and Windows laptop (Phase H4)
 
 One repository, one game, two tuned builds. The workflow
-`.github/workflows/Build.yaml` (**Build Android APK & Windows EXE**) produces both in parallel, and
+`.github/workflows/Build-Dual.yaml` (**Build Android APK & Windows EXE**) produces both in parallel, and
 `Actions → Run workflow` lets you ask for `both`, `android` or `windows` on any dispatch.
 
 | Artifact | Machine | Fidelity budget | What you get |

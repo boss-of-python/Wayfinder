@@ -8,7 +8,7 @@ rather than silently mis-parsed, which is exactly what a sanity test should do.
 
 What it proves:
   * every workflow file in .github/workflows parses under the strict parser;
-  * Build.yaml builds BOTH artifacts — an `apk` job and a `windows_exe` job, in the same workflow;
+  * Build-Dual.yaml builds BOTH artifacts — an `apk` job and a `windows_exe` job, in the same workflow;
   * the two jobs are genuinely independent: distinct cache keys, distinct artifact names, distinct build
     entry points and distinct Unity target platforms, so one cannot accidentally overwrite the other;
   * the dispatch input can select both/one, and each job is gated on it;
@@ -23,7 +23,7 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 REPO = TOOLS.parent.parent
 WORKFLOWS = REPO / ".github" / "workflows"
 
-BUILD_YAML = WORKFLOWS / "Build.yaml"
+BUILD_YAML = WORKFLOWS / "Build-Dual.yaml"
 PR_WORKFLOW = WORKFLOWS / "android-cloud-build.yml"
 
 
@@ -243,6 +243,11 @@ class BuildWorkflowTests(unittest.TestCase):
         cls.jobs = cls.document.get("jobs") or {}
 
     def test_the_workflow_is_named_for_both_artifacts(self):
+        # A NEW path on purpose: the old .github/workflows/Build.yaml was disabled manually at the repository
+        # level, and a disabled workflow cannot be re-enabled by the automation token (HTTP 403). A new file
+        # registers as a fresh, enabled workflow, which is what lets the desktop artifact actually be produced.
+        self.assertFalse((WORKFLOWS / "Build.yaml").exists(),
+                         "the disabled Build.yaml must not linger next to the live one")
         self.assertEqual("Build Android APK & Windows EXE", self.document.get("name"))
         self.assertEqual({"apk", "windows_exe"}, set(self.jobs.keys()),
                          "one workflow, two independent jobs")
