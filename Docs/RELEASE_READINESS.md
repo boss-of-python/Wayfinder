@@ -8,7 +8,7 @@ Nothing in §1 is an estimate, and nothing in §2 has been done yet — that is 
 
 | Surface | State | Command that proves it |
 |---|---|---|
-| Headless C# (EditMode) | **707 / 707** | `python3 Tools/Build/headless_cs.py all` |
+| Headless C# (EditMode) | **708 / 708** | `python3 Tools/Build/headless_cs.py all` |
 | Python tooling (importers, pipeline, CI diagnostics) | **253 / 253** | gate 9 of `python3 Tools/Build/run_all_checks.py` |
 | CI gates | **9 / 9**, 0 errors, 0 warnings | `python3 Tools/Build/run_all_checks.py` |
 | Streaming models (Phase E1) | **60 / 60** — 41 real CC0 1.0 imports + 19 procedural rebuilds, **19 881** triangles | `python3 Tools/Art/generate_streaming_assets.py --verify` |
@@ -64,7 +64,7 @@ the haptics and TalkBack output are untested. Those are exactly §2.
 ## 4. How to re-verify everything before a tag
 
 ```bash
-python3 Tools/Build/headless_cs.py all                  # compile + 707 EditMode tests
+python3 Tools/Build/headless_cs.py all                  # compile + 708 EditMode tests
 python3 Tools/Build/run_all_checks.py                   # the 9 gates, ~3 minutes
 python3 Tools/Validation/validate_content.py            # content + localization, 0/0
 python3 Tools/Art/generate_streaming_assets.py --verify # 60/60 models, SHA-256 intact
