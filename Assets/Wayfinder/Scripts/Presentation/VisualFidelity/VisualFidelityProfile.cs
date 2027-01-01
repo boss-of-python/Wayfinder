@@ -93,6 +93,15 @@ namespace Wayfinder.Presentation
         public float GrainStrength { get; }
         public float ChromaticAberrationStrength { get; }
 
+        /// <summary>
+        /// LEVEL 0's own shadow reach (Phase H4): the number the platform split must never lower, and the one
+        /// <see cref="AppliedRealismBudget.Baseline"/> quotes back at LEVEL 0 so both builds match.
+        /// </summary>
+        public static float BaselineShadowDistanceMeters => ForLevel(VisualFidelity.MinLevel).ShadowDistanceMeters;
+
+        /// <summary>LEVEL 0's own cascade count; see <see cref="BaselineShadowDistanceMeters"/>.</summary>
+        public static int BaselineShadowCascadeCount => ForLevel(VisualFidelity.MinLevel).ShadowCascadeCount;
+
         /// <summary>Deterministic relative GPU-cost weight (sum of enabled pass costs).
         /// NOT a frame-rate promise — device frame rate per LEVEL is KI-050 evidence
         /// the owner capture tooling must collect, not a number invented here.</summary>

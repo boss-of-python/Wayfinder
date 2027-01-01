@@ -49,7 +49,7 @@ namespace Wayfinder.Presentation
         }
 
         Mote[] _motes = Array.Empty<Mote>();
-        Matrix4x4[] _chunk = new Matrix4x4[AtmosphereMoteRules.PoolCapacity];
+        Matrix4x4[] _chunk = new Matrix4x4[AtmosphereMoteRules.MaxPoolCapacity];
         Material _material;
         Mesh _mesh;
         MoteProfile _profile;
@@ -98,7 +98,10 @@ namespace Wayfinder.Presentation
             float elevation = sky != null ? sky.SunElevationDeg : AtmosphericSkyRules.SunElevationDeg(0.42f);
             _profile = AtmosphereMoteRules.For(biome, weather, elevation);
             ActiveKind = _profile.Kind;
-            ActiveCount = AtmosphereMoteRules.CountFor(_profile, _level, activeTier);
+            // Phase H4: the LEVEL decides whether motes exist at all, the biome decides the look, and the
+            // platform budget caps how many of them the machine draws.
+            ActiveCount = Math.Min(AtmosphereMoteRules.CountFor(_profile, _level, activeTier),
+                PlatformRealismProfile.MoteCap(_level));
             EnsurePool(ActiveCount);
             ApplyTint();
             LastNote = ActiveCount == 0

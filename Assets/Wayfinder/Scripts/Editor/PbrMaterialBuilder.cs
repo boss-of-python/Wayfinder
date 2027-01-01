@@ -25,6 +25,13 @@ namespace Wayfinder.Editor
     public static class PbrMaterialBuilder
     {
         public const string OutputDir = "Assets/Wayfinder/Generated/PbrMaterials";
+
+        /// <summary>
+        /// Map size the next bake will use for a ground surface, for the build log and the tests: the platform
+        /// budget at <see cref="PlatformRealismProfile.DefaultVisualLevel"/> (512 px phone, 2048 px desktop).
+        /// </summary>
+        public static int GroundPixelsForThisBuild =>
+            PlatformRealismProfile.GroundTexturePixels(PlatformRealismProfile.DefaultVisualLevel);
         // Map size is per material now: PbrSetGenerator.TexturePixelsFor gives the eight ground surfaces
         // 512 px and three tileable detail octaves (Phase M5 Batch 2, Fallback C2), and everything else
         // the Phase G2 256 px field. LEVEL 0 and 1 never reach this builder at all.
@@ -51,7 +58,10 @@ namespace Wayfinder.Editor
         static void BuildMaterial(PbrMaterialDefinition def)
         {
             ulong seed = StableHash.Hash64(def.Id);
-            int pixels = PbrSetGenerator.TexturePixelsFor(def);
+            // Phase H4: the bake follows the *target's* platform budget — an Android bake gets the 512 px phone
+            // set, a Windows/Standalone bake gets 1024 px (2048 px once the ladder reaches LEVEL 8). The editor's
+            // active build target decides which, so one generator serves both artifacts.
+            int pixels = PbrSetGenerator.TexturePixelsFor(def, PlatformRealismProfile.DefaultVisualLevel);
             float[] height = BuildHeightfield(def, pixels, seed);
             float texel = PbrSetGenerator.TexelWorldMeters(def, pixels);
             var set = PbrSetGenerator.Generate(def, height, pixels, pixels, texel, seed);

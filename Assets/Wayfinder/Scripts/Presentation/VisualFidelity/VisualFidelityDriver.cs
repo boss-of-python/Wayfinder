@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Wayfinder.Core;
+using Wayfinder.Platform;
+using Wayfinder.World;
 using Wayfinder.Simulation;
 
 namespace Wayfinder.Presentation
@@ -74,6 +76,7 @@ namespace Wayfinder.Presentation
         Material _skyboxMaterial;
         bool _skyboxCreatedByDriver;
         InstancedScatterView _scatterView;
+        WorldStreamer _streamer;
         ForestSceneryView _forestView;
         HeightFogParams _heightFog;
 
@@ -267,7 +270,9 @@ namespace Wayfinder.Presentation
                 if (names != null && index >= 0 && index < names.Length) name = names[index];
             }
             catch (Exception) { /* headless stub / odd editor state: stay Balanced */ }
-            return VisualFidelityTierRules.ParseTier(name);
+            // Phase H4: a desktop's own quality names ("Very High", "Ultra") mean the full ladder; only an
+            // explicit low/balanced tier is allowed to cap the desktop build.
+            return PlatformRealismProfile.ResolveTier(name);
         }
 
         /// <summary>Switches LEVEL live. The effective level is the request capped
@@ -281,7 +286,26 @@ namespace Wayfinder.Presentation
             CurrentProfile = VisualFidelityProfile.CappedFor(RequestedLevel, tier, out effective);
             EffectiveLevel = effective;
             ApplyProfile(CurrentProfile);
+            ApplyPlatformBudget(CurrentProfile);
             if (coneView != null) coneView.SetLevelActive(CurrentProfile.Has(VisualFeature.VolumetricLight));
+        }
+
+        /// <summary>
+        /// Phase H4: the platform half of the budget. The LEVEL decides *what* is on; this decides how far the
+        /// shadow reach goes, how many chunk builds a frame may take and (through the views' own Configure) how
+        /// big the motes/wildlife/plume pools are. LEVEL 0 and 1 resolve to the baseline budget, so the desktop
+        /// split cannot move the picture the parity contract pins.
+        /// </summary>
+        void ApplyPlatformBudget(VisualFidelityProfile profile)
+        {
+            var applied = PlatformRealismProfile.Applied(profile != null ? profile.Level : VisualFidelity.MinLevel);
+            if (_streamer == null) _streamer = FindFirstObjectByType<WorldStreamer>();
+            if (_streamer != null && _streamer.BuildScheduler != null)
+            {
+                // Restored to the scheduler's own default at LEVEL 0-1 and in OnDisable.
+                _streamer.BuildScheduler.MaxChunksPerFrame = Mathf.Max(
+                    ChunkBuildScheduler.DefaultMaxChunksPerFrame, applied.ChunkBuildBudgetPerFrame);
+            }
         }
 
         public string StatusLine()
@@ -591,8 +615,10 @@ namespace Wayfinder.Presentation
 
             if (profile.Level >= 3)
             {
-                _urpAsset.shadowCascadeCount = profile.ShadowCascadeCount;
-                _urpAsset.shadowDistance = profile.ShadowDistanceMeters;
+                // Phase H4: from LEVEL 3 the platform owns the shadow reach — 80 m / 2 cascades on a phone,
+                // 180 m / 4 on a desktop — and LEVEL 0-2 keep the baseline's own values on both builds.
+                _urpAsset.shadowCascadeCount = PlatformRealismProfile.ShadowCascadesFor(profile.Level);
+                _urpAsset.shadowDistance = PlatformRealismProfile.ShadowDistanceFor(profile.Level);
                 _urpAsset.cascade2Split = 0.15f;
                 _urpAsset.cascade3Split = new Vector2(0.10f, 0.30f);
                 _urpAsset.cascade4Split = new Vector3(0.07f, 0.20f, 0.45f);
@@ -1174,6 +1200,9 @@ namespace Wayfinder.Presentation
 
         void OnDisable()
         {
+            // Phase H4: never leave a widened chunk budget behind on the shared scheduler.
+            if (_streamer != null && _streamer.BuildScheduler != null)
+                _streamer.BuildScheduler.MaxChunksPerFrame = ChunkBuildScheduler.DefaultMaxChunksPerFrame;
             // Leaving the ladder restores the scene exactly (LEVEL 0 semantics),
             // except when the whole scene is going away.
             if (_captured && CurrentProfile != null && CurrentProfile.Level != 0)

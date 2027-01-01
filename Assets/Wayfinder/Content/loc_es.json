@@ -223,5 +223,6 @@
   "hud.camera.chase": "Cámara: persecución",
   "hud.camera.cinematic": "Cámara: cinemática",
   "hud.camera.hood": "Cámara: capó",
-  "hud.horn": "Bocina"
+  "hud.horn": "Bocina",
+  "settings.touch": "Controles táctiles: {0}"
 }

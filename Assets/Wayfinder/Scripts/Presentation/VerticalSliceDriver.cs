@@ -97,6 +97,12 @@ namespace Wayfinder.Presentation
         VirtualWheelSteerPad _wheelPad;
         Button _cruiseButton;
         Button _steerLeft, _steerRight;
+
+        // ---- Phase H4: the touch drive pad
+        /// <summary>PlayerPrefs key for the touch controls override (-1 = follow the platform default).</summary>
+        public const string TouchDrivePrefKey = "wayfinder.touchDrive";
+        RectTransform _touchPads;
+        Button _touchToggle;
         Text _cruiseLabel;
         string _cruiseText = string.Empty;
         bool _cruise;
@@ -883,6 +889,13 @@ namespace Wayfinder.Presentation
             _diffLabel = _diffButton.GetComponentInChildren<Text>(true);
             _rightStack.Add((RectTransform)_diffButton.transform);
 
+            // Phase H4: the touch drive controls live in their own full-stretch container, so a desktop build
+            // can hide the thumb pads without hiding the objective, status, minimap or toasts that share the
+            // same panel.
+            _touchPads = PrototypeUi.Rect("TouchPads", _drivePanel, Vector2.zero, Vector2.one);
+
+            ApplyTouchDriveVisibility();
+
             _steerLeft = Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
             _steerRight = Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
 
@@ -893,7 +906,7 @@ namespace Wayfinder.Presentation
 
             // Phase F2: the virtual-wheel pad occupies the same thumb zone as the two buttons and is only
             // shown when the player picked that mode.
-            var padRect = PrototypeUi.Rect("SteerWheel", _drivePanel, new Vector2(.02f, .04f), new Vector2(.36f, .24f));
+            var padRect = PrototypeUi.Rect("SteerWheel", TouchPads, new Vector2(.02f, .04f), new Vector2(.36f, .24f));
             var padImage = padRect.gameObject.AddComponent<Image>();
             padImage.color = new Color(1f, 1f, 1f, .06f);
             padImage.raycastTarget = true;
@@ -908,7 +921,7 @@ namespace Wayfinder.Presentation
 
             // Cruise sits between the steering thumb and the brake, and is the only control that holds a
             // throttle the player is not touching — so it announces its own state.
-            _cruiseButton = PrototypeUi.Button(_drivePanel, Loc.Format("hud.cruise", "Cruise: {0}", OnOff(false)),
+            _cruiseButton = PrototypeUi.Button(TouchPads, Loc.Format("hud.cruise", "Cruise: {0}", OnOff(false)),
                 new Vector2(.38f, .04f), new Vector2(.62f, .12f));
             AccessibleControl.Apply(_cruiseButton, "hud.cruise", _drivePanel.GetComponentInParent<Canvas>());
             _cruiseButton.onClick.AddListener(ToggleCruise);
@@ -922,10 +935,67 @@ namespace Wayfinder.Presentation
                 releaseOnPointerExit: false);
         }
 
+        /// <summary>
+        /// Phase H4: is the player forcing the touch pads on/off? -1 (the default) means "follow the build":
+        /// on for a phone, off for a desktop. Stored in PlayerPrefs, not the save file, so the save format is
+        /// identical on both platforms.
+        /// </summary>
+        public int TouchDriveOverride => PlayerPrefs.GetInt(TouchDrivePrefKey, -1);
+
+        bool TouchDriveWanted => PlatformRealismProfile.TouchControlsVisible(
+            TouchDriveOverride < 0 ? (bool?)null : TouchDriveOverride != 0);
+
+        /// <summary>
+        /// Shows or hides the thumb pads. Hiding releases every held pad first: a hidden button cannot receive
+        /// the pointer-up that would otherwise leave the throttle latched. Keyboard and gamepad input never go
+        /// through these controls, so a desktop keeps driving with WASD/gamepad while the pads are hidden.
+        /// </summary>
+        public void ApplyTouchDriveVisibility()
+        {
+            bool show = TouchDriveWanted;
+            if (!show && _touchPads != null)
+            {
+                foreach (var hold in _touchPads.GetComponentsInChildren<TouchHoldButton>(true)) hold.Release();
+                _left = _right = _gas = _brake = false;
+                input.SetTouchSteer(0f);
+                input.SetTouchPedal(0f, 0f);
+            }
+            if (_touchPads != null) _touchPads.gameObject.SetActive(show);
+            if (_touchToggle != null)
+                _touchToggle.GetComponentInChildren<Text>(true).text = TouchDriveLabel();
+        }
+
+        string TouchDriveLabel() =>
+            Loc.Format("settings.touch", "Touch controls: {0}", OnOff(TouchDriveWanted));
+
+        /// <summary>Cycles the override: platform default → forced on → forced off → platform default.</summary>
+        void CycleTouchDrive()
+        {
+            int now = TouchDriveOverride;
+            int next = now < 0 ? 1 : (now != 0 ? 0 : -1);
+            PlayerPrefs.SetInt(TouchDrivePrefKey, next);
+            PlayerPrefs.Save();
+            ApplyTouchDriveVisibility();
+        }
+
+        /// <summary>
+        /// The touch drive container, created lazily so <see cref="Hold"/> can be used before the HUD build
+        /// assigns it (the pads and the wheel both live here).
+        /// </summary>
+        RectTransform TouchPads
+        {
+            get
+            {
+                if (_touchPads == null && _drivePanel != null)
+                    _touchPads = PrototypeUi.Rect("TouchPads", _drivePanel, Vector2.zero, Vector2.one);
+                return _touchPads != null ? _touchPads : _drivePanel;
+            }
+        }
+
         Button Hold(string label, Vector2 min, Vector2 max, Action<bool> assign,
             bool releaseOnPointerExit = true)
         {
-            var button = PrototypeUi.Button(_drivePanel, label, min, max);
+            var button = PrototypeUi.Button(TouchPads, label, min, max);
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             var hold = button.gameObject.AddComponent<TouchHoldButton>();
             hold.releaseOnPointerExit = releaseOnPointerExit;
@@ -1374,7 +1444,7 @@ namespace Wayfinder.Presentation
                 // same token, so nothing can leave the simulation frozen.
                 _flow.PushModal(ScreenFlowController.Screen.MapOverlay, pauseSimulation: true);
                 _left = _right = _gas = _brake = _interactTouch = false;
-                foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>()) hold.Release();
+                foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>(true)) hold.Release();
                 ApplyFlowPause();
             }
             _mapPresenter.RebuildMarkersNow();
@@ -1415,7 +1485,7 @@ namespace Wayfinder.Presentation
             if (!paused && _lifecycle != null && _lifecycle.IsSuspended) return; // explicit tap-to-resume only
             _paused = paused;
             _left = _right = _gas = _brake = _interactTouch = false;
-            foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>()) hold.Release();
+            foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>(true)) hold.Release();
             input.SuppressInputs(paused);
             vehicle.ZeroInputsAndHold();
             Time.timeScale = paused ? 0f : 1f;
@@ -2435,6 +2505,12 @@ namespace Wayfinder.Presentation
             Toggle(overlay, "volume_ui", .52f, .46f, .97f, .52f,
                 Loc.Format("settings.audio.ui", "Interface: {0:0}%", s.uiVolume * 100f),
                 () => _session.UpdateSettings(cfg => cfg.uiVolume = NextStep(cfg.uiVolume)), a11yId: "settings.audio");
+
+            // Phase H4: a touch laptop (or a player who prefers pads) can bring the thumbs back on a desktop;
+            // the row shows the platform default until it is touched.
+            _touchToggle = PrototypeUi.Button(overlay, TouchDriveLabel(),
+                new Vector2(.52f, .38f), new Vector2(.97f, .44f));
+            _touchToggle.onClick.AddListener(CycleTouchDrive);
 
             // REM-010: the language row cycles only the tables this build actually ships, so a
             // single-language build shows a label that reads "English" and nothing to mis-tap.
