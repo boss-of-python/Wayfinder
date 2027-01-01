@@ -53,6 +53,52 @@ namespace Wayfinder.Simulation
         /// </summary>
         public bool reducedCameraMotion;
 
+        [Header("Phase H2 camera suite")]
+        /// <summary>
+        /// Which curated camera is active. Defaults to <see cref="CameraMode.ChaseDynamic"/>, whose numbers are the
+        /// ones this behaviour has always used, so a scene that never cycles cameras behaves exactly as before.
+        /// </summary>
+        public CameraMode mode = CameraMode.ChaseDynamic;
+
+        /// <summary>Fires with the new mode whenever it changes (the HUD uses it to relabel its button).</summary>
+        public event Action<CameraMode> ModeChanged;
+
+        /// <summary>The active mode's tuning — read straight from the engine-free rules.</summary>
+        public CameraModeProfile ModeProfile => CameraModeRules.For(mode);
+
+        /// <summary>Localized label key for the active mode (<c>hud.camera.chase</c> and friends).</summary>
+        public string ModeLabelKey => CameraModeRules.LabelKey(mode);
+
+        /// <summary>Cycles Chase → Cinematic → Hood → Chase (the <c>C</c> key and the HUD button both call this).</summary>
+        public CameraMode CycleMode()
+        {
+            SetMode(CameraModeRules.Next(mode));
+            return mode;
+        }
+
+        /// <summary>
+        /// Switches cameras. Distance/height/look-ahead/FOV come from <see cref="CameraModeRules"/>; the obstruction
+        /// radius comes from the profile too. Nothing here touches physics or the vehicle.
+        /// </summary>
+        public void SetMode(CameraMode next)
+        {
+            var profile = CameraModeRules.For(next);
+            mode = next;
+            distance = profile.Distance;
+            height = profile.Height;
+            lookAheadMin = profile.LookAheadMin;
+            lookAheadMax = profile.LookAheadMax;
+            fovNormal = profile.FovIdle;
+            fovMax = profile.FovMax;
+            obstructionRadius = profile.ObstructionRadius;
+            _currentDistance = distance;
+            // A camera change is a cut, not a pan: snap the smoothed state so the view cannot slide through the
+            // chassis on the way to the hood.
+            _initialized = false;
+            _lookInitialized = false;
+            ModeChanged?.Invoke(mode);
+        }
+
         Camera _cam;
         float _yawOffset;
         float _pitchOffset = 8f;
@@ -102,6 +148,12 @@ namespace Wayfinder.Simulation
             {
                 _yawOffset = MathUtil.Lerp(_yawOffset, 0f, MathUtil.SmoothFactor(0.35f, dt));
                 _pitchOffset = MathUtil.Lerp(_pitchOffset, 8f, MathUtil.SmoothFactor(0.35f, dt));
+            }
+
+            if (mode == CameraMode.HoodBonnet && !_photoMode)
+            {
+                UpdateHoodCamera(target, dt);
+                return;
             }
 
             Quaternion orbit = Quaternion.Euler(_pitchOffset, target.eulerAngles.y + _yawOffset, 0f);
@@ -174,8 +226,9 @@ namespace Wayfinder.Simulation
             {
                 // Phase F1: the widening is a curve, not a lerp — and it is exactly 0° when the
                 // player asked for reduced motion or is in photo mode (§3.5).
-                float widened = fovNormal + CameraFeelRules.FovDeltaDegrees(SpeedKph(target), reducedCameraMotion, _photoMode);
-                _cam.fieldOfView = Mathf.Min(widened, fovMax);
+                // Phase H2: the curve lives in CameraModeRules (60° at rest → 72° at 90 km/h for the chase cam),
+                // and it is exactly flat under reduced motion or in photo mode, as before.
+                _cam.fieldOfView = CameraModeRules.FovDegrees(mode, SpeedKph(target), reducedCameraMotion, _photoMode);
             }
 
             // Landing bob: a damped micro-dip when the chassis stops falling. Suppressed with the
@@ -273,5 +326,41 @@ namespace Wayfinder.Simulation
 
         /// <summary>Authored distance, clamped to the photo-mode bound while photo mode is active.</summary>
         float EffectiveDistance => _photoMode ? Mathf.Min(distance, PhotoModeMaxDistance) : distance;
+
+        /// <summary>
+        /// The hood/bonnet camera: rigidly mounted just behind the windshield, looking over the hood and both front
+        /// fenders. It rides the chassis (so a rut is felt, not smoothed away) and never collides — there is nothing
+        /// between the lens and the bonnet to collide with.
+        /// </summary>
+        void UpdateHoodCamera(Transform chassis, float dt)
+        {
+            var profile = ModeProfile;
+            Vector3 mounted = chassis.position
+                              + chassis.forward * profile.MountForwardMeters
+                              + chassis.up * profile.Height;
+            if (!_initialized)
+            {
+                _smoothedPosition = mounted;
+                _initialized = true;
+            }
+            // A very short smoothing only: enough to take the edge off rigidbody jitter, not enough to lag a rut.
+            _smoothedPosition = Vector3.Lerp(_smoothedPosition, mounted, MathUtil.SmoothFactor(0.04f, dt));
+            transform.position = _smoothedPosition;
+
+            Vector3 forward = chassis.forward;
+            Vector3 look = forward + chassis.up * Mathf.Tan(profile.PitchBiasDeg * Mathf.Deg2Rad * 0.15f);
+            Vector3 lookUp = enableHorizonStabilization ? Vector3.up
+                : (chassis.up.y > 0.2f ? chassis.up : Vector3.up);
+            transform.rotation = Quaternion.LookRotation(look, lookUp);
+
+            if (_cam != null && enableFovMotion)
+                _cam.fieldOfView = CameraModeRules.FovDegrees(mode, SpeedKph(chassis), reducedCameraMotion, false);
+
+            // Impact shake still applies in first-person: it is the one motion a mounted camera should have.
+            UpdateLandingBob(chassis, dt);
+            float shake = CameraFeelRules.BobOffsetMeters(_impactStrength, Time.time - _impactTime,
+                reducedCameraMotion, false);
+            if (shake != 0f) transform.position += Vector3.up * shake;
+        }
     }
 }

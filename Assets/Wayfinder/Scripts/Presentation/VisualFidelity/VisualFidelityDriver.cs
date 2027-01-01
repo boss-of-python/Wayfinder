@@ -157,6 +157,8 @@ namespace Wayfinder.Presentation
         // additive: every global they publish is exactly zero at LEVEL 0, so the baseline picture is untouched.
         AtmosphericSkyView _skyView;
         AtmosphereMotesView _motesView;
+        VehicleVisualDynamicsView _dynamicsView;
+        VehicleEffectsView _effectsView;
         PuddleState _puddles;
         bool _puddlesSeeded;
         static readonly int PuddleFillId = Shader.PropertyToID("_WayfinderPuddleFill");
@@ -853,6 +855,19 @@ namespace Wayfinder.Presentation
             if (_sprayView == null && vehicleBody != null) _sprayView = vehicleBody.gameObject.AddComponent<WheelSprayView>();
             if (_sprayView != null) _sprayView.driver = this;
 
+            // Phase H2: chassis weight transfer and the reactive lamps/exhaust ride on the vehicle body, exactly
+            // like the spray pool does. Both are no-ops below their own levels.
+            if (vehicleBody != null)
+            {
+                _dynamicsView = vehicleBody.GetComponent<VehicleVisualDynamicsView>();
+                if (_dynamicsView == null) _dynamicsView = vehicleBody.gameObject.AddComponent<VehicleVisualDynamicsView>();
+                _dynamicsView.driver = this;
+
+                _effectsView = vehicleBody.GetComponent<VehicleEffectsView>();
+                if (_effectsView == null) _effectsView = vehicleBody.gameObject.AddComponent<VehicleEffectsView>();
+                _effectsView.driver = this;
+            }
+
             _groundShadows = FindObjectsByType<VehicleGroundShadow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         }
 
@@ -963,6 +978,8 @@ namespace Wayfinder.Presentation
             if (_lightRig != null) _lightRig.Configure(profile, ActiveTier());
             if (_motesView != null) _motesView.Configure(profile, ActiveTier());
             if (_sprayView != null) _sprayView.Configure(profile, ActiveTier());
+            if (_dynamicsView != null) _dynamicsView.Configure(profile, ActiveTier());
+            if (_effectsView != null) _effectsView.Configure(profile, ActiveTier());
 
             var lights = FindObjectsByType<VehicleLightRig>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
@@ -1044,6 +1061,14 @@ namespace Wayfinder.Presentation
             DrawWeather(camera);
             DrawWheelSpray(camera);
             DrawMotes(camera);
+            DrawExhaust(camera);
+        }
+
+        /// <summary>Phase H2: the pooled exhaust plume (VehicleEffectsView).</summary>
+        void DrawExhaust(Camera camera)
+        {
+            if (_effectsView == null) return;
+            _effectsView.Draw(camera);
         }
 
         /// <summary>Phase H1: the instanced floating-matter field (AtmosphereMotesView).</summary>

@@ -40,7 +40,7 @@ namespace Wayfinder.Presentation
 
         RectTransform _root, _drivePanel, _overlay;
         Text _objective, _status, _prompt, _toast;
-        Button _pauseButton, _interactButton, _rescueButton;
+        Button _pauseButton, _interactButton, _rescueButton, _cameraButton;
         bool _paused, _left, _right, _gas, _brake, _interactTouch, _rescueArmed;
         string _armedResearchId = string.Empty;
         string _armedLogisticsHub = string.Empty;
@@ -255,6 +255,31 @@ namespace Wayfinder.Presentation
             else ShowGarage();
         }
 
+        // ------------------------------------------------------------------ camera suite (Phase H2)
+
+        /// <summary>
+        /// Cycles the curated cameras and relabels the HUD button. The mode itself lives in
+        /// <see cref="ChaseCameraBehaviour"/>; the rules (labels, FOV curve, spring arm) are engine-free.
+        /// </summary>
+        void CycleCameraMode()
+        {
+            var behaviour = _chaseCamera != null ? _chaseCamera : FindFirstObjectByType<ChaseCameraBehaviour>();
+            if (behaviour == null) return;
+            var mode = behaviour.CycleMode();
+            if (_cameraButton != null)
+                _cameraButton.GetComponentInChildren<Text>().text = CameraLabel(mode);
+        }
+
+        static string CameraLabel(CameraMode mode)
+        {
+            switch (mode)
+            {
+                case CameraMode.CloseCinematic: return Loc.Get(CameraModeRules.CinematicLabelKey, "Cinematic");
+                case CameraMode.HoodBonnet: return Loc.Get(CameraModeRules.HoodLabelKey, "Hood");
+                default: return Loc.Get(CameraModeRules.ChaseLabelKey, "Chase");
+            }
+        }
+
         // ------------------------------------------------------------------ frame loop
 
         void Update()
@@ -267,6 +292,9 @@ namespace Wayfinder.Presentation
                           (Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame);
             bool mapJustClosed = Time.frameCount == _mapClosedFrame;
             if (pausePressed && _session.Expedition.IsActive && _mapView == null && !mapJustClosed) SetPaused(!_paused);
+            // Phase H2: C cycles Chase → Cinematic → Hood. Ignored while an overlay owns the input.
+            bool cameraPressed = Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame;
+            if (cameraPressed && _paused == false && _overlay == null && _mapView == null) CycleCameraMode();
             if (mapKey && _mapView == null && !mapJustClosed && !_paused) OpenMap();
 
             if (_session.Expedition.IsActive && !_paused && _overlay == null && _mapView == null)
@@ -703,6 +731,14 @@ namespace Wayfinder.Presentation
             _rescueButton = PrototypeUi.Button(_drivePanel, "Rescue", new Vector2(.84f, .79f), new Vector2(.98f, .88f));
             _rescueButton.onClick.AddListener(OnRescue);
             _rightStack.Add((RectTransform)_rescueButton.transform);
+
+            // Phase H2: the camera toggle. Anchors come from HudLayoutRules so the button stays inside the safe
+            // area on a notched phone, and the label is localized per mode (hud.camera.*).
+            _cameraButton = PrototypeUi.Button(_drivePanel, CameraLabel(_chaseCamera != null ? _chaseCamera.mode : CameraMode.ChaseDynamic),
+                new Vector2(HudLayoutRules.CameraToggleMinX, HudLayoutRules.CameraToggleMinY),
+                new Vector2(HudLayoutRules.CameraToggleMaxX, HudLayoutRules.CameraToggleMaxY));
+            _cameraButton.onClick.AddListener(CycleCameraMode);
+            _rightStack.Add((RectTransform)_cameraButton.transform);
             _suppliesButton = PrototypeUi.Button(_drivePanel, "Supplies", new Vector2(.02f, .56f), new Vector2(.16f, .64f));
             _leftStack.Add((RectTransform)_suppliesButton.transform);
             _suppliesButton.onClick.AddListener(() =>

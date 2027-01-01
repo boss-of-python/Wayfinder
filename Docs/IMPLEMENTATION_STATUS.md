@@ -2233,3 +2233,39 @@ KI-057 question for these two shaders specifically.
 curve, the slope gate and the wrap box are proven by tests, and the HLSL is proven by the build, but the look and
 the cost need a Moto G45 capture. No claim about either is made here.
 
+## 2026-12-27 (33) — Phase H2: weight, lamps, exhaust and the camera suite
+
+Three things the rig could not previously express, each as rules + a view.
+
+**Weight transfer (LEVEL 5+).** `VehicleVisualDynamicsRules` drives a pairwise critically-damped spring for pitch
+and roll on the *visual* chassis — a mesh child, never the Rigidbody, so handling, the gameplay fingerprint and
+every physics test are untouched by construction. Throttle squats to +5.5°, braking dives to −4.5°, both scaled by
+a mass softness (heavier rigs lean further, bounded 0.6–1.6 so cargo cannot turn the body into a rag doll);
+cornering rolls up to ±6.5° off real lateral acceleration (`v × ω` from the rigidbody's yaw rate), so a stationary
+rig with the wheel turned never leans; the idle tremor runs at 23 Hz, peaks at rest and is gone by 10 km/h; and a
+2H/4H/4L change delivers a decaying kick with low range kicking hardest. Long frames clamp at 0.1 s so a hitch
+cannot spin the chassis.
+
+**Reactive lamps and exhaust (LEVEL 4+).** `VehicleEffectsRules` resolves every lamp from telemetry instead of a
+timer: tail glow 0.25 after dark and 1.0 braking (never half-lit), reverse lamps only in reverse (which needed a
+*new* signed `VehicleController.ForwardSpeedKph` — `SpeedKph` is a magnitude and could never tell which way the rig
+was rolling), hazards blinking as a genuine 1.5 Hz square wave when engine condition is under 0.30 or the winch is
+pulling, and headlights for dusk, storms or the manual switch. The exhaust plume is load-driven: idle breathes,
+a cold highland idle breathes more, and a damaged engine turns the vapour into dark diesel smoke that lingers.
+`VehicleEffectsView` applies all of it through a reused `MaterialPropertyBlock` (no material is mutated, KI-056
+class) and a 32-puff instanced pool that allocates once.
+
+**Camera suite.** `CameraModeRules` gives three presets (chase 5.8 m / 2.4 m / 60°, cinematic 3.4 m / 1.35 m and
+biased down, hood mounted 0.35 m forward), a 60°→72° speed curve that is exactly flat under reduced motion and
+photo mode, spring-arm pull-in that only ever shortens (floor 1.2 m) and an impact shake that decays in ~0.3 s.
+`ChaseCameraBehaviour` gained `Mode`/`SetMode`/`CycleMode` and a hood branch that rides the chassis; `C` and the
+HUD's camera button both call it, the button is anchored through a new `HudLayoutRules.CameraToggle` that stays
+inside the safe area on 16:9, 20:9, notched and portrait screens, and its three labels exist in EN and ES
+(`hud.camera.chase|cinematic|hood`).
+
+Gates: headless **670/670** (+21, `VehicleRealismAndCameraTests`), `unity_type_check` OK over all 10 assemblies,
+`monobehaviour_lifecycle_check` clean, `release_readiness.py --check` OK.
+**Unverified (KI-073):** none of it has been seen or felt — the angles, the lamp states and the FOV curve are
+proven by tests, but the *feel* of a hood camera and the look of exhaust vapour need a device; and the camera
+button's on-screen placement has not been captured on the notched target.
+

@@ -219,5 +219,8 @@
   "title.delete": "Delete",
   "title.delete_confirm": "Delete?",
   "title.replace_save": "Replace save?",
-  "title.slot.delete_done": "Slot {0} deleted"
+  "title.slot.delete_done": "Slot {0} deleted",
+  "hud.camera.chase": "Camera: chase",
+  "hud.camera.cinematic": "Camera: cinematic",
+  "hud.camera.hood": "Camera: hood"
 }
