@@ -330,9 +330,12 @@ namespace Wayfinder.Tests
             PlatformRealismProfile.SetOverride(BuildPlatformProfile.DesktopLaptop);
             Assert.AreEqual(VisualFidelityTier.High, PlatformRealismProfile.ResolveTier("Very High"));
             Assert.AreEqual(VisualFidelityTier.High, PlatformRealismProfile.ResolveTier("Ultra"));
+            Assert.AreEqual(VisualFidelityTier.High, PlatformRealismProfile.ResolveTier("Balanced"),
+                "the laptop's own Balanced is still the full laptop ladder, not the phone's cap");
+            Assert.AreEqual(VisualFidelityTier.High, PlatformRealismProfile.ResolveTier("High"));
             Assert.AreEqual(VisualFidelityTier.BatteryLow, PlatformRealismProfile.ResolveTier("Low"),
-                "an explicit low tier still wins on a desktop");
-            Assert.AreEqual(VisualFidelityTier.Balanced, PlatformRealismProfile.ResolveTier("Balanced"));
+                "the explicit battery tier is the one way to ask a desktop for less");
+            Assert.AreEqual(VisualFidelityTier.BatteryLow, PlatformRealismProfile.ResolveTier("BatteryLow"));
             PlatformRealismProfile.ClearOverride();
         }
 
@@ -432,6 +435,32 @@ namespace Wayfinder.Tests
             string pbr = ReadProjectFile("Assets", "Wayfinder", "Scripts", "Presentation", "VisualFidelity",
                 "PbrMaterialSet.cs");
             StringAssert.Contains("TexturePixelsFor(PbrMaterialDefinition def, int level)", pbr);
+        }
+
+        [Test]
+        public void TheGroundMapBakeFollowsTheBuildTargetNotTheHostOperatingSystem()
+        {
+            var material = PbrCatalog.All.FirstOrDefault(m => Wayfinder.Core.PbrGroundShaderRules.IsGroundSurface(m.Id));
+            Assert.IsNotNull(material, "the catalogue must carry at least one ground surface");
+            var wall = PbrCatalog.All.FirstOrDefault(m => !Wayfinder.Core.PbrGroundShaderRules.IsGroundSurface(m.Id));
+
+            // Explicit platforms: a phone bake is 512 px at every level, a desktop bake grows at LEVEL 8+.
+            Assert.AreEqual(512, PbrSetGenerator.TexturePixelsFor(material, BuildPlatformProfile.MobilePhone, 9));
+            Assert.AreEqual(1024, PbrSetGenerator.TexturePixelsFor(material, BuildPlatformProfile.DesktopLaptop, 2));
+            Assert.AreEqual(2048, PbrSetGenerator.TexturePixelsFor(material, BuildPlatformProfile.DesktopLaptop, 9));
+            if (wall != null)
+                Assert.AreEqual(PbrSetGenerator.WallTexturePixels,
+                    PbrSetGenerator.TexturePixelsFor(wall, BuildPlatformProfile.DesktopLaptop, 9),
+                    "walls are the cheap non-hero field on both platforms");
+
+            // The editor bake decides from EditorUserBuildSettings.activeBuildTarget, because the Linux CI
+            // editor is a standalone process that must still bake the phone set for an Android artifact.
+            string builder = ReadProjectFile("Assets", "Wayfinder", "Scripts", "Editor", "PbrMaterialBuilder.cs");
+            StringAssert.Contains("EditorUserBuildSettings.activeBuildTarget", builder);
+            StringAssert.Contains("BakePlatform", builder);
+            StringAssert.Contains("BuildTarget.StandaloneWindows64", builder);
+            StringAssert.DoesNotContain("PlatformRealismProfile.DefaultVisualLevel", builder,
+                "the bake must not read the editor's own platform");
         }
 
         [Test]

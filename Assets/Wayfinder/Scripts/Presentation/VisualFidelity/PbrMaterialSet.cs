@@ -390,8 +390,17 @@ namespace Wayfinder.Presentation
         /// started from the baseline level is byte-identical on both platforms.
         /// </summary>
         public static int TexturePixelsFor(PbrMaterialDefinition def, int level) =>
+            TexturePixelsFor(def, PlatformRealismProfile.Current, level);
+
+        /// <summary>
+        /// The same sizing for an explicit platform. The editor bake uses this: a bake is decided by the
+        /// *build target* (`EditorUserBuildSettings.activeBuildTarget`), never by which platform the editor
+        /// process happens to be running on — the Linux CI editor must still bake the 512 px phone set for an
+        /// Android artifact.
+        /// </summary>
+        public static int TexturePixelsFor(PbrMaterialDefinition def, BuildPlatformProfile platform, int level) =>
             def != null && PbrGroundShaderRules.IsGroundSurface(def.Id)
-                ? PlatformRealismProfile.GroundTexturePixels(level)
+                ? PlatformRealismBudget.For(platform).AppliedTo(level).GroundTexturePixels
                 : WallTexturePixels;
 
         /// <summary>

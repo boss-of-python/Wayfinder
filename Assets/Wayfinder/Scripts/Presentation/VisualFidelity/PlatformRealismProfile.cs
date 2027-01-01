@@ -241,21 +241,20 @@ namespace Wayfinder.Presentation
         public static void ClearOverride() => _override = null;
 
         /// <summary>
-        /// The quality tier for a Unity quality-level name. A desktop only respects an explicit low/balanced
-        /// tier; its own "Very High"/"Ultra" names (which the mobile parser does not know) mean the full ladder,
-        /// not the phone's Balanced cap.
+        /// The quality tier for a Unity quality-level name. The project always ships the same three names
+        /// (BatteryLow / Balanced / High — see <c>ProjectSetup.ConfigureQualityTiers</c>), but they mean
+        /// different things on the two machines: on a phone "Balanced" is a real cap, while on a laptop it is
+        /// still a laptop. So a desktop only drops below the full ladder for the explicit battery tier, and any
+        /// name it does not recognise is the full ladder too. A player who wants less on a desktop picks
+        /// BatteryLow on purpose.
         /// </summary>
         public static VisualFidelityTier ResolveTier(string qualityName)
         {
             string trimmed = (qualityName ?? string.Empty).Trim();
-            bool known = string.Equals(trimmed, "Low", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(trimmed, "BatteryLow", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(trimmed, "Balanced", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(trimmed, "High", StringComparison.OrdinalIgnoreCase);
-            // Only an *unrecognised* quality name means "full ladder" on a desktop; an explicit Balanced/Low
-            // is the player or the quality settings asking for less, and is honoured on both platforms.
-            if (!known && Current == BuildPlatformProfile.DesktopLaptop) return VisualFidelityTier.High;
-            return VisualFidelityTierRules.ParseTier(trimmed);
+            var parsed = VisualFidelityTierRules.ParseTier(trimmed);
+            if (Current == BuildPlatformProfile.DesktopLaptop && parsed != VisualFidelityTier.BatteryLow)
+                return VisualFidelityTier.High;
+            return parsed;
         }
 
         /// <summary>
