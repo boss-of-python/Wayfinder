@@ -2366,3 +2366,19 @@ indentation), `unity_type_check` OK across all 10 assemblies, `monobehaviour_lif
 **Unverified (KI-075):** the Windows artifact has never been downloaded, unzipped or launched, and no frame
 of either build has been compared — the budgets are budgets.
 
+
+### H4 addendum — what a real editor run corrected (KI-076)
+
+The first Android job for this phase failed at *Setup Project*, not in the game: `BuildCommands` declared
+`string[] defines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone)` while Unity 6000.3
+returns a single semicolon-separated **string**, so the editor aborted with `CS0029` before it even reached the
+build step. Local gates were green throughout, because the hand-written stub carried the same wrong shape —
+KI-059's failure mode, one API later. The call now splits and joins on `;`, the stub matches the real API, and
+`test_build_workflows.py` pins both.
+
+Two process fixes came out of the same run, both permanent: the editor bake now follows
+`EditorUserBuildSettings.activeBuildTarget` instead of the host editor's operating system (a Linux CI editor must
+bake the phone's 512 px set for an Android artifact), and the diagnostics workflow re-emits the downloaded log's
+first errors as **annotations**, so a failed Unity job can be read from the Checks API when its artifacts are
+unreachable.
+

@@ -362,6 +362,17 @@ class BuildWorkflowTests(unittest.TestCase):
         self.assertIn("Mono2x", commands, "a Linux runner cannot run the MSVC IL2CPP toolchain")
         self.assertIn("PlatformRealismProfile.DesktopUltraDefine", commands)
         self.assertIn("finally", commands, "the scripting defines must be restored even on a failed build")
+        # KI-076: a real editor run proved the define API is one semicolon-separated STRING on both sides.
+        # The stub used to claim string[], which let a build-breaking call pass every local gate.
+        self.assertNotIn("string[] previousDefines", commands)
+        self.assertIn("string previousDefines", commands)
+        self.assertIn('string.Join(";", defines)', commands)
+
+        stub = (REPO / "Tools/Build/unity_api_stubs/UnityEditor.cs").read_text(encoding="utf-8")
+        self.assertIn("public static string GetScriptingDefineSymbols(Build.NamedBuildTarget target)", stub,
+                      "the stub must mirror the real signature, not a guess (KI-076)")
+        self.assertIn("public static void SetScriptingDefineSymbols(Build.NamedBuildTarget target, string defines)",
+                      stub)
 
 
 if __name__ == "__main__":

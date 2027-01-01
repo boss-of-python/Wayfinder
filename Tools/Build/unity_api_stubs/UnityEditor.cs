@@ -282,8 +282,10 @@ namespace UnityEditor
         public static void SetIl2CppCompilerConfiguration(Build.NamedBuildTarget target, Build.Il2CppCompilerConfiguration configuration) => throw new NotImplementedException();
         public static string GetApplicationIdentifier(Build.NamedBuildTarget target) => throw new NotImplementedException();
         public static void SetApplicationIdentifier(Build.NamedBuildTarget target, string identifier) => throw new NotImplementedException();
-        public static string[] GetScriptingDefineSymbols(Build.NamedBuildTarget target) => throw new NotImplementedException();
-        public static void SetScriptingDefineSymbols(Build.NamedBuildTarget target, string[] defines) => throw new NotImplementedException();
+        // Verified against a real Unity 6000.3 editor run (KI-076): both sides are ONE semicolon-separated
+        // string, not string[]. The earlier stub said string[] and let a build-breaking call through.
+        public static string GetScriptingDefineSymbols(Build.NamedBuildTarget target) => throw new NotImplementedException();
+        public static void SetScriptingDefineSymbols(Build.NamedBuildTarget target, string defines) => throw new NotImplementedException();
         public static int AndroidBundleVersionCode => throw new NotImplementedException();
 
         public static class Android

@@ -171,13 +171,16 @@ namespace Wayfinder.Editor
             Directory.CreateDirectory(WindowsDesktopDir);
             Directory.CreateDirectory("Logs");
 
-            string[] previousDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone);
+            // Unity returns and accepts ONE semicolon-separated string here (the hand-written stub claimed
+            // string[]; a real editor run is what corrected it — see KI-076).
+            string previousDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone);
             try
             {
-                var defines = new List<string>(previousDefines ?? Array.Empty<string>());
+                var defines = new List<string>((previousDefines ?? string.Empty)
+                    .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
                 if (!defines.Contains(PlatformRealismProfile.DesktopUltraDefine))
                     defines.Add(PlatformRealismProfile.DesktopUltraDefine);
-                PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Standalone, defines.ToArray());
+                PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Standalone, string.Join(";", defines));
 
                 // Mono, not IL2CPP: see the summary above. This is the difference between a green CI build and a
                 // three-hour toolchain install on a Linux runner.
@@ -199,7 +202,7 @@ namespace Wayfinder.Editor
             {
                 // Always put the defines back, even on a failed build: the Android job shares this project.
                 PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Standalone,
-                    previousDefines ?? Array.Empty<string>());
+                    previousDefines ?? string.Empty);
             }
         }
 
