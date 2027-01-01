@@ -1018,7 +1018,9 @@ class CloudBuildWorkflowTests(unittest.TestCase):
         # The job-level guard prevents checkout/setup/upload failures in this reporting-only job
         # from failing the workflow; its four failure-prone steps also keep running independently.
         self.assertIn("    continue-on-error: true\n    runs-on: ubuntu-24.04", diagnose)
-        self.assertEqual(4, diagnose.count("        continue-on-error: true"))
+        # Phase H4 added a fifth tolerant step: the log's first errors are re-emitted as annotations, so a
+        # failure stays readable from the Checks API even when the artifacts are unreachable.
+        self.assertEqual(5, diagnose.count("        continue-on-error: true"))
 
     def test_the_error_line_grep_covers_a_hard_stop_and_stays_bounded(self):
         step = self.step_block("Append Unity error lines to the APK error log")
