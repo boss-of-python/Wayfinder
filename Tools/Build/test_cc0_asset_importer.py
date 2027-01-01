@@ -650,7 +650,7 @@ class AudioTests(unittest.TestCase):
     def test_unknown_slot_is_rejected(self):
         with self.assertRaises(importer.ImportError_) as caught:
             importer.validate_audio_entry(self.entry(slot="menu_blip"))
-        self.assertIn("not one of the 17 slots", str(caught.exception))
+        self.assertIn("not one of the 18 slots", str(caught.exception))
 
     def test_cc_by_audio_is_rejected(self):
         with self.assertRaises(importer.ImportError_) as caught:

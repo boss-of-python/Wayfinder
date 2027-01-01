@@ -2269,3 +2269,45 @@ Gates: headless **670/670** (+21, `VehicleRealismAndCameraTests`), `unity_type_c
 proven by tests, but the *feel* of a hood camera and the look of exhaust vapour need a device; and the camera
 button's on-screen placement has not been captured on the notched target.
 
+## 2026-12-27 (34) — Phase H3: the living world (water, wildlife, horn, relics, KI-065)
+
+**Water (LEVEL 5+).** The fords, creeks and canals were flat unlit slabs. `Wayfinder/Water` now carries two
+procedural wave trains (analytic gradients — no normal map, so no texture memory), a Fresnel sky reflection that
+reads the dome's own horizon colour, a biome body colour (clear teal highlands, murky olive wetlands, muddy canyon
+wash, slate city canals), a shoreline foam band that only exists where the water is shallow, and a vehicle wake
+ring driven by `_WayfinderWakePos`/`_WayfinderWakeStrength`. `WaterSurfaceRules` decides all of it and
+`WaterSurfaceView` swaps every `WaterVolume`'s renderer onto the shader — capturing the original material first and
+putting it back below LEVEL 5, so LEVEL 0–4 keep exactly the water they had. The wake needs **both** speed and
+submersion, which is what stops a fast rig on a bridge (or a parked rig in a ford) from leaving a ring.
+
+**Wildlife (LEVEL 5+).** `WildlifeFlock` pools at most 24 instances with no colliders and no physics: hawks and crows
+wheeling in thermals inside documented radius/height bounds, perched birds that lift in an arc when the rig comes
+inside 22 m — or when the horn sounds inside 45 m, a deliberately larger radius so a bird you cannot reach still
+spooks — and fireflies over the wetlands after dusk. Everything is seeded through `StableRandom`, so the same seed
+and the same steps produce the same flock. `WildlifeView` draws them in one instanced batch: a procedural V-wing
+silhouette whose flap is a roll of the instance matrix (no skinned mesh, no bones), plus an amber quad for fireflies.
+
+**Horn (H key + HUD button).** `ProceduralAudio.AirHorn` synthesises a dual-tone air horn for the new `horn` slot
+(a shipped `horn.ogg` wins through `AudioClipCatalog`), and one call site sounds it *and* startles the wildlife, so
+the two effects of the button cannot drift apart. The button is anchored through `HudLayoutRules.HornToggle` (safe
+area, notch and portrait checked) and its label ships in EN and ES (`hud.horn`).
+
+**Visible relics — KI-047's visual half (LEVEL 5+).** Relics were always placed, sensed and collectable but
+invisible; `RelicBeaconView` now plants one pooled beacon per authored relic at the same verified coordinates the
+sensor uses, grows it as the player closes in and pulses amber/cyan through a reused `MaterialPropertyBlock`. The
+visibility decision is the ledger's: `VerticalSliceDriver` hands the view `_session.Discovery.HasRelic`, and a
+collected relic's glint is gone the same frame (`RelicBeaconRules.IsVisible`).
+
+**KI-065 closed for `contract_complete`.** The clip has shipped in `Resources/Audio` for a while with no consumer.
+`VehicleAudioView` now resolves the slot through `AudioClipCatalog` (shipped CC0 jingle, synth triad as the
+fallback), plays it as a one-shot with the same ownership rule on teardown as every other clip, and
+`VerticalSliceDriver` triggers it from the `CampaignNoticeKind.ContractCompleted` notice it already drains — so the
+sound and the toast can never disagree. A headless test proves the slot is mapped to a real CC0 file that exists on
+disk, the manifest carries its credit, and both consumers are wired.
+
+Gates: headless **687/687** (+17, `LivingWorldRealismTests`), `unity_type_check` OK over all 10 assemblies,
+`monobehaviour_lifecycle_check` clean, `validate_content.py` 0/0 with 224 EN / 224 ES keys.
+**Unverified (KI-074):** nothing here has been seen or heard — the wake maths, the startle radii and the beacon
+visibility are proven by tests, but the water has not been looked at, the birds have not flown on a phone and the
+horn has not been listened to.
+

@@ -26,7 +26,9 @@ namespace Wayfinder.Tests
                 StringAssert.StartsWith(AudioClipSlots.ResourceFolder + "/", AudioClipSlots.ResourcePath(slot));
             }
 
-            Assert.AreEqual(17, AudioClipSlots.All.Length);
+            // 18 with the Phase H3 air horn (the count is pinned so a slot cannot appear or vanish unnoticed).
+            Assert.AreEqual(18, AudioClipSlots.All.Length);
+            CollectionAssert.Contains(AudioClipSlots.All, AudioClipSlots.Horn);
             Assert.IsFalse(AudioClipSlots.IsKnown("not_a_slot"));
             Assert.IsFalse(AudioClipSlots.IsKnown(""));
             Assert.IsFalse(AudioClipSlots.IsKnown(null));

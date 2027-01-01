@@ -54,11 +54,11 @@ MANIFEST_HEADER = ["asset_id", "kind", "description", "source", "license", "prov
 
 # ------------------------------------------------------------------------------ audio slot contract
 #
-# The 17 slots mirror Assets/Wayfinder/Scripts/Core/AudioClipSlots.cs verbatim; drift is caught by
+# The 18 slots mirror Assets/Wayfinder/Scripts/Core/AudioClipSlots.cs verbatim; drift is caught by
 # Tools/Build/test_cc0_asset_importer.py, which re-parses the C# table and compares.
 AUDIO_SLOTS = (
     "engine_idle", "engine_load", "tire_gravel", "tire_mud", "tire_asphalt", "winch_reel",
-    "impact_thud", "ui_click", "ui_confirm", "relay_chime", "contract_complete",
+    "impact_thud", "ui_click", "ui_confirm", "relay_chime", "contract_complete", "horn",
     "ambient_forest", "ambient_wetlands", "ambient_canyon", "ambient_city", "ambient_highlands",
     "ambient_rain")
 AMBIENT_SLOTS = tuple(slot for slot in AUDIO_SLOTS if slot.startswith("ambient_"))

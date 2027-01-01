@@ -97,6 +97,15 @@ costs, until a Moto G45 capture (KI-072).
 60° → 72° and flat under reduced motion or photo mode; the spring arm only ever shortens and never
 comes closer than 1.2 m; impact shake decays in ~0.3 s and is zero with reduced motion.
 
+## Phase H3 — the living world (2026-12-27)
+
+| LEVEL | What changed | Where the logic lives |
+|---|---|---|
+| 5+ | **Animated water.** `Wayfinder/Water` replaces the flat ford/creek/canal slabs: two procedural wave trains (analytic gradients, no textures), Fresnel sky reflection from the dome's horizon colour, biome body colour (clear teal highlands, murky olive wetlands, muddy canyon wash, slate city canals), a shallow-only shoreline foam band, and an expanding vehicle wake ring. `WaterSurfaceView` swaps each `WaterVolume`'s material and restores it below LEVEL 5 | `WaterSurfaceRules`, `WaterSurfaceView`, `WayfinderWater.shader` |
+| 5+ | **Ambient wildlife.** ≤24 pooled instances, no colliders: thermal-circling birds, perched birds that lift when the rig comes inside 22 m or the horn sounds inside 45 m, and wetlands fireflies after dusk. Instanced V-wing silhouettes, flap as an instance-matrix roll, deterministic from one seed | `WildlifeFlock`, `WildlifeView` |
+| 5+ | **Visible relics (KI-047).** One pooled beacon per authored relic at its verified coordinate, pulsing amber/cyan, grown as the player approaches and hidden the frame the ledger records the relic as collected | `RelicBeaconRules`, `RelicBeaconView` |
+| any | **Horn.** New `horn` slot (shipped clip or dual-tone synth), `H` key and HUD button; the same call startles nearby wildlife. `contract_complete` finally has a consumer: `VehicleAudioView` plays it on the `ContractCompleted` notice (KI-065) | `ProceduralAudio.AirHorn`, `VehicleAudioView`, `VerticalSliceDriver` |
+
 ## Deviations from the sheet (and why)
 
 1. **No global dusk/night.** Prompts 4/6/7/10 stack dusk → rain → night →

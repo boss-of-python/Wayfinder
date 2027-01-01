@@ -40,7 +40,7 @@ namespace Wayfinder.Presentation
 
         RectTransform _root, _drivePanel, _overlay;
         Text _objective, _status, _prompt, _toast;
-        Button _pauseButton, _interactButton, _rescueButton, _cameraButton;
+        Button _pauseButton, _interactButton, _rescueButton, _cameraButton, _hornButton;
         bool _paused, _left, _right, _gas, _brake, _interactTouch, _rescueArmed;
         string _armedResearchId = string.Empty;
         string _armedLogisticsHub = string.Empty;
@@ -238,6 +238,7 @@ namespace Wayfinder.Presentation
 
             BuildDriveUi();
             BuildAudio();
+            ConfigureLivingWorldViews();
 
             // Phase F2: the compass ribbon sits just above the road view, the edge warnings live on top of
             // everything (but never take a touch), and the onboarding rules start from whatever this save
@@ -294,6 +295,9 @@ namespace Wayfinder.Presentation
             if (pausePressed && _session.Expedition.IsActive && _mapView == null && !mapJustClosed) SetPaused(!_paused);
             // Phase H2: C cycles Chase → Cinematic → Hood. Ignored while an overlay owns the input.
             bool cameraPressed = Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame;
+            // Phase H3: the horn. Ignored while an overlay or the map owns the input.
+            bool hornPressed = Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame;
+            if (hornPressed && _paused == false && _overlay == null && _mapView == null) SoundHorn();
             if (cameraPressed && _paused == false && _overlay == null && _mapView == null) CycleCameraMode();
             if (mapKey && _mapView == null && !mapJustClosed && !_paused) OpenMap();
 
@@ -307,6 +311,9 @@ namespace Wayfinder.Presentation
                 {
                     _toasts.Enqueue(notice.Text);
                     HapticForNotice(notice.Kind);
+                    // KI-065 closure: the real contract jingle plays on every turn-in, from the notice stream the
+                    // HUD already drains — no second poll, and no way for the sound and the toast to disagree.
+                    if (notice.Kind == CampaignNoticeKind.ContractCompleted) _vehicleAudio?.PlayContractComplete();
                 }
             }
             _toastTimer -= Time.unscaledDeltaTime;
@@ -562,6 +569,48 @@ namespace Wayfinder.Presentation
             }
         }
 
+        // ------------------------------------------------------------------ living world (Phase H3)
+
+        /// <summary>
+        /// Hands the authored relic coordinates to the beacon view (KI-047's visible half) and points its visibility
+        /// at the ledger. This is the only place the two meet: the view holds no campaign state, and the session
+        /// knows nothing about beacons.
+        /// </summary>
+        void ConfigureLivingWorldViews()
+        {
+            var view = FindFirstObjectByType<RelicBeaconView>();
+            if (view == null) return;
+            var ids = new List<string>();
+            var positions = new List<Vector3>();
+            foreach (var pair in _session.Content.Relics)
+            {
+                var relic = pair.Value;
+                if (relic == null) continue;
+                ids.Add(relic.Id);
+                positions.Add(new Vector3(relic.Position.X, 0f, relic.Position.Z));
+            }
+            view.SetRelics(ids, positions);
+            view.SetCollectedSource(id => _session.Discovery.HasRelic(id));
+            _relicBeaconView = view;
+            if (_livingWorldNote.Length == 0)
+                _livingWorldNote = "relic beacons: " + ids.Count + " authored";
+        }
+
+        RelicBeaconView _relicBeaconView;
+        string _livingWorldNote = string.Empty;
+
+        /// <summary>
+        /// Phase H3: the horn. One call sounds the air horn (the <c>horn</c> slot: shipped clip or synth) and startles
+        /// every perched bird within <see cref="WildlifeFlock.HornStartleMeters"/> — the two effects of the same
+        /// button, wired together so a later change cannot split them.
+        /// </summary>
+        void SoundHorn()
+        {
+            _vehicleAudio?.PlayHorn();
+            var wildlife = FindFirstObjectByType<WildlifeView>();
+            if (wildlife != null) wildlife.StartleByHorn();
+        }
+
         /// <summary>
         /// ISS-030: the audio views in the scene, fed from the session's own telemetry. The
         /// view objects are created in <see cref="BuildAudio"/> (never in a field
@@ -739,6 +788,13 @@ namespace Wayfinder.Presentation
                 new Vector2(HudLayoutRules.CameraToggleMaxX, HudLayoutRules.CameraToggleMaxY));
             _cameraButton.onClick.AddListener(CycleCameraMode);
             _rightStack.Add((RectTransform)_cameraButton.transform);
+
+            // Phase H3: the horn button, directly under the camera toggle (HudLayoutRules places both in the safe area).
+            _hornButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.horn", "Horn"),
+                new Vector2(HudLayoutRules.HornToggleMinX, HudLayoutRules.HornToggleMinY),
+                new Vector2(HudLayoutRules.HornToggleMaxX, HudLayoutRules.HornToggleMaxY));
+            _hornButton.onClick.AddListener(SoundHorn);
+            _rightStack.Add((RectTransform)_hornButton.transform);
             _suppliesButton = PrototypeUi.Button(_drivePanel, "Supplies", new Vector2(.02f, .56f), new Vector2(.16f, .64f));
             _leftStack.Add((RectTransform)_suppliesButton.transform);
             _suppliesButton.onClick.AddListener(() =>

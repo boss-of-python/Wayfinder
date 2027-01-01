@@ -222,5 +222,6 @@
   "title.slot.delete_done": "Slot {0} deleted",
   "hud.camera.chase": "Camera: chase",
   "hud.camera.cinematic": "Camera: cinematic",
-  "hud.camera.hood": "Camera: hood"
+  "hud.camera.hood": "Camera: hood",
+  "hud.horn": "Horn"
 }

@@ -25,6 +25,8 @@ namespace Wayfinder.Core
         public const string GroundLit = "Wayfinder/GroundLit";
         /// <summary>Phase H1 procedural sky dome (AtmosphericSkyView, LEVEL 5+).</summary>
         public const string Sky = "Wayfinder/Sky";
+        /// <summary>Phase H3 animated water (WaterSurfaceView, LEVEL 5+).</summary>
+        public const string Water = "Wayfinder/Water";
 
         // ---- URP / built-in shaders reached only by name ---------------------------
         public const string UrpUnlit = "Universal Render Pipeline/Unlit";
@@ -42,6 +44,7 @@ namespace Wayfinder.Core
             InstancedLit,
             GroundLit,
             Sky,
+            Water,
             UrpUnlit,
             UrpSimpleLit,
             UrpLit,

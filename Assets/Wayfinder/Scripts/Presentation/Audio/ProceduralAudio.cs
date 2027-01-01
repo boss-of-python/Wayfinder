@@ -362,6 +362,42 @@ namespace Wayfinder.Presentation
             FromSamples(AudioClipSlots.ContractComplete, TriadSamples(seconds));
 
         /// <summary>
+        /// Warm dual-tone air horn for the <c>horn</c> slot (Phase H3): two slightly detuned reed tones (a fifth
+        /// apart) through a fast attack and a slow release, with a breathy noise floor so it reads as air rather
+        /// than as a pair of sine waves. <paramref name="seconds"/> is the length the player holds the button.
+        /// </summary>
+        public static float[] HornSamples(float seconds = 0.6f)
+        {
+            int n = Mathf.RoundToInt(SampleRate * Mathf.Max(0.1f, seconds));
+            var data = new float[n];
+            float[] reeds = { 392.00f, 466.16f };   // G4 + Bb4: a major third, which is what an air horn sounds like
+            var random = new System.Random(8123);
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SampleRate;
+                // 12 ms attack, then a slow exponential release that ends the clip rather than cutting it.
+                float attack = Mathf.Clamp01(t / 0.012f);
+                float release = Mathf.Clamp01((n - i) / (SampleRate * 0.12f));
+                float envelope = attack * release;
+                float tone = 0f;
+                for (int r = 0; r < reeds.Length; r++)
+                {
+                    tone += Mathf.Sin(2f * Mathf.PI * reeds[r] * t)
+                            + 0.22f * Mathf.Sin(2f * Mathf.PI * reeds[r] * 2f * t)
+                            + 0.08f * Mathf.Sin(2f * Mathf.PI * reeds[r] * 3f * t);
+                }
+                float breath = (float)(random.NextDouble() * 2.0 - 1.0) * 0.06f;
+                data[i] = envelope * (0.42f * tone / reeds.Length + breath);
+            }
+            NormalisePeak(data, 0.7f);
+            return data;
+        }
+
+        /// <summary>Air horn as a one-shot clip.</summary>
+        public static AudioClip AirHorn(float seconds = 0.6f) =>
+            FromSamples(AudioClipSlots.Horn, HornSamples(seconds));
+
+        /// <summary>
         /// Seam-matched loop crossfade. The last <paramref name="fadeSamples"/> samples are mixed into
         /// the head and the array is shortened by that amount, so the resulting clip's end runs
         /// continuously into its own start. The fade starts on the zero crossing nearest the intended
