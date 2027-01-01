@@ -77,8 +77,10 @@ Verified headless: 28 `NextGenAtmosphereTests` assert the elevation curve and
 colour ladder, weather grading, star and cloud rules, the fill/dry hysteresis and
 frame clamping, the slope gate, ripple gating, the wrap box and hash determinism,
 plus the LEVEL 0 contract (nothing above zero below LEVEL 5/6) and the pinning of
-both shaders. **Rendered look unverified** — same standing rule as every other
-visual: no claim about how it looks until a Moto G45 capture (KI-072).
+both shaders. Both shaders also compile in a real Unity `6000.3.26f1` cloud build,
+which built the dev APK with **0 shader errors**. **Rendered look unverified** —
+same standing rule as every other visual: no claim about how it looks, or what it
+costs, until a Moto G45 capture (KI-072).
 
 ## Deviations from the sheet (and why)
 

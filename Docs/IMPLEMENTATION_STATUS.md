@@ -2225,7 +2225,11 @@ weather and spray, and steps the puddle integral in `Update`. `Wayfinder/Sky` is
 Gates: headless **649/649** (+28, `NextGenAtmosphereTests`), `unity_type_check` OK over all 10 assemblies,
 `monobehaviour_lifecycle_check` clean (both new views create their materials in `Awake`, never in a field
 initialiser), `release_readiness.py --check` OK.
-**Unverified:** no frame of this has been rendered — the elevation curve, the slope gate and the wrap box are
-proven by tests, but the look needs a Moto G45 capture (KI-072), and the two new shaders have not yet been
-compiled by Unity's shader compiler (KI-057 applies to them too).
+**Compiled by a real editor, not just by stubs:** the first cloud build of this branch (run `53147091120`,
+Unity `6000.3.26f1`) compiled `WayfinderSky.shader` and the modified `Wayfinder/GroundLit.shader` with **0 shader
+errors**, ran `ProjectSetup.Setup` cleanly and produced a 64 161 209-byte `Wayfinder-dev.apk`. That closes the
+KI-057 question for these two shaders specifically.
+**Still unverified (KI-072):** no frame of this has been rendered and nothing has been timed — the elevation
+curve, the slope gate and the wrap box are proven by tests, and the HLSL is proven by the build, but the look and
+the cost need a Moto G45 capture. No claim about either is made here.
 
