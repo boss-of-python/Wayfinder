@@ -81,6 +81,24 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
   Nothing in this repository claims a screenshot, a frame rate or a device measurement that does
   not exist.
 
+## Ground textures in one tap (Phase H5)
+
+The eight LEVEL 2+ ground surfaces are the one art asset this repository cannot fetch by itself: the
+development sandbox has no route to `api.polyhaven.com` or `dl.polyhaven.org`, and nothing here ships a
+hash that was not produced by a real download. So the fetch lives on a runner that does have the route.
+
+`Actions → Fetch CC0 Ground Textures → Run workflow` (`.github/workflows/Fetch-CC0-Textures.yaml`, manual
+only) runs `Tools/Art/populate_polyhaven_1k.py`: it matches one **CC0 1.0** Poly Haven asset per surface
+from the live catalogue, takes only the 1K `Diffuse` and `nor_gl` maps (a `nor_dx` map or anything above
+1024 px is refused — it would light the ground inside out), downloads, pins each **SHA-256** into
+`Tools/Art/cc0_texture_sources.json`, installs into `Assets/Wayfinder/Resources/Textures/Ground/`, upserts
+`Docs/ASSET_MANIFEST.csv`, re-runs four gates and opens a PR on `m5/polyhaven-1k-textures`.
+
+`Tools/Art/cc0_texture_sources.json` is still `"entries": []`, so **no texture is claimed to exist yet**,
+and **LEVEL 0–1 stay untextured by design** (`GroundTextureRules.FirstLevelThatMayBind = 2`) — the baseline
+captures that the mobile budget relies on cannot move. Nobody has looked at these maps in a running build;
+the look of the ground at LEVEL 2+ stays `Open (Owner / Device Gate)` under KI-050/KI-074.
+
 ## Two build artifacts: Android phone and Windows laptop (Phase H4)
 
 One repository, one game, two tuned builds. The workflow

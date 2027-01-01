@@ -527,14 +527,19 @@ namespace Wayfinder.Platform
             // A1: the heightfield mesh is built for this chunk alone, so nothing else will ever free it.
             // Destroying only the GameObject leaked one mesh per chunk crossing.
             var filter = go.GetComponent<MeshFilter>();
-            if (filter != null && filter.sharedMesh != null) DestroyObject(filter.sharedMesh);
+            if (filter != null && filter.sharedMesh != null) ReleaseUnityObject(filter.sharedMesh);
 
             // A1: DestroyImmediate in play mode stalls the frame and is not safe during physics callbacks.
             if (Application.isPlaying) Destroy(go);
             else DestroyImmediate(go);
         }
 
-        static void DestroyObject(UnityEngine.Object target)
+        /// <summary>
+        /// Frees a Unity object with the right call for the current mode. Named <c>ReleaseUnityObject</c> and not
+        /// <c>DestroyObject</c> because <c>Object.DestroyObject</c> is an inherited member: the old name shadowed
+        /// it and every real Unity compile emitted CS0108 (Phase H5 warning cleanup).
+        /// </summary>
+        static void ReleaseUnityObject(UnityEngine.Object target)
         {
             if (target == null) return;
             if (Application.isPlaying) Destroy(target);

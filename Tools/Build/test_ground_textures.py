@@ -5,8 +5,10 @@ Both are pure standard library, so everything here is synthetic: real PNG/JPEG h
 and a ``file://`` URL standing in for the CC0 pack host this sandbox cannot reach.
 """
 
+import contextlib
 import csv
 import hashlib
+import io
 import json
 import os
 import struct
@@ -21,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "Tools", "Art"))
 
 import check_ground_textures as gate  # noqa: E402
 import fetch_cc0_textures as fetcher  # noqa: E402
+import populate_polyhaven_1k as populate  # noqa: E402
 
 
 def png_bytes(width, height):
@@ -277,3 +280,158 @@ class TextureFetchHelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------------------- Poly Haven planner
+#
+# The Poly Haven API is unreachable from the development sandbox, so the planner is tested against a synthetic
+# fixture shaped exactly like the two live endpoints. The fixture is generated here (never downloaded) and
+# covers every ground surface, a decoy that only offers `nor_dx`, a decoy that only offers 2K, and a decoy that
+# is the wrong licence — the three ways a live catalogue can hand you a file you must not ship.
+
+
+def polyhaven_fixture(material_ids=None):
+    ids = material_ids or gate.ground_material_ids()
+    assets, files = {}, {}
+    for material_id in ids:
+        asset_id = material_id.replace("_", "")
+        name = material_id.replace("_", " ").title()
+        assets[asset_id] = {"name": name, "type": "texture", "license": "CC0",
+                            "category": "terrain", "tags": [material_id.split("_")[0], "seamless"],
+                            "authors": ["Synthetic Author"]}
+        files[asset_id] = {
+            "Diffuse": {"1k": {"url": f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{asset_id}/{asset_id}_diff_1k.jpg",
+                               "size": 1024}},
+            "nor_gl": {"1k": {"url": f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{asset_id}/{asset_id}_nor_gl_1k.jpg",
+                              "size": 1024}},
+            "Rough": {"1k": {"url": f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{asset_id}/{asset_id}_rough_1k.jpg",
+                             "size": 1024}},
+        }
+    return {"assets": assets, "files": files}
+
+
+class PolyHavenPlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wd-polyhaven-")
+        self.ids = gate.ground_material_ids()
+
+    def plan(self, documents=None, material_ids=None):
+        return populate.build_entries(documents or polyhaven_fixture(self.ids), material_ids or self.ids)
+
+    def test_all_eight_surfaces_get_a_diffuse_and_an_opengl_normal(self):
+        plan = self.plan()
+        self.assertEqual([], plan["unmatched"])
+        self.assertEqual([], plan["refused"])
+        slots = sorted(entry["slot"] for entry in plan["entries"])
+        expected = sorted(f"{material_id}_{suffix}" for material_id in self.ids
+                          for suffix in ("albedo", "normal"))
+        self.assertEqual(expected, slots)
+        for entry in plan["entries"]:
+            self.assertEqual("CC0 1.0", entry["license"])
+            self.assertTrue(entry["enabled"])
+            self.assertEqual("1k", entry["resolution"])
+            self.assertIn("_nor_gl_1k" if entry["slot"].endswith("_normal") else "_diff_1k", entry["url"])
+            self.assertEqual("", entry["sha256"], "the hash is pinned by the fetch step, never guessed")
+
+    def test_a_directx_normal_map_is_refused(self):
+        documents = polyhaven_fixture(self.ids)
+        for material_id, asset_id in ((i, i.replace("_", "")) for i in self.ids):
+            documents["files"][asset_id]["nor_gl"] = {}
+            documents["files"][asset_id]["nor_dx"] = documents["files"][asset_id].pop("nor_gl", None) or {}
+            documents["files"][asset_id]["nor_dx"] = {
+                "1k": {"url": f"https://dl.polyhaven.org/{asset_id}_nor_dx_1k.jpg", "size": 1024}}
+            break
+        plan = self.plan(documents)
+        self.assertEqual(1, len(plan["refused"]))
+        self.assertIn("nor_gl", plan["refused"][0])
+        for entry in plan["entries"]:
+            self.assertNotIn("nor_dx", entry["url"])
+
+    def test_a_2k_only_asset_is_refused_rather_than_downscaled_silently(self):
+        documents = polyhaven_fixture(self.ids)
+        first = self.ids[0].replace("_", "")
+        documents["files"][first]["Diffuse"] = {"2k": {"url": "https://dl.polyhaven.org/2k_diff.jpg", "size": 2048}}
+        plan = self.plan(documents)
+        self.assertEqual(1, len(plan["refused"]))
+        self.assertIn("1K Diffuse", plan["refused"][0])
+
+    def test_a_map_that_declares_more_than_1024_pixels_is_refused(self):
+        documents = polyhaven_fixture(self.ids)
+        first = self.ids[0].replace("_", "")
+        documents["files"][first]["Diffuse"] = {
+            "1k": {"url": "https://dl.polyhaven.org/oversized_1k.jpg", "width": 2048, "height": 2048}}
+        with self.assertRaises(populate.PopulateError_) as caught:
+            self.plan(documents)
+        self.assertIn("1024", str(caught.exception))
+
+    def test_a_non_cc0_asset_is_refused(self):
+        documents = polyhaven_fixture(self.ids)
+        first = self.ids[0].replace("_", "")
+        documents["assets"][first]["license"] = "CC-BY 4.0"
+        plan = self.plan(documents)
+        self.assertEqual(1, len(plan["refused"]))
+        self.assertIn("CC-BY 4.0", plan["refused"][0])
+        self.assertNotIn(first, " ".join(entry["url"] for entry in plan["entries"]
+                                         if entry["slot"].startswith(self.ids[0] + "_")))
+
+    def test_a_wall_or_carpet_asset_cannot_win_a_ground_slot(self):
+        documents = polyhaven_fixture(self.ids)
+        documents["assets"]["carpet_wool"] = {"name": "Carpet Wool", "type": "texture", "license": "CC0",
+                                              "category": "indoor", "tags": ["carpet", "seamless", "fabric"]}
+        plan = self.plan(documents)
+        names = " ".join(entry["polyhavenAsset"] for entry in plan["entries"])
+        self.assertNotIn("carpet_wool", names)
+
+    def test_a_refused_surface_does_not_block_the_others(self):
+        documents = polyhaven_fixture(self.ids)
+        first = self.ids[0].replace("_", "")
+        documents["files"][first] = {"Diffuse": {}, "nor_gl": {}}
+        plan = self.plan(documents)
+        self.assertEqual(1, len(plan["refused"]))
+        self.assertEqual((len(self.ids) - 1) * 2, len(plan["entries"]))
+
+    def test_the_plan_is_deterministic(self):
+        first = self.plan()
+        second = self.plan()
+        self.assertEqual([e["slot"] for e in first["entries"]], [e["slot"] for e in second["entries"]])
+        self.assertEqual([e["polyhavenAsset"] for e in first["entries"]],
+                         [e["polyhavenAsset"] for e in second["entries"]])
+
+    def test_the_dry_run_fixture_mode_writes_nothing_and_touches_no_network(self):
+        fixture = os.path.join(self.tmp, "polyhaven-fixture.json")
+        with open(fixture, "w", encoding="utf-8") as handle:
+            json.dump(polyhaven_fixture(self.ids), handle)
+
+        def exploding(*_args, **_kwargs):
+            raise AssertionError("the dry run must not open a socket")
+
+        original = populate.http_json
+        original_sources = populate.SOURCES
+        populate.http_json = exploding
+        try:
+            sources = os.path.join(self.tmp, "cc0_texture_sources.json")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                status = populate.main(["--dry-run-fixture", fixture, "--sources", sources])
+            self.assertIn("dry run:", printed.getvalue(), "the plan is printed, not written")
+            self.assertEqual(0, status)
+            self.assertFalse(os.path.exists(sources), "a dry run must not write the source list")
+        finally:
+            populate.http_json = original
+            populate.SOURCES = original_sources
+
+    def test_the_source_list_the_fetcher_reads_is_the_one_this_writes(self):
+        plan = self.plan()
+        path = os.path.join(self.tmp, "cc0_texture_sources.json")
+        populate.write_sources(plan["entries"], path)
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        self.assertEqual(len(plan["entries"]), len(data["entries"]))
+        # The fetcher's own validator must accept every planned entry before a byte is downloaded.
+        for entry in data["entries"]:
+            fetcher.validate(entry)
+
+    def test_unpopulated_slots_stay_honest(self):
+        # The shipped list is still empty: nothing claims a texture that was never downloaded.
+        with open(populate.SOURCES, "r", encoding="utf-8") as handle:
+            shipped = json.load(handle)
+        self.assertEqual([], shipped.get("entries", []))
