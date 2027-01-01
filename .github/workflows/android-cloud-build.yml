@@ -296,6 +296,38 @@ jobs:
             fi
           } >> error_logs/apk-build-errors.log
 
+      # KI-039 lineage, Phase H4: the run's own artifacts are not reachable from every environment (the
+      # blob-storage URLs are blocked in some sandboxes), but annotations always are. Turn the downloaded
+      # log's first real errors into annotations, so a failure is readable from the Checks API alone.
+      - name: Annotate the downloaded log's errors (annotations outlive the artifacts)
+        if: always()
+        continue-on-error: true
+        run: |
+          log=error_logs/unity-job-log.txt
+          if [ ! -s "$log" ]; then
+            echo "::warning title=Unity log unavailable::No job log was downloaded; annotations carry nothing."
+            exit 0
+          fi
+          emitted=0
+          # Compile errors first: they name a file and a line, so they render in the diff.
+          grep -aoE '(Assets|Packages|Library|ProjectSettings)/[^():]+\.cs\([0-9]+,[0-9]+\): (error|warning) CS[0-9]+: .{0,200}' "$log" \
+            | sort -u | head -30 | while IFS= read -r hit; do
+                file=${hit%%(*}
+                rest=${hit#*(}
+                line=${rest%%,*}
+                message=${hit#*: }
+                echo "::error file=$file,line=$line::$(echo "$message" | cut -c1-600)"
+              done
+          grep -acE 'error CS[0-9]+:' "$log" >/dev/null 2>&1 || true
+          # Then the editor-level failures that are not compiler errors (an exception thrown by an
+          # -executeMethod entry point lands here, and is what usually explains a failed Setup step).
+          grep -aE 'Exception:|Build failed with exit code|Aborting batchmode|Scripts have compiler errors|ExecuteMethodException|NullReferenceException|InvalidOperationException' "$log" \
+            | grep -avE '^\s*$' | head -12 | while IFS= read -r line; do
+                echo "::error title=Unity failure::$(echo "$line" | cut -c1-900)"
+                emitted=1
+              done
+          echo "Annotated from $(wc -l < "$log") log lines."
+
       - name: Upload the APK error logs (raw job log plus diagnostic report)
         if: always()
         continue-on-error: true
