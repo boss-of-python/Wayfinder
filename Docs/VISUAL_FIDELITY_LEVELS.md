@@ -82,6 +82,21 @@ which built the dev APK with **0 shader errors**. **Rendered look unverified** �
 same standing rule as every other visual: no claim about how it looks, or what it
 costs, until a Moto G45 capture (KI-072).
 
+## Phase H2 — vehicle weight, lamps and the camera suite (2026-12-27)
+
+| LEVEL | What changed | Where the logic lives |
+|---|---|---|
+| 5+ | **Weight transfer.** The chassis mesh (never the Rigidbody) squats under throttle (≤ +5.5°), dives under braking (≤ −4.5°), rolls with real lateral load (≤ ±6.5°, zero at a standstill) and trembles at idle at 23 Hz, fading to nothing by 10 km/h. Springs, not lerps, so a step input overshoots and settles; a 2H/4H/4L change delivers a decaying kick (low range kicks hardest). Wheel meshes already sync from `WheelCollider.GetWorldPose`, so the suspension visibly travels over ruts | `VehicleVisualDynamicsRules` (engine-free), `VehicleVisualDynamicsView` |
+| 4+ | **Reactive lamps.** Tail 0.25 at dusk/night, 1.0 braking; reverse 1.0 in reverse only; hazards 1.5 Hz when engine condition < 0.30 or the winch is pulling; headlights on for dusk/storm/manual. Emissive quads are tinted through a `MaterialPropertyBlock` — no material is ever mutated | `VehicleEffectsRules`, `VehicleEffectsView` |
+| 4+ | **Load-driven exhaust.** A 32-puff pooled instanced plume whose rate follows throttle × revs, not a timer: a cold highland idle breathes pale vapour, a damaged engine makes dark diesel smoke that hangs longer | `VehicleEffectsRules.Exhaust`, `VehicleEffectsView` |
+| 7+ | Headlights additionally light the volumetric cone (`BeamsOn`; the cones are the LEVEL 7 `Wayfinder/SoftCone` path) | `VehicleEffectsRules.BeamMinimumLevel`, `VolumetricConeView` |
+
+**Cameras** (any level — this is feel, not a visual effect): `C` or the HUD button cycles
+*Chase dynamic* (the shipped 5.8 m / 2.4 m / 60°) → *Close cinematic* (3.4 m, 1.35 m, biased down) →
+*Hood/bonnet* (mounted 0.35 m forward of the origin, riding the chassis). The speed-FOV curve is now
+60° → 72° and flat under reduced motion or photo mode; the spring arm only ever shortens and never
+comes closer than 1.2 m; impact shake decays in ~0.3 s and is zero with reduced motion.
+
 ## Deviations from the sheet (and why)
 
 1. **No global dusk/night.** Prompts 4/6/7/10 stack dusk → rain → night →

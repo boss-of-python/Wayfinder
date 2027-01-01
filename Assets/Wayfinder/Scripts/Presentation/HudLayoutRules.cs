@@ -197,6 +197,35 @@ namespace Wayfinder.Presentation
         /// <summary>Largest line count the status block will size itself for.</summary>
         public const int MaximumStatusLines = 9;
 
+        /// <summary>Left edge of the camera toggle (Phase H2), as a fraction of the safe area.</summary>
+        public const float CameraToggleMinX = 0.84f;
+        /// <summary>Bottom edge of the camera toggle; it sits under the rescue button.</summary>
+        public const float CameraToggleMinY = 0.70f;
+        /// <summary>Right edge of the camera toggle.</summary>
+        public const float CameraToggleMaxX = 0.98f;
+        /// <summary>Top edge of the camera toggle.</summary>
+        public const float CameraToggleMaxY = 0.78f;
+
+        /// <summary>
+        /// The camera toggle's rect inside a safe area (Phase H2). Anchored like the rest of the right stack, then
+        /// clamped so a notched, short or odd-aspect screen still has a tappable button that cannot leave the safe
+        /// area — the same contract every other box in this file keeps.
+        /// </summary>
+        public static HudRect CameraToggle(HudRect safe)
+        {
+            if (safe.IsEmpty) return new HudRect(0f, 0f, 0f, 0f);
+            float minX = safe.MinX + safe.Width * CameraToggleMinX;
+            float maxX = safe.MinX + safe.Width * CameraToggleMaxX;
+            float minY = safe.MinY + safe.Height * CameraToggleMinY;
+            float maxY = safe.MinY + safe.Height * CameraToggleMaxY;
+            // Clamp inside the safe rect (never outside it, whatever the insets did to it).
+            minX = Clamp(minX, safe.MinX, safe.MaxX);
+            maxX = Clamp(maxX, safe.MinX, safe.MaxX);
+            minY = Clamp(minY, safe.MinY, safe.MaxY);
+            maxY = Clamp(maxY, safe.MinY, safe.MaxY);
+            return new HudRect(minX, minY, maxX, maxY);
+        }
+
         static float Clamp(float value, float min, float max) => value < min ? min : (value > max ? max : value);
         static float Clamp01(float value) => Clamp(value, 0f, 1f);
 

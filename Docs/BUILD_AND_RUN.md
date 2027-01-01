@@ -270,6 +270,7 @@ git push
 2. Press Play. Implemented prototype flow: `Bootstrap → Title → Open proving ground → Driving`.
    Campaign/New Expedition/Continue/Garage integration remains unfinished.
 3. Prototype controls: **WASD/arrows** drive, **mouse movement/right stick** camera,
+   **C** cycles the three curated cameras (Chase → Cinematic → Hood; the HUD's camera button does the same),
    **Space** handbrake, **Esc/start** pause; on-screen touch steering/pedals, reset and Title.
    Hold brake while stationary to select reverse; throttle brakes in reverse.
    Mission interaction/map/recovery-menu wiring is not part of this prototype.

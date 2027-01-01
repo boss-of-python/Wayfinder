@@ -215,6 +215,28 @@ namespace Wayfinder.Simulation
         /// <summary>Last commanded throttle (0..1) this frame, for the engine note.</summary>
         public float LastThrottle => _throttleCommand;
 
+        /// <summary>Last commanded brake (0..1) this frame — the visual dive's input (Phase H2).</summary>
+        public float LastBrake => _brakeCommand;
+
+        /// <summary>Last commanded steering (−1..1) this frame — the visual roll's input (Phase H2).</summary>
+        public float LastSteer => _steerCommand;
+
+        /// <summary>True while the engine is turning; the idle tremor and the lamps key off it.</summary>
+        public bool EngineOn => _engineOn;
+
+        /// <summary>
+        /// Signed forward speed in km/h: negative while reversing. <see cref="SpeedKph"/> is a magnitude, so it
+        /// cannot say which way the rig is going — the reverse lamps need to know (Phase H2).
+        /// </summary>
+        public float ForwardSpeedKph =>
+            _rb != null ? Vector3.Dot(_rb.linearVelocity, transform.forward) * 3.6f : 0f;
+
+        /// <summary>Dry + fuel + cargo mass: what the visual springs are tuned against (Phase H2).</summary>
+        public float TotalMassKg => ResolveStats().TotalMassKg;
+
+        /// <summary>Engine health 0..1 (the damage model keeps it as 0..100).</summary>
+        public float EngineCondition01 => MathUtil.Clamp01(_damage.EngineCondition / 100f);
+
         /// <summary>Deepest suspension compression across the four wheels, normalised 0..1.</summary>
         public float SuspensionCompression01
         {

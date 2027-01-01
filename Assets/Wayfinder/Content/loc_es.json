@@ -219,5 +219,8 @@
   "title.delete": "Borrar",
   "title.delete_confirm": "¿Borrar?",
   "title.replace_save": "¿Reemplazar partida?",
-  "title.slot.delete_done": "Ranura {0} borrada"
+  "title.slot.delete_done": "Ranura {0} borrada",
+  "hud.camera.chase": "Cámara: persecución",
+  "hud.camera.cinematic": "Cámara: cinemática",
+  "hud.camera.hood": "Cámara: capó"
 }
