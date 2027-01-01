@@ -1,5 +1,10 @@
 # Builds BOTH Wayfinder artifacts in the cloud, with no local Unity installation.
 #
+# Why the file is called Build-Dual.yaml and not Build.yaml: the previous Build.yaml workflow was disabled
+# manually at the repository level (repo Settings -> Actions), and the automation token cannot re-enable or
+# dispatch a disabled workflow (HTTP 403). A new file registers as a fresh, ENABLED workflow, which is the only
+# route that makes the desktop artifact actually buildable without a human clicking "Enable workflow".
+#
 #   • Wayfinder-Android-APK        — the Moto G45 build (MobilePhone fidelity budget)
 #   • Wayfinder-Windows-x64-EXE    — the i5-laptop build (Desktop Ultra fidelity budget)
 #

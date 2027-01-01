@@ -2345,7 +2345,7 @@ and gamepad driving never went through them.
 **The second artifact.** `BuildCommands.BuildWindowsDesktop` builds `Builds/Windows/Wayfinder.exe` for
 `StandaloneWindows64` with `NamedBuildTarget.Standalone` + **Mono2x** (a Linux runner can cross-compile
 that; IL2CPP for Windows would need an MSVC host), adding `WAYFINDER_DESKTOP_ULTRA` to the Standalone
-defines for the duration of the build and restoring them in a `finally`. `.github/workflows/Build.yaml` is
+defines for the duration of the build and restoring them in a `finally`. `.github/workflows/Build-Dual.yaml` is
 now **Build Android APK & Windows EXE**: `apk` and `windows_exe` run in parallel on `ubuntu-24.04` with
 distinct Unity caches (`Library-Android-…` / `Library-Windows-…`) and distinct artifacts
 (`Wayfinder-Android-APK` / `Wayfinder-Windows-x64-EXE`, the latter the whole player folder), and a

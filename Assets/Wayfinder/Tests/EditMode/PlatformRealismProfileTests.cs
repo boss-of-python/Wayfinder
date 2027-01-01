@@ -473,7 +473,7 @@ namespace Wayfinder.Tests
             StringAssert.Contains("EditorFailureLog.Run", commands);
             StringAssert.Contains("IsBuildTargetSupported", commands);
 
-            string workflow = ReadProjectFile(".github", "workflows", "Build.yaml");
+            string workflow = ReadProjectFile(".github", "workflows", "Build-Dual.yaml");
             StringAssert.Contains("windows_exe", workflow);
             StringAssert.Contains("Wayfinder.Editor.BuildCommands.BuildWindowsDesktop", workflow);
             StringAssert.Contains("Wayfinder-Windows-x64-EXE", workflow);
