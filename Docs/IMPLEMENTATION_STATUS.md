@@ -2183,3 +2183,49 @@ Gates: headless **621/621** (+7), `validate_content.py` 0 errors / 0 warnings, `
 **Still open and now documented rather than claimed fixed:** a relic has no distinct world prop, so it is
 found by the sensor and the field prompt rather than seen; and these positions are layout anchors until the
 M3 pipeline re-places them (KI-008).
+
+## 2026-12-27 (32) — Phase H1: the atmosphere pass (sky dome, standing water, floating matter)
+
+The first phase of the Next-Gen Realism Suite replaced the three places where the visual ladder leaned on a
+stock Unity object that could not express what the level asked for. Each replacement is a pair: an
+engine-free rules class the tests can drive to the edge, and a thin view that publishes numbers.
+
+**Sky (LEVEL 5+).** `Skybox/Procedural` has one homogeneous medium, no cloud, no stars and no way to grade a
+biome. `AtmosphericSkyRules` now keys the whole dome on sun elevation instead of a clock: deep night below
+−12°, astronomical twilight to −2°, the golden band at the horizon, full day above 20°, interpolated between
+four anchor sets — so dawn and dusk share a palette, and a storm darkens noon *without moving the sun*
+(asserted). Stars need two conditions at once (a sun below the horizon *and* a sky clearer than overcast);
+cloud coverage/speed/density rise with the weather enum; the Mie halo peaks with the sun near the horizon.
+`AtmosphericSkyView` owns the material, hands whatever skybox it took over back when the level drops, and
+rebakes the PMREM through `DynamicGI.UpdateEnvironment()` on a 20 s budget (and only when the sun has actually
+moved 0.1 % of a day), so realtime reflections sample the dome instead of a flat Trilight ambient.
+
+**Standing water (LEVEL 6+).** LEVEL 5's wetness was a constant from the profile, so the ground went from dry
+to soaked in one frame and never dried. `PuddleWetnessRules` integrates depth and a ripple envelope with the
+hysteresis that makes weather read as weather: fill rises 0.55/s in rain and 1.10/s in a storm, dries at
+0.055/s, ripples only while rain is falling and only once there is water to ripple, and a 30 s hitch integrates
+as one clamped 0.25 s step rather than teleporting the world to flooded. `Wayfinder/GroundLit` gained the
+matching slope gate (`normal.y` 0.92→0.98 smoothstep), so water pools in low flat ground and refuses cliffs,
+walls and roofs.
+
+**Floating matter (LEVEL 6+).** `AtmosphereMoteRules` caps the field at 96 instances, allocates nothing at
+runtime and wraps every mote inside an 18 m box around the camera — a mote that leaves one face re-enters the
+opposite one with the same velocity, so there are no respawns and no pops. Profiles are biome- and
+weather-aware: fireflies only when the sun is at or below 4°, pollen by day, canyon grit when the wind blows,
+highland flakes when it snows, sodium haze in the city, and *nothing* in rain or storms because the streak
+field already owns that look. Positions and phases come from `AtmosphereMoteRules.Hash01`, so a frozen capture
+is reproducible across sessions.
+
+Wiring: the driver creates and configures both views with the existing weather view, delegates the skybox at
+LEVEL 5+ in `ApplySkyEnvironment` (restoring the LEVEL 3–4 path when the level drops), draws motes alongside
+weather and spray, and steps the puddle integral in `Update`. `Wayfinder/Sky` is pinned in
+`RuntimeShaderCatalog.Pinned` with the other five, which is what `ProjectSetup` writes into
+`m_AlwaysIncludedShaders`.
+
+Gates: headless **649/649** (+28, `NextGenAtmosphereTests`), `unity_type_check` OK over all 10 assemblies,
+`monobehaviour_lifecycle_check` clean (both new views create their materials in `Awake`, never in a field
+initialiser), `release_readiness.py --check` OK.
+**Unverified:** no frame of this has been rendered — the elevation curve, the slope gate and the wrap box are
+proven by tests, but the look needs a Moto G45 capture (KI-072), and the two new shaders have not yet been
+compiled by Unity's shader compiler (KI-057 applies to them too).
+

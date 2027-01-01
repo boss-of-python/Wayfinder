@@ -60,6 +60,26 @@ still unmeasured (KI-050).
 | 9 Weather and speed | 8 | `[light rain, or dust, snow, leaves]` → rain/dust/snow streaks (3000 High / 1400 Balanced, biome-matched), wheel spray per surface, motion-blur weight rule (car + far stay sharp), camera lag + tiny high-speed shake honouring reduced-motion | `WeatherRules` picks the mode from `WorldHydrology.NearestBiome`; `WeatherStreaks.shader` wraps each streak inside the camera-centred box **in the vertex shader** (instance matrices written once, drift/fall advance per frame — no ISS-008 teleport); `WheelSprayView` recycles 48/24 motes per wheel. Rules/emission/pool **verified headless**; shader + look unverified (KI-051/KI-057), custom motion-blur reprojection still open |
 | 10 Color grading | 9 | ACES, exposure −0.35 stops for the hero, teal shadows / amber highlights, saturation ×0.92, vignette, per-frame grain seed, corner chromatic aberration — one final Volume pass — plus a per-LEVEL frame-rate table | `SplitToneGrade` feeds URP's native `ShadowsMidtonesHighlights` (HDRP's `SplitToning` has no URP equivalent), so LEVEL 9 grades the three luminance bands separately; `FidelityBenchmark` + `VisualFidelityBenchmark` walk LEVEL 0-9 (120 frames, 20 warm-up discarded) and write JSON/CSV with average, 1% and 0.1% low. Rules/statistics **verified headless**; the rendered look and every FPS number are still unmeasured (KI-050/KI-057) |
 
+## Phase H1 — the atmosphere pass (2026-12-27)
+
+The Next-Gen Realism Suite's first phase replaced three of the ladder's weakest
+approximations. All three are additive: every shader global they publish is
+exactly zero below the level that owns them, so LEVEL 0 stays pixel-identical and
+the tiers keep their budgets.
+
+| LEVEL | What changed | Where the logic lives |
+|---|---|---|
+| 5+ | **Sky dome.** `Skybox/Procedural` (one homogeneous medium, no cloud, no stars) is replaced by `Wayfinder/Sky` once the ladder reaches LEVEL 5: an elevation-keyed Rayleigh/Mie gradient, a four-octave cloud plane that scrolls with the weather, a star field that needs both night and a clear sky, and a horizon colour each biome leans (dust-warm canyon, cold highlands, humid wetlands). The sun is a pure function of normalized time of day, so dawn and dusk share the golden band. `AtmosphericSkyView` publishes the globals and owns the material's lifetime; at LEVEL 3–4 the stock procedural skybox still runs, and at LEVEL 0 the captured original comes back | `AtmosphericSkyRules` (engine-free: `SunElevationDeg`, `SunDirection`, `Evaluate`, `CloudCoverageFor`, `StarVisibilityFor`, `FromWeatherMode`), `AtmosphericSkyView`, `Shaders/WayfinderSky.shader` |
+| 6+ | **Standing water.** LEVEL 5 keeps the static "it has just rained" wetness; LEVEL 6 adds the integral: depth rises ~10× faster than it dries when rain stops (the hysteresis that makes a shower linger), ripples exist only while rain is falling, and the ground shader refuses water on any surface whose normal is more tilted than 0.92, so cliffs and roofs never turn into mirrors | `PuddleWetnessRules` (`Step`, `PuddleMask`, `SmoothnessFor`, `WetDarkenFor`), `_WayfinderPuddleFill` / `_WayfinderRippleIntensity` consumed by `Wayfinder/GroundLit` |
+| 6+ | **Floating matter.** A hard-capped 96-instance pool of pollen, fireflies, canyon grit, highland flakes and city haze, recycled by wrapping inside an 18 m box around the camera — nothing is spawned or destroyed at runtime, and the profile re-checks once a second so dusk arrives without a frame hiccup. Fireflies need a sun at or below 4°; heavy rain has no floating matter at all | `AtmosphereMoteRules` (pool, wrap box, `Hash01`, `For`, `CountFor`), `AtmosphereMotesView` |
+
+Verified headless: 28 `NextGenAtmosphereTests` assert the elevation curve and
+colour ladder, weather grading, star and cloud rules, the fill/dry hysteresis and
+frame clamping, the slope gate, ripple gating, the wrap box and hash determinism,
+plus the LEVEL 0 contract (nothing above zero below LEVEL 5/6) and the pinning of
+both shaders. **Rendered look unverified** — same standing rule as every other
+visual: no claim about how it looks until a Moto G45 capture (KI-072).
+
 ## Deviations from the sheet (and why)
 
 1. **No global dusk/night.** Prompts 4/6/7/10 stack dusk → rain → night →
