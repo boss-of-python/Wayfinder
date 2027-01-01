@@ -343,6 +343,18 @@ class BuildWorkflowTests(unittest.TestCase):
                 self.assertIn("report_unity_failure.sh", commands,
                               "a failed build must explain itself without opening the run log")
 
+    def test_every_unity_step_is_authenticated_for_the_game_ci_cli_lookup(self):
+        # KI-077: without a token the action's CLI release lookup is rate-limited on shared runners and the
+        # job dies before Unity starts. Every Unity invocation must carry the job token.
+        for name in ("apk", "windows_exe"):
+            with self.subTest(job=name):
+                unity_steps = [s for s in _steps(self.jobs[name])
+                               if isinstance(s, dict) and str(s.get("uses", "")).startswith("game-ci/unity-builder")]
+                self.assertEqual(2, len(unity_steps), f"{name} runs Setup and the build")
+                for step in unity_steps:
+                    self.assertIn("GITHUB_TOKEN", (step.get("env") or {}),
+                                  f"{name}: '{step.get('name')}' must hand the token to game-ci")
+
     def test_the_windows_job_proves_its_own_output(self):
         steps = _steps(self.jobs["windows_exe"])
         verifier = _step_named(steps, "Verify the EXE")

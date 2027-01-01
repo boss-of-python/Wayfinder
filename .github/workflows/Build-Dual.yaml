@@ -142,6 +142,11 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # game-ci resolves its CLI release through the GitHub API before it starts Unity. Unauthenticated,
+          # that lookup is rate-limited on shared runners and the step dies with
+          # "Failed to resolve the latest game-ci CLI release: GitHub API returned 403" — which is exactly what
+          # happened to run 53173720051 (KI-077). Handing the job token to the action is the mitigation.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: Android
@@ -157,6 +162,11 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # game-ci resolves its CLI release through the GitHub API before it starts Unity. Unauthenticated,
+          # that lookup is rate-limited on shared runners and the step dies with
+          # "Failed to resolve the latest game-ci CLI release: GitHub API returned 403" — which is exactly what
+          # happened to run 53173720051 (KI-077). Handing the job token to the action is the mitigation.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: Android
@@ -273,6 +283,11 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # game-ci resolves its CLI release through the GitHub API before it starts Unity. Unauthenticated,
+          # that lookup is rate-limited on shared runners and the step dies with
+          # "Failed to resolve the latest game-ci CLI release: GitHub API returned 403" — which is exactly what
+          # happened to run 53173720051 (KI-077). Handing the job token to the action is the mitigation.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: StandaloneWindows64
@@ -287,6 +302,11 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # game-ci resolves its CLI release through the GitHub API before it starts Unity. Unauthenticated,
+          # that lookup is rate-limited on shared runners and the step dies with
+          # "Failed to resolve the latest game-ci CLI release: GitHub API returned 403" — which is exactly what
+          # happened to run 53173720051 (KI-077). Handing the job token to the action is the mitigation.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: StandaloneWindows64
