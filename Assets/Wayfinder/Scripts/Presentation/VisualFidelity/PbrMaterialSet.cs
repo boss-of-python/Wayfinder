@@ -383,6 +383,18 @@ namespace Wayfinder.Presentation
             def != null && PbrGroundShaderRules.IsGroundSurface(def.Id) ? GroundTexturePixels : WallTexturePixels;
 
         /// <summary>
+        /// Phase H4: the map size this build should bake at <paramref name="level"/>. Ground surfaces follow the
+        /// platform split (512 px on a phone, 1024 px on a desktop, 2048 px at LEVEL 8+ where the film grade can
+        /// carry it); wall surfaces are the cheap non-hero field and stay at
+        /// <see cref="WallTexturePixels"/> on both. LEVEL 0 and 1 resolve to the shipped 512 px set, so a bake
+        /// started from the baseline level is byte-identical on both platforms.
+        /// </summary>
+        public static int TexturePixelsFor(PbrMaterialDefinition def, int level) =>
+            def != null && PbrGroundShaderRules.IsGroundSurface(def.Id)
+                ? PlatformRealismProfile.GroundTexturePixels(level)
+                : WallTexturePixels;
+
+        /// <summary>
         /// How strongly a surface shows its grain, 0 (sheet ice) to 1 (loose gravel). Wet surfaces are
         /// smoothed by the water film, which is why mud and ice sit at the bottom.
         /// </summary>

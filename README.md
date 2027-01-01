@@ -81,6 +81,38 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
   Nothing in this repository claims a screenshot, a frame rate or a device measurement that does
   not exist.
 
+## Two build artifacts: Android phone and Windows laptop (Phase H4)
+
+One repository, one game, two tuned builds. The workflow
+`.github/workflows/Build.yaml` (**Build Android APK & Windows EXE**) produces both in parallel, and
+`Actions → Run workflow` lets you ask for `both`, `android` or `windows` on any dispatch.
+
+| Artifact | Machine | Fidelity budget | What you get |
+|---|---|---|---|
+| **`Wayfinder-Android-APK`** | Moto G45 | `MobilePhone` | `Wayfinder-dev.apk` — LEVEL 7 entry, 512 px ground maps, 80 m shadows (2 cascades), 96 air motes, 24 birds, 32 exhaust puffs, one chunk build a frame, touch pads visible by default |
+| **`Wayfinder-Windows-x64-EXE`** | Intel i5 laptop | `DesktopLaptop` (Desktop Ultra) | the whole `Builds/Windows/` folder — unzip and double-click `Wayfinder.exe`. LEVEL 9 entry, 1024 px ground maps (2048 px at LEVEL 8+), 180 m shadows (4 cascades), 256 motes, 48 birds, 64 puffs, two chunk builds a frame, scatter density ×2, clean desktop HUD (touch pads hidden, one Settings row brings them back) |
+
+Both builds share **every** gameplay byte: physics, driving, economy, the Q01–Q20 campaign, save
+format (`schemaVersion` 2), Trials, Atlas, tutorial and Photo Mode. The split lives in one file —
+`Assets/Wayfinder/Scripts/Presentation/VisualFidelity/PlatformRealismProfile.cs` — and is a render
+budget only: its fields are pool sizes, shadow reach, scatter density, stream budget and ground-map
+size, asserted against an allowlist so a gameplay knob cannot be added to it by accident.
+`PlatformRealismProfile.GameplayParityFingerprint()` is identical on both platforms and the tests
+prove it.
+
+**LEVEL 0 is untouched on both profiles.** `AppliedRealismBudget.ForLevel` returns the baseline
+budget at LEVEL 0 and 1, so the parity captures are identical whichever artifact they come from —
+that is the whole reason the split is gated on LEVEL rather than on the platform alone.
+
+The desktop build is made on a Linux runner with the **Mono** scripting backend (`Mono2x`):
+Mono needs no MSVC toolchain, so `ubuntu-24.04` can cross-compile a real, runnable `.exe` in the same
+job budget as the APK. IL2CPP for Windows would need a Windows host and buy no gameplay difference.
+
+**Not yet verified (state honestly):** neither artifact has been *run* from this PR's changes —
+the Windows `.exe` has never been launched on a laptop, and no frame of either build has been
+compared side by side. The budgets are budgets; the look and the frame rate are device evidence
+that does not exist yet (KI-050, KI-074, KI-075).
+
 ## Android development APK status (29 Dec 2026)
 
 **The cloud build is green.** The latest runs on `main` compile all 12 assemblies, run

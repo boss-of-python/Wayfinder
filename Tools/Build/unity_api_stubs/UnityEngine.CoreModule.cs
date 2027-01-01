@@ -663,6 +663,21 @@ namespace UnityEngine
 
     public enum DeviceType { Unknown = 0, Handheld = 1, Console = 2, Desktop = 3 }
 
+    /// <summary>
+    /// Minimal PlayerPrefs surface (Phase H4): the touch-drive override is a per-device preference, deliberately
+    /// NOT part of the save file, so the save format stays identical across the two builds.
+    /// </summary>
+    public static class PlayerPrefs
+    {
+        public static int GetInt(string key, int defaultValue = 0) => throw new NotImplementedException();
+        public static void SetInt(string key, int value) => throw new NotImplementedException();
+        public static string GetString(string key, string defaultValue = "") => throw new NotImplementedException();
+        public static void SetString(string key, string value) => throw new NotImplementedException();
+        public static bool HasKey(string key) => throw new NotImplementedException();
+        public static void DeleteKey(string key) => throw new NotImplementedException();
+        public static void Save() => throw new NotImplementedException();
+    }
+
     public static class Debug
     {
         public static void Log(object message) => throw new NotImplementedException();

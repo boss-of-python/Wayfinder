@@ -44,7 +44,8 @@ namespace Wayfinder.World
     /// <summary>
     /// Phase H3, part B: pooled ambient wildlife, engine-free and deterministic.
     ///
-    /// Twenty-four instances at most, no colliders, no physics, no allocation after construction. Three behaviours,
+    /// Twenty-four instances at most on a phone (up to <see cref="WildlifeFlock.MaxCapacity"/> when the desktop
+    /// split is active), no colliders, no physics, no allocation after construction. Three behaviours,
     /// all of them things a player can actually notice:
     /// <list type="bullet">
     /// <item><b>circling birds</b> wheel around thermal centres at a slow, constant angular speed with a gentle
@@ -60,8 +61,15 @@ namespace Wayfinder.World
     /// </summary>
     public sealed class WildlifeFlock
     {
-        /// <summary>Hard instance cap for the whole field.</summary>
+        /// <summary>Lowest LEVEL that draws any wildlife (Phase H3).</summary>
+        public const int MinimumLevel = 5;
+        /// <summary>Mobile instance cap for the whole field — the authored ceiling.</summary>
         public const int Capacity = 24;
+        /// <summary>
+        /// Largest flock any platform may field (Phase H4: 48 on a desktop). Buffers are allocated once at this
+        /// size; <see cref="CapacityLimit"/> decides how many are actually alive.
+        /// </summary>
+        public const int MaxCapacity = 48;
         /// <summary>A rig this close lifts a perched bird.</summary>
         public const float StartleProximityMeters = 22f;
         /// <summary>The horn is heard this far.</summary>
@@ -81,8 +89,22 @@ namespace Wayfinder.World
         /// <summary>Wetlands firefly cluster size.</summary>
         public const int FireflyCount = 24;
 
-        readonly WildlifeInstance[] _instances = new WildlifeInstance[Capacity];
+        readonly WildlifeInstance[] _instances = new WildlifeInstance[MaxCapacity];
         int _count;
+
+        /// <summary>
+        /// Platform pool set by the view (Phase H4): 24 on a phone, up to <see cref="MaxCapacity"/> on a
+        /// desktop. The biome's authored count is scaled by how much bigger the pool is, so a desktop fields
+        /// twice the wildlife of a phone in the same biome — never more than the pool, never less than the
+        /// authored count on the reference (mobile) pool.
+        /// </summary>
+        public int CapacityLimit
+        {
+            get => _capacityLimit;
+            set => _capacityLimit = value <= 0 ? 1 : (value > MaxCapacity ? MaxCapacity : value);
+        }
+
+        int _capacityLimit = Capacity;
         WorldBiome _biome = WorldBiome.Forest;
         bool _night;
         ulong _seed;
@@ -91,6 +113,19 @@ namespace Wayfinder.World
         public int StartledCount { get; private set; }
         public WorldBiome Biome => _biome;
         public WildlifeKind ActiveKind { get; private set; } = WildlifeKind.None;
+
+        /// <summary>
+        /// How many instances a pool of <paramref name="capacity"/> should carry: the authored count scaled by
+        /// how much bigger the pool is than the reference <see cref="Capacity"/>, rounded, and never above
+        /// either the pool or <see cref="MaxCapacity"/>.
+        /// </summary>
+        public static int CountForCapacity(WorldBiome biome, bool night, int capacity)
+        {
+            int pool = capacity <= 0 ? 0 : (capacity > MaxCapacity ? MaxCapacity : capacity);
+            int authored = CountFor(biome, night);
+            int scaled = (int)Math.Round(authored * ((float)pool / Capacity));
+            return Math.Min(pool, scaled);
+        }
 
         /// <summary>How many instances this biome/time combination should carry (never above <see cref="Capacity"/>).</summary>
         public static int CountFor(WorldBiome biome, bool night)
@@ -111,12 +146,20 @@ namespace Wayfinder.World
         }
 
         /// <summary>Which kind instance <paramref name="index"/> is for a biome and time of day.</summary>
-        public static WildlifeKind KindFor(WorldBiome biome, int index, bool night)
+        public static WildlifeKind KindFor(WorldBiome biome, int index, bool night) =>
+            KindFor(biome, index, night, CountFor(biome, night));
+
+        /// <summary>
+        /// Kind for one index of a flock actually carrying <paramref name="count"/> instances — the platform pool
+        /// can make that count larger than the authored one, and the extra birds have to be real birds rather
+        /// than <see cref="WildlifeKind.None"/> holes in the flock.
+        /// </summary>
+        public static WildlifeKind KindFor(WorldBiome biome, int index, bool night, int count)
         {
             if (biome == WorldBiome.Wetlands && night) return WildlifeKind.Firefly;
             int perched = PerchedCountFor(biome, night);
             if (index < perched) return WildlifeKind.PerchedBird;
-            return index < CountFor(biome, night) ? WildlifeKind.CirclingBird : WildlifeKind.None;
+            return index < count ? WildlifeKind.CirclingBird : WildlifeKind.None;
         }
 
         /// <summary>
@@ -131,16 +174,16 @@ namespace Wayfinder.World
             StartledCount = 0;
             ActiveKind = biome == WorldBiome.Wetlands && night ? WildlifeKind.Firefly : WildlifeKind.CirclingBird;
             var random = new StableRandom(seed);
-            int wanted = Math.Min(Capacity, CountFor(biome, night));
+            int wanted = CountForCapacity(biome, night, _capacityLimit);
             _count = wanted;
-            for (int i = 0; i < Capacity; i++)
+            for (int i = 0; i < MaxCapacity; i++)
             {
                 if (i >= wanted)
                 {
                     _instances[i] = default;
                     continue;
                 }
-                var kind = KindFor(biome, i, night);
+                var kind = KindFor(biome, i, night, wanted);
                 float radius = RadiusMinMeters + (RadiusMaxMeters - RadiusMinMeters) * random.NextFloat();
                 float height = HeightMinMeters + (HeightMaxMeters - HeightMinMeters) * random.NextFloat();
                 float angle = random.NextFloat() * 6.2831853f;

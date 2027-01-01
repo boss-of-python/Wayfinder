@@ -23,7 +23,8 @@ namespace Wayfinder.Presentation
     public sealed class WildlifeView : MonoBehaviour
     {
         /// <summary>First visual level that draws wildlife.</summary>
-        public const int MinimumLevel = 5;
+        /// <summary>Lowest LEVEL that draws wildlife; the value itself lives in <see cref="WildlifeFlock"/>.</summary>
+        public static int MinimumLevel => WildlifeFlock.MinimumLevel;
         /// <summary>Seconds between biome/night re-checks (a flock is not rebuilt every frame).</summary>
         public const float ReseedIntervalSeconds = 1f;
 
@@ -46,8 +47,8 @@ namespace Wayfinder.Presentation
         public WildlifeFlock Flock => _flock;
 
         readonly WildlifeFlock _flock = new WildlifeFlock();
-        readonly Matrix4x4[] _birdChunk = new Matrix4x4[WildlifeFlock.Capacity];
-        readonly Matrix4x4[] _flyChunk = new Matrix4x4[WildlifeFlock.Capacity];
+        readonly Matrix4x4[] _birdChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
+        readonly Matrix4x4[] _flyChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
         Mesh _wingMesh;
         Mesh _quadMesh;
         Material _birdMaterial;
@@ -128,7 +129,7 @@ namespace Wayfinder.Presentation
         {
             tier = activeTier;
             int level = levelOverride > 0 ? levelOverride : (profile != null ? profile.Level : 0);
-            bool wanted = level >= MinimumLevel && activeTier != VisualFidelityTier.BatteryLow;
+            bool wanted = level >= WildlifeFlock.MinimumLevel && activeTier != VisualFidelityTier.BatteryLow;
             if (!wanted)
             {
                 Active = false;
@@ -138,8 +139,12 @@ namespace Wayfinder.Presentation
                 return;
             }
             Active = true;
+            // Phase H4: the platform pool. 24 on a phone, up to 48 on a desktop; the flock scales the biome's
+            // authored count by the same ratio, so a bigger pool means more birds, not empty slots.
+            int pool = Math.Min(PlatformRealismProfile.WildlifeCap(level), WildlifeFlock.MaxCapacity);
+            _flock.CapacityLimit = Math.Max(WildlifeFlock.Capacity, pool);
             _reseedIn = 0f;   // reseed on the next step
-            LastNote = "wildlife LEVEL " + level + " (" + activeTier + ")";
+            LastNote = "wildlife LEVEL " + level + " (" + activeTier + ", pool " + _flock.CapacityLimit + ")";
         }
 
         /// <summary>Sounds the horn at the flock: perched birds inside <see cref="WildlifeFlock.HornStartleMeters"/> lift.</summary>
@@ -188,7 +193,7 @@ namespace Wayfinder.Presentation
             if (!Active) return;
             var cam = camera != null ? camera : (cameraOverride != null ? cameraOverride : Camera.main);
             int birds = 0, flies = 0;
-            for (int i = 0; i < WildlifeFlock.Capacity; i++)
+            for (int i = 0; i < WildlifeFlock.MaxCapacity; i++)
             {
                 if (!_flock.TryGet(i, out var instance) || !instance.Alive) continue;
                 var position = new Vector3(instance.X, instance.Y, instance.Z);
