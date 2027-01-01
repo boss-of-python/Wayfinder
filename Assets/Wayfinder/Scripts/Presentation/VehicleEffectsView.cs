@@ -60,7 +60,7 @@ namespace Wayfinder.Presentation
         }
 
         Puff[] _puffs = Array.Empty<Puff>();
-        Matrix4x4[] _chunk = new Matrix4x4[VehicleEffectsRules.ExhaustPoolCapacity];
+        Matrix4x4[] _chunk = new Matrix4x4[VehicleEffectsRules.MaxExhaustPoolCapacity];
         Material _exhaustMaterial;
         Mesh _mesh;
         MaterialPropertyBlock _lampBlock;
@@ -111,7 +111,8 @@ namespace Wayfinder.Presentation
                 LastNote = "effects off @ LEVEL " + Level;
                 return;
             }
-            LastNote = "effects @ LEVEL " + Level + " (" + activeTier + ")";
+            LastNote = "effects @ LEVEL " + Level + " (" + activeTier + ", plume " +
+                       Math.Min(PlatformRealismProfile.ExhaustCap(Level), VehicleEffectsRules.MaxExhaustPoolCapacity) + ")";
         }
 
         void RestoreLamps()
@@ -157,7 +158,9 @@ namespace Wayfinder.Presentation
 
             var plumeInput = BuildExhaustInput();
             Plume = VehicleEffectsRules.Exhaust(plumeInput);
-            EnsurePool(VehicleEffectsRules.ExhaustPoolCapacity);
+            // Phase H4: the plume is capped at the platform's puff budget (32 on a phone, 64 on a desktop).
+            EnsurePool(Math.Min(PlatformRealismProfile.ExhaustCap(Level),
+                VehicleEffectsRules.MaxExhaustPoolCapacity));
             EmitExhaust(Plume, dt);
             Integrate(dt);
         }

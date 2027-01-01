@@ -86,9 +86,14 @@ namespace Wayfinder.Presentation
                 _hasPlan = false;
                 return;
             }
+            // Phase H4: the desktop split halves the avenue slot width and lamp spacing (density ×2), so the
+            // same kilometre of road carries twice the props; a phone keeps the authored layout exactly
+            // (density 1 at LEVEL 0-1 and on MobilePhone at every level).
+            int level = driver != null ? driver.EffectiveLevel : VisualFidelity.MinLevel;
+            float density = Mathf.Max(1f, PlatformRealismProfile.ScatterDensity(level));
             var parms = new AvenuePlanParams(seed,
                 roadStart.x, roadStart.z, roadEnd.x, roadEnd.z,
-                roadHalfWidthMeters, frontageMeters, slotWidthMeters, lampSpacingMeters,
+                roadHalfWidthMeters, frontageMeters, slotWidthMeters / density, lampSpacingMeters / density,
                 anchor.x, anchor.z, groundYMeters: roadStart.y);
             _plan = ProceduralInstancePlanner.PlanAvenue(parms);
             _builtAtAnchor = anchor;

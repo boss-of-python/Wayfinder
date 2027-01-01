@@ -223,5 +223,6 @@
   "hud.camera.chase": "Camera: chase",
   "hud.camera.cinematic": "Camera: cinematic",
   "hud.camera.hood": "Camera: hood",
-  "hud.horn": "Horn"
+  "hud.horn": "Horn",
+  "settings.touch": "Touch controls: {0}"
 }

@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using Wayfinder.Presentation;
 
 namespace Wayfinder.Editor
 {
@@ -13,6 +15,12 @@ namespace Wayfinder.Editor
     {
         public const string AndroidDevPath = "Builds/Android/Wayfinder-dev.apk";
         public const string AndroidReleasePath = "Builds/Android/Wayfinder.aab";
+
+        // Phase H4: the desktop artifact. One folder, unzipped and double-clicked on the i5 laptop: the .exe
+        // plus its _Data folder, UnityPlayer.dll and MonoBleedingEdge/.
+        public const string WindowsDesktopDir = "Builds/Windows";
+        public const string WindowsDesktopPath = "Builds/Windows/Wayfinder.exe";
+        public const string WindowsDesktopArtifact = "Wayfinder-Windows-x64-EXE";
 
         static string[] GetScenes()
         {
@@ -130,6 +138,72 @@ namespace Wayfinder.Editor
             if (string.IsNullOrWhiteSpace(id) || id.StartsWith("com.DefaultCompany", StringComparison.OrdinalIgnoreCase))
                 throw new BuildFailedException("Set your permanent Android application identifier before a release build.");
             Debug.LogWarning("[Wayfinder] Verify target API, native 16 KB compatibility, permanent app ID and version code against current Play requirements. A successful AAB build is not release approval.");
+        }
+
+        /// <summary>
+        /// Phase H4: the Windows x64 desktop build — the Desktop Ultra half of the platform split.
+        ///
+        /// <para>
+        /// It is built from the Linux CI runner with the Mono scripting backend on purpose: Mono2x needs no
+        /// Windows MSVC toolchain, so a <c>ubuntu-24.04</c> GameCI job can produce a real, runnable
+        /// <c>Wayfinder.exe</c> without a Windows host. IL2CPP for Windows would require the MSVC cross toolchain
+        /// and would turn a 25-minute build into an hour, for no gameplay difference.
+        /// </para>
+        /// <para>
+        /// <see cref="PlatformRealismProfile.DesktopUltraDefine"/> is added to the Standalone defines for the
+        /// duration of the build and restored in a <c>finally</c>, so the define can never leak into an editor
+        /// session or a later Android build. The target itself is <c>StandaloneWindows64</c>, whose player
+        /// already compiles under <c>UNITY_STANDALONE_WIN</c>, so the define is belt-and-braces for an editor
+        /// that has no Standalone target active while the scenes are generated.
+        /// </para>
+        /// </summary>
+        [MenuItem("Tools/Wayfinder/Build/Windows Desktop (x64)")]
+        public static void BuildWindowsDesktop() =>
+            EditorFailureLog.Run("Wayfinder.Editor.BuildCommands.BuildWindowsDesktop", BuildWindowsDesktopInternal);
+
+        static void BuildWindowsDesktopInternal()
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64))
+                throw new BuildFailedException(
+                    "Install Windows Build Support (Mono) in Unity Hub to build the desktop artifact.");
+
+            var scenes = GetScenes();
+            Directory.CreateDirectory(WindowsDesktopDir);
+            Directory.CreateDirectory("Logs");
+
+            // Unity returns and accepts ONE semicolon-separated string here (the hand-written stub claimed
+            // string[]; a real editor run is what corrected it — see KI-076).
+            string previousDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone);
+            try
+            {
+                var defines = new List<string>((previousDefines ?? string.Empty)
+                    .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+                if (!defines.Contains(PlatformRealismProfile.DesktopUltraDefine))
+                    defines.Add(PlatformRealismProfile.DesktopUltraDefine);
+                PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Standalone, string.Join(";", defines));
+
+                // Mono, not IL2CPP: see the summary above. This is the difference between a green CI build and a
+                // three-hour toolchain install on a Linux runner.
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+
+                var options = new BuildPlayerOptions
+                {
+                    scenes = scenes,
+                    locationPathName = WindowsDesktopPath,
+                    target = BuildTarget.StandaloneWindows64,
+                    targetGroup = BuildTargetGroup.Standalone,
+                    options = BuildOptions.None
+                };
+                Debug.Log("[Wayfinder] Building the Desktop Ultra artifact for " + PlatformRealismProfile.Budget +
+                          " (ground maps " + PbrMaterialBuilder.GroundPixelsForThisBuild + " px).");
+                LogReport("Windows x64", BuildPipeline.BuildPlayer(options));
+            }
+            finally
+            {
+                // Always put the defines back, even on a failed build: the Android job shares this project.
+                PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Standalone,
+                    previousDefines ?? string.Empty);
+            }
         }
 
         [MenuItem("Tools/Wayfinder/Build/iOS Development")]

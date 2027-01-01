@@ -25,6 +25,38 @@ namespace Wayfinder.Editor
     public static class PbrMaterialBuilder
     {
         public const string OutputDir = "Assets/Wayfinder/Generated/PbrMaterials";
+
+        /// <summary>
+        /// Which platform's budget this bake belongs to: the **active build target**, not the host operating
+        /// system. A Linux CI editor building the Android APK must bake the 512 px phone set even though the
+        /// editor process itself is a Linux standalone.
+        /// </summary>
+        public static BuildPlatformProfile BakePlatform
+        {
+            get
+            {
+                switch (EditorUserBuildSettings.activeBuildTarget)
+                {
+                    case BuildTarget.StandaloneWindows64:
+                    case BuildTarget.StandaloneWindows:
+                    case BuildTarget.StandaloneOSX:
+                    case BuildTarget.StandaloneLinux64:
+                        return BuildPlatformProfile.DesktopLaptop;
+                    default:
+                        return BuildPlatformProfile.MobilePhone;
+                }
+            }
+        }
+
+        /// <summary>The budget this bake is made under; the build log prints it.</summary>
+        public static PlatformRealismBudget BakeBudget => PlatformRealismBudget.For(BakePlatform);
+
+        /// <summary>
+        /// Map size the next bake will use for a ground surface, for the build log and the tests: the baked
+        /// target's budget at its own default LEVEL (512 px phone, 2048 px desktop).
+        /// </summary>
+        public static int GroundPixelsForThisBuild =>
+            BakeBudget.AppliedTo(BakeBudget.DefaultVisualLevel).GroundTexturePixels;
         // Map size is per material now: PbrSetGenerator.TexturePixelsFor gives the eight ground surfaces
         // 512 px and three tileable detail octaves (Phase M5 Batch 2, Fallback C2), and everything else
         // the Phase G2 256 px field. LEVEL 0 and 1 never reach this builder at all.
@@ -45,13 +77,17 @@ namespace Wayfinder.Editor
             }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[Wayfinder] Built " + built + " PBR materials (LEVEL 2) in " + OutputDir + ".");
+            Debug.Log("[Wayfinder] Built " + built + " PBR materials (LEVEL 2) in " + OutputDir +
+                      " for " + BakeBudget + ".");
         }
 
         static void BuildMaterial(PbrMaterialDefinition def)
         {
             ulong seed = StableHash.Hash64(def.Id);
-            int pixels = PbrSetGenerator.TexturePixelsFor(def);
+            // Phase H4: the bake follows the *target's* platform budget — an Android bake gets the 512 px phone
+            // set, a Windows/Standalone bake gets 1024 px (2048 px once the ladder reaches LEVEL 8). The editor's
+            // active build target decides which, so one generator serves both artifacts.
+            int pixels = PbrSetGenerator.TexturePixelsFor(def, BakePlatform, BakeBudget.DefaultVisualLevel);
             float[] height = BuildHeightfield(def, pixels, seed);
             float texel = PbrSetGenerator.TexelWorldMeters(def, pixels);
             var set = PbrSetGenerator.Generate(def, height, pixels, pixels, texel, seed);

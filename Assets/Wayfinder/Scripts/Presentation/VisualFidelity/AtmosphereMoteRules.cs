@@ -75,8 +75,14 @@ namespace Wayfinder.Presentation
     {
         /// <summary>Minimum visual level that draws motes at all.</summary>
         public const int MinimumLevel = 6;
-        /// <summary>Hard instance cap; matches the 96-particle budget in the phase spec.</summary>
+        /// <summary>Mobile instance cap; matches the 96-particle budget in the phase spec.</summary>
         public const int PoolCapacity = 96;
+        /// <summary>
+        /// The largest pool any platform may ask for (Phase H4: the desktop split draws up to 256). Buffers are
+        /// allocated once at this size and the active count is capped per platform, so a desktop build never
+        /// reallocates and a phone never pays for the extra matrices.
+        /// </summary>
+        public const int MaxPoolCapacity = 256;
         /// <summary>Half extent of the wrap box around the camera, in metres.</summary>
         public const float BoxHalfExtentMeters = 18f;
         /// <summary>Below this distance a mote is faded out, so none ever appears in the player's face.</summary>

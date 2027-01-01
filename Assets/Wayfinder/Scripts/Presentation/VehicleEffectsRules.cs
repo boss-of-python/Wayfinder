@@ -106,6 +106,11 @@ namespace Wayfinder.Presentation
 
         /// <summary>Hard cap on live exhaust puffs; the view allocates this once.</summary>
         public const int ExhaustPoolCapacity = 32;
+        /// <summary>
+        /// Largest plume any platform may pool (Phase H4: the desktop split runs 64). The view sizes its index
+        /// buffer once at this cap and the platform budget decides the live size.
+        /// </summary>
+        public const int MaxExhaustPoolCapacity = 64;
         /// <summary>Idle emission in a warm climate.</summary>
         public const float IdleRateWarm = 3.5f;
         /// <summary>Idle emission in a cold climate (visible vapour).</summary>

@@ -2311,3 +2311,74 @@ Gates: headless **687/687** (+17, `LivingWorldRealismTests`), `unity_type_check`
 visibility are proven by tests, but the water has not been looked at, the birds have not flown on a phone and the
 horn has not been listened to.
 
+## 2026-12-27 (35) — Phase H4: two artifacts from one game (Android phone + Windows laptop)
+
+**The split.** `PlatformRealismProfile` is now the one place the build platform is decided
+(`#if UNITY_STANDALONE_*` or `WAYFINDER_DESKTOP_ULTRA` → desktop, everything else → phone) and the one place
+a platform number is looked up. `PlatformRealismBudget` carries two tuned tables — `Mobile` (Moto G45:
+LEVEL 7 entry, 512 px ground maps, 80 m / 2-cascade shadows, 96 motes, 24 birds, 32 puffs, one chunk a frame,
+touch pads on) and `Desktop` (i5 laptop, Desktop Ultra: LEVEL 9 entry, 1024 px maps — 2048 px from LEVEL 8,
+180 m / 4-cascade shadows, 256 motes, 48 birds, 64 puffs, two chunks a frame, scatter ×2, touch pads off).
+`AppliedRealismBudget.ForLevel` resolves them, and at **LEVEL 0 and 1 it returns the baseline on both
+platforms** — the parity contract is enforced by code, not by discipline, and the tests assert it field by
+field.
+
+**Wiring.** The driver applies the shadow reach and cascade count from the budget and hands the chunk
+budget to `WorldStreamer.BuildScheduler` (restored at LEVEL 0–1 and in `OnDisable`); `ActiveTier()` now
+maps a desktop's own quality names ("Very High", "Ultra") to the full ladder instead of the mobile Balanced
+cap, while an explicit `Low`/`Balanced` is still honoured on both. The views take the platform caps: motes
+(`AtmosphereMotesView`), wildlife (`WildlifeFlock.CapacityLimit`, a 48-slot field that scales the biome's
+authored count so the extra birds are real birds), exhaust (`VehicleEffectsView`), scatter density
+(`InstancedScatterView`, halving the avenue slot width so a desktop carries twice the props per kilometre)
+and ground-map size (`PbrSetGenerator.TexturePixelsFor(def, level)`, which the editor bake follows per
+target). Buffers were enlarged to the maximum any platform may ask for (mote `MaxPoolCapacity` 256, wildlife
+`MaxCapacity` 48, exhaust `MaxExhaustPoolCapacity` 64) so nothing reallocates at runtime and a phone never
+pays for the desktop's matrices.
+
+**The desktop HUD.** Touch pads moved into their own full-stretch container inside the drive panel, so a
+desktop can hide them without hiding the objective, status, minimap or toasts. They are hidden by default on
+a desktop build and the Settings overlay gains a **Touch controls** row (EN + ES) that cycles
+platform-default → on → off, persisted in `PlayerPrefs` — deliberately *not* in the save file, so the save
+format stays identical on both platforms. Hiding the pads releases every held control first, and keyboard
+and gamepad driving never went through them.
+
+**The second artifact.** `BuildCommands.BuildWindowsDesktop` builds `Builds/Windows/Wayfinder.exe` for
+`StandaloneWindows64` with `NamedBuildTarget.Standalone` + **Mono2x** (a Linux runner can cross-compile
+that; IL2CPP for Windows would need an MSVC host), adding `WAYFINDER_DESKTOP_ULTRA` to the Standalone
+defines for the duration of the build and restoring them in a `finally`. `.github/workflows/Build.yaml` is
+now **Build Android APK & Windows EXE**: `apk` and `windows_exe` run in parallel on `ubuntu-24.04` with
+distinct Unity caches (`Library-Android-…` / `Library-Windows-…`) and distinct artifacts
+(`Wayfinder-Android-APK` / `Wayfinder-Windows-x64-EXE`, the latter the whole player folder), and a
+`workflow_dispatch` input selects `both`, `android` or `windows`. The feature-branch PR gate
+(`android-cloud-build.yml`) is untouched.
+
+**What the split deliberately cannot do.** `PlatformRealismBudgetTests` reflects over every field of the
+budget, rejects any name outside the documented render allowlist and any name that looks like gameplay
+(physics/economy/save words), and asserts
+`PlatformRealismProfile.GameplayParityFingerprint()` — world seed, save schema version, spawn budget, grip
+cap, low-gear top speed, interaction speed — is identical on both platforms. The two builds are the same
+game by test, not by intention.
+
+Gates: headless **707/707** (+20 `PlatformRealismProfileTests`), Python **253/253** (+14
+`test_build_workflows.py`, including a strict-subset YAML parser that fails on tabs, anchors and odd
+indentation), `unity_type_check` OK across all 10 assemblies, `monobehaviour_lifecycle_check` clean,
+`validate_content.py` 0/0 with **225 EN / 225 ES** keys.
+**Unverified (KI-075):** the Windows artifact has never been downloaded, unzipped or launched, and no frame
+of either build has been compared — the budgets are budgets.
+
+
+### H4 addendum — what a real editor run corrected (KI-076)
+
+The first Android job for this phase failed at *Setup Project*, not in the game: `BuildCommands` declared
+`string[] defines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone)` while Unity 6000.3
+returns a single semicolon-separated **string**, so the editor aborted with `CS0029` before it even reached the
+build step. Local gates were green throughout, because the hand-written stub carried the same wrong shape —
+KI-059's failure mode, one API later. The call now splits and joins on `;`, the stub matches the real API, and
+`test_build_workflows.py` pins both.
+
+Two process fixes came out of the same run, both permanent: the editor bake now follows
+`EditorUserBuildSettings.activeBuildTarget` instead of the host editor's operating system (a Linux CI editor must
+bake the phone's 512 px set for an Android artifact), and the diagnostics workflow re-emits the downloaded log's
+first errors as **annotations**, so a failed Unity job can be read from the Checks API when its artifacts are
+unreachable.
+
