@@ -159,6 +159,9 @@ namespace Wayfinder.Presentation
         AtmosphereMotesView _motesView;
         VehicleVisualDynamicsView _dynamicsView;
         VehicleEffectsView _effectsView;
+        WaterSurfaceView _waterView;
+        WildlifeView _wildlifeView;
+        RelicBeaconView _relicView;
         PuddleState _puddles;
         bool _puddlesSeeded;
         static readonly int PuddleFillId = Shader.PropertyToID("_WayfinderPuddleFill");
@@ -868,6 +871,20 @@ namespace Wayfinder.Presentation
                 _effectsView.driver = this;
             }
 
+            // Phase H3: water bodies, ambient wildlife and the relic beacons. All three are LEVEL 5+ and all three
+            // are no-ops (or restore what they captured) below it.
+            _waterView = GetComponent<WaterSurfaceView>();
+            if (_waterView == null) _waterView = gameObject.AddComponent<WaterSurfaceView>();
+            _waterView.driver = this;
+
+            _wildlifeView = GetComponent<WildlifeView>();
+            if (_wildlifeView == null) _wildlifeView = gameObject.AddComponent<WildlifeView>();
+            _wildlifeView.driver = this;
+
+            _relicView = GetComponent<RelicBeaconView>();
+            if (_relicView == null) _relicView = gameObject.AddComponent<RelicBeaconView>();
+            _relicView.driver = this;
+
             _groundShadows = FindObjectsByType<VehicleGroundShadow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         }
 
@@ -980,6 +997,9 @@ namespace Wayfinder.Presentation
             if (_sprayView != null) _sprayView.Configure(profile, ActiveTier());
             if (_dynamicsView != null) _dynamicsView.Configure(profile, ActiveTier());
             if (_effectsView != null) _effectsView.Configure(profile, ActiveTier());
+            if (_waterView != null) _waterView.Configure(profile, ActiveTier());
+            if (_wildlifeView != null) _wildlifeView.Configure(profile, ActiveTier());
+            if (_relicView != null) _relicView.Configure(profile, ActiveTier());
 
             var lights = FindObjectsByType<VehicleLightRig>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
@@ -1062,7 +1082,32 @@ namespace Wayfinder.Presentation
             DrawWheelSpray(camera);
             DrawMotes(camera);
             DrawExhaust(camera);
+            DrawWildlife(camera);
+            DrawRelicBeacons(camera);
         }
+
+        /// <summary>Phase H3: ambient wildlife (WildlifeView).</summary>
+        void DrawWildlife(Camera camera)
+        {
+            if (_wildlifeView == null) return;
+            _wildlifeView.freezeForCapture = freezeWeatherForCapture;
+            _wildlifeView.frozenTimeSeconds = frozenWeatherTime;
+            _wildlifeView.Draw(camera);
+        }
+
+        /// <summary>Phase H3 / KI-047: the visible relic beacons (RelicBeaconView).</summary>
+        void DrawRelicBeacons(Camera camera)
+        {
+            if (_relicView == null) return;
+            _relicView.freezeForCapture = freezeWeatherForCapture;
+            _relicView.frozenTimeSeconds = frozenWeatherTime;
+            _relicView.Draw(camera);
+        }
+
+        /// <summary>The relic beacon view, so the session owner can hand it the authored relics.</summary>
+        public RelicBeaconView RelicBeacons => _relicView;
+        /// <summary>The wildlife view, so the horn can startle it.</summary>
+        public WildlifeView Wildlife => _wildlifeView;
 
         /// <summary>Phase H2: the pooled exhaust plume (VehicleEffectsView).</summary>
         void DrawExhaust(Camera camera)

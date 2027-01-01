@@ -28,9 +28,12 @@ namespace Wayfinder.Presentation
         AudioSource _tyre;
         AudioSource _impact;
         AudioSource _winch;
+        // Phase H3: one-shots that are not loops — the horn and the contract jingle.
+        AudioSource _horn;
+        AudioSource _contract;
 
         // Phase G1: which clips belong to the build (never destroy) and which this process synthesised.
-        bool _engineLoaded, _tyreLoaded, _impactLoaded, _winchLoaded;
+        bool _engineLoaded, _tyreLoaded, _impactLoaded, _winchLoaded, _hornLoaded, _contractLoaded;
         string _tyreSlot = AudioClipSlots.TyreGravel;
         float _lastCompression;
         float _winchClickTimer;
@@ -49,7 +52,16 @@ namespace Wayfinder.Presentation
             _tyre != null ? _tyre.clip : null,
             _impact != null ? _impact.clip : null,
             _winch != null ? _winch.clip : null,
+            _horn != null ? _horn.clip : null,
+            _contract != null ? _contract.clip : null,
         };
+
+        /// <summary>How many times the contract jingle has actually been played (KI-065 closure evidence).</summary>
+        public int ContractCuePlayCount { get; private set; }
+        /// <summary>How many times the horn has sounded.</summary>
+        public int HornPlayCount { get; private set; }
+        /// <summary>True when <c>contract_complete</c> came from a shipped <c>Resources</c> asset rather than the synth.</summary>
+        public bool ContractClipIsShippedAsset => _contract != null && _contractLoaded;
         /// <summary>Current engine mix, exposed for the driver's debug overlay.</summary>
         public AudioMix EngineMix { get; private set; }
         /// <summary>Current tyre mix.</summary>
@@ -71,10 +83,17 @@ namespace Wayfinder.Presentation
             var winch = AudioClipCatalog.Resolve(AudioClipSlots.WinchReel,
                 () => ProceduralAudio.WinchRatchet(), out _winchLoaded);
 
+            var horn = AudioClipCatalog.Resolve(AudioClipSlots.Horn,
+                () => ProceduralAudio.AirHorn(), out _hornLoaded);
+            var contract = AudioClipCatalog.Resolve(AudioClipSlots.ContractComplete,
+                () => ProceduralAudio.WarmTriad(), out _contractLoaded);
+
             _engine = CreateSource("Engine", engine, loop: true);
             _tyre = CreateSource("Tyres", tyre, loop: true);
             _impact = CreateSource("Impact", impact, loop: false);
             _winch = CreateSource("Winch", winch, loop: false);
+            _horn = CreateSource("Horn", horn, loop: false);
+            _contract = CreateSource("Contract", contract, loop: false);
             if (controller == null) LastNote = "no VehicleController to listen to";
             else _lastCompression = SuspensionCompression();
         }
@@ -92,6 +111,32 @@ namespace Wayfinder.Presentation
             source.volume = 0f;
             if (loop) source.Play();
             return source;
+        }
+
+        /// <summary>
+        /// Sounds the air horn. This is the only consumer of the <c>horn</c> slot: a shipped <c>horn.ogg</c> wins,
+        /// the dual-tone synth covers it otherwise, and the wildlife view is startled by its own call site.
+        /// </summary>
+        public void PlayHorn()
+        {
+            if (_horn == null || muted) return;
+            _horn.volume = Mathf.Clamp01(0.85f * masterVolume * Mathf.Max(0.05f, sfxVolume));
+            _horn.Play();
+            HornPlayCount++;
+        }
+
+        /// <summary>
+        /// Plays <c>contract_complete</c> on a contract turn-in (KI-065). Resolved through
+        /// <see cref="AudioClipCatalog"/>, so the shipped CC0 jingle plays when it exists and the synth triad covers
+        /// a build that has not shipped one; the clip's ownership decides whether teardown frees it.
+        /// </summary>
+        public void PlayContractComplete()
+        {
+            if (_contract == null || muted) return;
+            _contract.volume = Mathf.Clamp01(0.9f * masterVolume * Mathf.Max(0.05f, sfxVolume));
+            _contract.Play();
+            ContractCuePlayCount++;
+            LastNote = "contract_complete (" + (_contractLoaded ? "shipped clip" : "synth fallback") + ")";
         }
 
         /// <summary>Applies player settings (0..1 sliders). Muted wins over any slider value.</summary>
@@ -112,6 +157,10 @@ namespace Wayfinder.Presentation
             Release(_tyre, _tyreLoaded);
             Release(_impact, _impactLoaded);
             Release(_winch, _winchLoaded);
+            Release(_horn, _hornLoaded);
+            Release(_contract, _contractLoaded);
+            _horn = null;
+            _contract = null;
             _engine = null;
             _tyre = null;
             _impact = null;

@@ -22,6 +22,8 @@ namespace Wayfinder.Core
         public const string UiConfirm = "ui_confirm";
         public const string RelayChime = "relay_chime";
         public const string ContractComplete = "contract_complete";
+        /// <summary>Dual-tone air horn (Phase H3): one-shot, played while the player holds the horn.</summary>
+        public const string Horn = "horn";
         public const string AmbientForest = "ambient_forest";
         public const string AmbientWetlands = "ambient_wetlands";
         public const string AmbientCanyon = "ambient_canyon";
@@ -35,7 +37,7 @@ namespace Wayfinder.Core
         public static readonly string[] All =
         {
             EngineIdle, EngineLoad, TyreGravel, TyreMud, TyreAsphalt, WinchReel, ImpactThud,
-            UiClick, UiConfirm, RelayChime, ContractComplete,
+            UiClick, UiConfirm, RelayChime, ContractComplete, Horn,
             AmbientForest, AmbientWetlands, AmbientCanyon, AmbientCity, AmbientHighlands, AmbientRain
         };
 

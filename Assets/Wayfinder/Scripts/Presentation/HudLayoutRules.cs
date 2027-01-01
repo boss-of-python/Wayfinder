@@ -206,23 +206,39 @@ namespace Wayfinder.Presentation
         /// <summary>Top edge of the camera toggle.</summary>
         public const float CameraToggleMaxY = 0.78f;
 
+        /// <summary>Left edge of the horn button (Phase H3), under the camera toggle.</summary>
+        public const float HornToggleMinX = 0.84f;
+        /// <summary>Bottom edge of the horn button.</summary>
+        public const float HornToggleMinY = 0.61f;
+        /// <summary>Right edge of the horn button.</summary>
+        public const float HornToggleMaxX = 0.98f;
+        /// <summary>Top edge of the horn button.</summary>
+        public const float HornToggleMaxY = 0.69f;
+
+        /// <summary>The horn button's rect inside a safe area (Phase H3), clamped exactly like the camera toggle.</summary>
+        public static HudRect HornToggle(HudRect safe) =>
+            Anchored(safe, HornToggleMinX, HornToggleMinY, HornToggleMaxX, HornToggleMaxY);
+
         /// <summary>
         /// The camera toggle's rect inside a safe area (Phase H2). Anchored like the rest of the right stack, then
         /// clamped so a notched, short or odd-aspect screen still has a tappable button that cannot leave the safe
         /// area — the same contract every other box in this file keeps.
         /// </summary>
-        public static HudRect CameraToggle(HudRect safe)
+        public static HudRect CameraToggle(HudRect safe) =>
+            Anchored(safe, CameraToggleMinX, CameraToggleMinY, CameraToggleMaxX, CameraToggleMaxY);
+
+        /// <summary>
+        /// Anchors a box to fractions of the safe area and clamps it inside — the one place the H2/H3 toggle buttons
+        /// get their geometry, so a new button cannot be added outside the safe area by accident.
+        /// </summary>
+        public static HudRect Anchored(HudRect safe, float minXFraction, float minYFraction, float maxXFraction,
+            float maxYFraction)
         {
             if (safe.IsEmpty) return new HudRect(0f, 0f, 0f, 0f);
-            float minX = safe.MinX + safe.Width * CameraToggleMinX;
-            float maxX = safe.MinX + safe.Width * CameraToggleMaxX;
-            float minY = safe.MinY + safe.Height * CameraToggleMinY;
-            float maxY = safe.MinY + safe.Height * CameraToggleMaxY;
-            // Clamp inside the safe rect (never outside it, whatever the insets did to it).
-            minX = Clamp(minX, safe.MinX, safe.MaxX);
-            maxX = Clamp(maxX, safe.MinX, safe.MaxX);
-            minY = Clamp(minY, safe.MinY, safe.MaxY);
-            maxY = Clamp(maxY, safe.MinY, safe.MaxY);
+            float minX = Clamp(safe.MinX + safe.Width * minXFraction, safe.MinX, safe.MaxX);
+            float maxX = Clamp(safe.MinX + safe.Width * maxXFraction, safe.MinX, safe.MaxX);
+            float minY = Clamp(safe.MinY + safe.Height * minYFraction, safe.MinY, safe.MaxY);
+            float maxY = Clamp(safe.MinY + safe.Height * maxYFraction, safe.MinY, safe.MaxY);
             return new HudRect(minX, minY, maxX, maxY);
         }
 

@@ -222,5 +222,6 @@
   "title.slot.delete_done": "Ranura {0} borrada",
   "hud.camera.chase": "Cámara: persecución",
   "hud.camera.cinematic": "Cámara: cinemática",
-  "hud.camera.hood": "Cámara: capó"
+  "hud.camera.hood": "Cámara: capó",
+  "hud.horn": "Bocina"
 }
