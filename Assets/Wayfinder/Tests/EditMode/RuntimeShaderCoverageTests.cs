@@ -112,6 +112,7 @@ namespace Wayfinder.Tests
                 (Name: RuntimeShaderCatalog.WeatherStreaks, File: "WeatherStreaks.shader"),
                 (Name: RuntimeShaderCatalog.InstancedLit, File: "WayfinderInstancedLit.shader"),
                 (Name: RuntimeShaderCatalog.GroundLit, File: "WayfinderGroundLit.shader"),
+                (Name: RuntimeShaderCatalog.Sky, File: "WayfinderSky.shader"),
             };
             foreach (var pair in files)
             {

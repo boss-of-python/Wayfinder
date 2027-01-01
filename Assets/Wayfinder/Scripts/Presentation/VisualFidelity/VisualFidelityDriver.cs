@@ -152,9 +152,25 @@ namespace Wayfinder.Presentation
         bool _groundTexturesCaptured;
         DynamicLightRig _lightRig;
         WheelSprayView _sprayView;
+
+        // Phase H1 (LEVEL 5+). The sky dome, the floating-matter field and the standing-water integral are all
+        // additive: every global they publish is exactly zero at LEVEL 0, so the baseline picture is untouched.
+        AtmosphericSkyView _skyView;
+        AtmosphereMotesView _motesView;
+        PuddleState _puddles;
+        bool _puddlesSeeded;
+        static readonly int PuddleFillId = Shader.PropertyToID("_WayfinderPuddleFill");
+        static readonly int PuddleRippleId = Shader.PropertyToID("_WayfinderRippleIntensity");
+
         VehicleGroundShadow[] _groundShadows = System.Array.Empty<VehicleGroundShadow>();
         ShadowsMidtonesHighlights _splitToning;
         SplitToneGrade _grade;
+
+        /// <summary>Standing water right now (fill + ripple), for HUD/diagnostics and the tests' benefit.</summary>
+        public PuddleState Puddles => _puddles;
+
+        /// <summary>The atmosphere the sky view last applied, or null when the dome is not active.</summary>
+        public SkyAtmosphere CurrentSky => _skyView != null && _skyView.Active ? _skyView.LastAtmosphere : null;
 
         void Awake()
         {
@@ -594,6 +610,12 @@ namespace Wayfinder.Presentation
         /// </summary>
         void ApplySkyEnvironment(VisualFidelityProfile profile)
         {
+            // Phase H1: at LEVEL 5+ the elevation-keyed dome (Wayfinder/Sky, AtmosphericSkyView) replaces the
+            // stock procedural skybox. Apply() restores any skybox it had taken over as soon as the level drops
+            // below 5, so the LEVEL 3-4 path below (and the LEVEL 0 restore) still own their own ranges.
+            if (_skyView != null && _skyView.Apply(profile))
+                return;
+
             if (profile.Level < 3)
             {
                 RenderSettings.skybox = _captured ? _origSkybox : RenderSettings.skybox;
@@ -813,6 +835,16 @@ namespace Wayfinder.Presentation
             if (_weatherView == null) _weatherView = gameObject.AddComponent<WeatherStreaksView>();
             _weatherView.driver = this;
 
+            _skyView = GetComponent<AtmosphericSkyView>();
+            if (_skyView == null) _skyView = gameObject.AddComponent<AtmosphericSkyView>();
+            _skyView.driver = this;
+            _skyView.weatherView = _weatherView;
+
+            _motesView = GetComponent<AtmosphereMotesView>();
+            if (_motesView == null) _motesView = gameObject.AddComponent<AtmosphereMotesView>();
+            _motesView.driver = this;
+            _motesView.weatherView = _weatherView;
+
             _lightRig = GetComponent<DynamicLightRig>();
             if (_lightRig == null) _lightRig = gameObject.AddComponent<DynamicLightRig>();
             _lightRig.driver = this;
@@ -839,7 +871,51 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
-        /// Prompt 6: publishes the wet-ground globals the Wayfinder shaders read and
+        /// Phase H1 part B: integrates standing water over time instead of switching it with the level.
+        /// The old path set <c>_WayfinderWetness</c> from <see cref="VisualFidelityProfile"/> alone, so the ground
+        /// went from dry to soaked in one frame and never dried. Now the fill rises while it rains, dries far more
+        /// slowly afterwards, and ripples stop before the ground has finished soaking away
+        /// (<see cref="PuddleWetnessRules"/>). Below LEVEL 6 the globals are pinned to zero, which keeps the
+        /// ground shader's wet terms exactly neutral — and LEVEL 0 pixel-identical.
+        /// </summary>
+        void StepPuddles()
+        {
+            var profile = CurrentProfile;
+            int level = profile != null ? profile.Level : RequestedLevel;
+            if (level < PuddleWetnessRules.MinimumLevel)
+            {
+                if (_puddles.Fill != 0f || _puddles.Ripple != 0f)
+                {
+                    _puddles = default;
+                    _puddlesSeeded = false;
+                    PublishPuddles();
+                }
+                return;
+            }
+
+            var anchor = _cam != null ? _cam.transform.position : transform.position;
+            var biome = Wayfinder.World.WorldHydrology.NearestBiome(anchor.x, anchor.z);
+            if (!_puddlesSeeded)
+            {
+                _puddles = PuddleWetnessRules.Initial(biome);
+                _puddlesSeeded = true;
+            }
+            // Same weather source the streak field uses, so rain, spray and puddles can never disagree.
+            WeatherMode mode = _weatherView != null && _weatherView.isActiveAndEnabled
+                ? _weatherView.ActiveMode
+                : WeatherRules.ModeFor(biome);
+            _puddles = PuddleWetnessRules.Step(_puddles, AtmosphericSkyRules.FromWeatherMode(mode), biome,
+                Time.deltaTime);
+            PublishPuddles();
+        }
+
+        void PublishPuddles()
+        {
+            Shader.SetGlobalFloat(PuddleFillId, _puddles.Fill);
+            Shader.SetGlobalFloat(PuddleRippleId, PuddleWetnessRules.RippleStrengthFor(_puddles));
+        }
+
+        /// <summary>Prompt 6: publishes the wet-ground globals the Wayfinder shaders read and
         /// re-tunes the stock URP Lit ground materials (smoothness up, albedo down).
         /// LEVEL &lt; 5 restores every captured original, so LEVEL 0 stays identical.
         /// </summary>
@@ -885,6 +961,7 @@ namespace Wayfinder.Presentation
         {
             ApplyWind(profile);
             if (_lightRig != null) _lightRig.Configure(profile, ActiveTier());
+            if (_motesView != null) _motesView.Configure(profile, ActiveTier());
             if (_sprayView != null) _sprayView.Configure(profile, ActiveTier());
 
             var lights = FindObjectsByType<VehicleLightRig>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -921,6 +998,7 @@ namespace Wayfinder.Presentation
         void Update()
         {
             UpdateVehicleSpeed();
+            StepPuddles();
             if (!freezeWeatherForCapture)
             {
                 _weatherTime += Time.deltaTime;
@@ -965,6 +1043,16 @@ namespace Wayfinder.Presentation
         {
             DrawWeather(camera);
             DrawWheelSpray(camera);
+            DrawMotes(camera);
+        }
+
+        /// <summary>Phase H1: the instanced floating-matter field (AtmosphereMotesView).</summary>
+        void DrawMotes(Camera camera)
+        {
+            if (_motesView == null) return;
+            _motesView.freezeForCapture = freezeWeatherForCapture;
+            _motesView.frozenTimeSeconds = frozenWeatherTime;
+            _motesView.Draw(camera);
         }
 
         /// <summary>Prompt 9: the instanced weather field (WeatherStreaks.shader).</summary>

@@ -69,6 +69,11 @@ Shader "Wayfinder/GroundLit"
         float _WayfinderDampRoughness;
         float _WayfinderPuddleRoughness;
         float _WayfinderRippleStrength;
+        // Phase H1: standing water. _WayfinderPuddleFill is the depth integral from PuddleWetnessRules
+        // (0 = dry, 1 = sheet water) and _WayfinderRippleIntensity its ripple envelope. Both are exactly zero
+        // below LEVEL 6, so every term below vanishes and LEVEL 0-5 render exactly as before.
+        float _WayfinderPuddleFill;
+        float _WayfinderRippleIntensity;
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
@@ -132,8 +137,18 @@ Shader "Wayfinder/GroundLit"
             float wetness = saturate(_WayfinderWetness);
             float darken = _WayfinderWetDarken > 0.0 ? _WayfinderWetDarken : 1.0;
 
+            // Phase H1 slope gate: water only stands where the surface faces up. The gate is the same
+            // smoothstep PuddleWetnessRules.PuddleMask uses, so the shader and the tests agree on the
+            // 0.92..0.98 normal-y band (walls and roofs hold nothing).
+            float fill = saturate(_WayfinderPuddleFill);
+            float slopeNormalY = saturate(normalize(input.normalWS).y);
+            float slope = saturate((slopeNormalY - 0.92) / 0.06);
+            float puddleMask = slope * slope * (3.0 - 2.0 * slope) * fill;
+            // Standing water is wetter than damp ground but never less wet than the ladder's wetness.
+            float poolWet = saturate(max(wetness, puddleMask));
+
             half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
-            albedo.rgb *= lerp(1.0, darken, wetness);
+            albedo.rgb *= lerp(1.0, darken, poolWet);
 
             half occlusion = 1.0;
             #ifdef _OCCLUSIONMAP
@@ -151,8 +166,8 @@ Shader "Wayfinder/GroundLit"
 
             // Wet ground reads as smoother before it reads as darker: blend toward the
             // damp/puddle roughness pair the driver publishes.
-            float wetSmoothness = 1.0 - lerp(_WayfinderDampRoughness, _WayfinderPuddleRoughness, wetness);
-            smoothness = lerp(smoothness, wetSmoothness, wetness);
+            float wetSmoothness = 1.0 - lerp(_WayfinderDampRoughness, _WayfinderPuddleRoughness, poolWet);
+            smoothness = lerp(smoothness, wetSmoothness, poolWet);
 
             half3 normalWS = normalize(input.normalWS);
             #ifdef _NORMALMAP
@@ -162,7 +177,11 @@ Shader "Wayfinder/GroundLit"
                 float3x3 tangentToWorld = float3x3(input.tangentWS.xyz, bitangent, normalWS);
                 normalWS = normalize(mul(normalTS, tangentToWorld));
             #endif
-            normalWS = WayfinderRippleNormal(normalWS, input.positionWS, _WayfinderRippleStrength);
+            // Ripples ride on the standing water: the envelope is zero unless rain is actually falling
+            // (_WayfinderRippleIntensity), and the slope gate keeps them off vertical surfaces.
+            float rippleAmount = _WayfinderRippleStrength * saturate(_WayfinderRippleIntensity) *
+                                 saturate(0.30 + 0.70 * puddleMask);
+            normalWS = WayfinderRippleNormal(normalWS, input.positionWS, rippleAmount);
 
             float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
             Light mainLight = GetMainLight(shadowCoord);

@@ -23,6 +23,8 @@ namespace Wayfinder.Core
         public const string SoftCone = "Wayfinder/SoftCone";
         public const string InstancedLit = "Wayfinder/InstancedLit";
         public const string GroundLit = "Wayfinder/GroundLit";
+        /// <summary>Phase H1 procedural sky dome (AtmosphericSkyView, LEVEL 5+).</summary>
+        public const string Sky = "Wayfinder/Sky";
 
         // ---- URP / built-in shaders reached only by name ---------------------------
         public const string UrpUnlit = "Universal Render Pipeline/Unlit";
@@ -39,6 +41,7 @@ namespace Wayfinder.Core
             SoftCone,
             InstancedLit,
             GroundLit,
+            Sky,
             UrpUnlit,
             UrpSimpleLit,
             UrpLit,
