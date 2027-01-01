@@ -108,10 +108,21 @@ The desktop build is made on a Linux runner with the **Mono** scripting backend 
 Mono needs no MSVC toolchain, so `ubuntu-24.04` can cross-compile a real, runnable `.exe` in the same
 job budget as the APK. IL2CPP for Windows would need a Windows host and buy no gameplay difference.
 
-**Not yet verified (state honestly):** neither artifact has been *run* from this PR's changes —
-the Windows `.exe` has never been launched on a laptop, and no frame of either build has been
-compared side by side. The budgets are budgets; the look and the frame rate are device evidence
-that does not exist yet (KI-050, KI-074, KI-075).
+**Verified by a real dual run (2026-12-27/2027-01-01, run `53169317955` on `main`):** both jobs went
+green from the same commit and both artifacts were uploaded —
+
+| Artifact | Size | Job time | Notes |
+|---|---|---|---|
+| `Wayfinder-Android-APK` | **59,003,529 bytes** | ~26 min | IL2CPP, ARM64, Unity 6000.3.26f1 |
+| `Wayfinder-Windows-x64-EXE` | **71,936,759 bytes** (whole player folder, zipped) | **12 min 14 s** | `StandaloneWindows64`, Mono2x, `WAYFINDER_DESKTOP_ULTRA`; the job also asserts `Wayfinder.exe` and `Wayfinder_Data/` exist |
+
+That is the first working Windows build in this project's history, and the first time one commit produced
+both artifacts.
+
+**Not yet verified (state honestly):** the Windows `.exe` has been *built* but never *launched* — no laptop
+has unzipped it or double-clicked it, so the desktop HUD, the desktop-level pools and the Desktop Ultra look
+are still unobserved (KI-075's run half). Neither artifact has had a frame captured or a frame rate
+measured (KI-050, KI-074).
 
 ## Android development APK status (29 Dec 2026)
 

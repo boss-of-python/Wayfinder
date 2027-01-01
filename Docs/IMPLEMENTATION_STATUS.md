@@ -2382,3 +2382,22 @@ bake the phone's 512 px set for an Android artifact), and the diagnostics workfl
 first errors as **annotations**, so a failed Unity job can be read from the Checks API when its artifacts are
 unreachable.
 
+
+### H4 verified — the first dual-artifact run (run `53169317955`, `main`)
+
+Both jobs of **Build Android APK & Windows EXE** went green from the same commit:
+
+| Job | Result | Artifact |
+|---|---|---|
+| `Build Wayfinder-dev.apk — Mobile` | success (~26 min) | `Wayfinder-Android-APK`, 59,003,529 bytes |
+| `Build Wayfinder.exe — Desktop Ultra` | success in **12 min 14 s** | `Wayfinder-Windows-x64-EXE`, 71,936,759 bytes |
+
+The Windows job ran `ProjectSetup.Setup` → `BuildCommands.BuildWindowsDesktop` → *"Verify the EXE and its
+player folder exist"* (asserting `Wayfinder.exe` and `Wayfinder_Data/`) → upload, all green. That closes the
+**build** half of KI-075: `StandaloneWindows64` with the Mono scripting backend does cross-compile on
+`ubuntu-24.04`, the `WAYFINDER_DESKTOP_ULTRA` define round-trips through `finally`, and the desktop budget
+bakes without the phone's memory profile.
+
+The **run** half stays open: nobody has unzipped that folder and double-clicked `Wayfinder.exe`, so no
+desktop frame, no desktop HUD and no Desktop Ultra comparison exists. Nothing in this repository claims
+otherwise.
