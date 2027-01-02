@@ -253,6 +253,10 @@ namespace Wayfinder.Presentation
             _photo = gameObject.AddComponent<PhotoModeController>();
             _photo.Configure(this, _chaseCamera, _flow);
 
+            // BUG 3: the magenta audit, once, before the first frame is presented. Every renderer the device cannot
+            // draw (a stripped shader) or must not draw (a Wayfinder lit shader on Android) is moved onto URP Lit.
+            ShaderGuard.RepairScene();
+
             BuildDriveUi();
             BuildAudio();
             ConfigureLivingWorldViews();
@@ -265,6 +269,9 @@ namespace Wayfinder.Presentation
             if (_session.OnboardingHintIds.Count > 0) _onboarding.Restore(_session.OnboardingHintIds);
             _mapPresenter = new MapPresenter(_session);
             _minimap = MinimapView.Create(_drivePanel, _mapPresenter, new Vector2(.80f, .44f), new Vector2(.98f, .77f));
+            // BUG 5: no permanent map in the corner. The MAP button in the top row asks for it, and tapping the
+            // minimap opens the full map (the only place a route is planned).
+            _minimap.gameObject.SetActive(MinimapRules.VisibleByDefault);
             _minimap.Clicked += OpenMap;
             PlaceVehicle(_session.ResumePose);
             ApplySessionToVehicle();
@@ -344,7 +351,8 @@ namespace Wayfinder.Presentation
             if (_toastTimer <= 0f && _toast != null)
             {
                 _toast.text = _toasts.Count > 0 ? _toasts.Dequeue() : string.Empty;
-                _toastTimer = _toast.text.Length > 0 ? 3f : 0f;
+                // BUG 5: one notice at a time, five seconds, tap to dismiss (DynamicHudRules.ToastSeconds).
+                _toastTimer = _toast.text.Length > 0 ? DynamicHudRules.ToastSeconds : 0f;
             }
             TickTrialRun();
             TickCaptions();
@@ -996,7 +1004,9 @@ namespace Wayfinder.Presentation
             DrawerSlot("camera", Loc.Get("hud.drawer.camera", "Camera"), () => CycleCameraMode());
             DrawerSlot("horn", Loc.Get("hud.drawer.horn", "Horn"), () => SoundHorn());
             DrawerSlot("cruise", Loc.Get("hud.drawer.cruise", "Cruise"), () => ToggleCruise());
-            DrawerSlot("photo", Loc.Get("hud.drawer.photo", "Photo"), () => ShowPhotoUi());
+            // BUG 2: this slot used to call ShowPhotoUi() directly, so the overlay appeared without photo mode ever
+            // being entered — no pause token, no lens, no exit path. It must go through EnterPhotoMode().
+            DrawerSlot("photo", Loc.Get("hud.drawer.photo", "Photo"), () => EnterPhotoMode());
             DrawerSlot("journal", Loc.Get("hud.drawer.journal", "Journal"), () => ShowJournal());
             DrawerSlot("map", Loc.Get("hud.drawer.map", "Map"), () => OpenMap());
             DrawerSlot("settings", Loc.Get("hud.drawer.settings", "Settings"), () => ShowSettingsOverlay());
@@ -1140,7 +1150,17 @@ namespace Wayfinder.Presentation
             // one occupant, so a tutorial line can never sit on a toast or on the interact control.
             PlaceAnchored(_status != null ? _status.rectTransform : null, _dynamicFrame.HintStrip);
             PlaceAnchored(_prompt != null ? _prompt.rectTransform : null, _dynamicFrame.HintStrip);
-            PlaceAnchored(_toast != null ? _toast.rectTransform : null, _dynamicFrame.HintStrip);
+            // BUG 5: the toast gets its own band under the top bar, not the hint strip — one notice, one place,
+            // proven clear of the compass, the climate badge and the truck.
+            PlaceAnchored(_toast != null ? _toast.rectTransform : null, ReplaceEmpty(_dynamicFrame.Toast,
+                _dynamicFrame.HintStrip));
+            // BUG 5: the corner minimap, when asked for, lives in the right column under the climate badge.
+            if (_minimap != null)
+            {
+                var minimapRect = MinimapRules.Rect(_dynamicFrame, _minimapOpen);
+                _minimap.gameObject.SetActive(_minimapOpen && minimapRect.Width > 0f);
+                if (minimapRect.Width > 0f) PlaceAnchored(_minimap.GetComponent<RectTransform>(), minimapRect);
+            }
             PlaceStripStack(_leftStrip, _dynamicFrame.LeftStrip);
             PlacePads(_dynamicFrame.SteerPad, _dynamicFrame.PedalPad);
             PlaceAnchored(_winchPill != null ? _winchPill.rectTransform : null, _dynamicFrame.WinchPill);
@@ -1215,6 +1235,9 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>Converts one safe-area rectangle into anchors on the drive panel (no font scaling here).</summary>
+        /// <summary>Uses <paramref name="fallback"/> when the first box is empty (no band this frame).</summary>
+        static HudRect ReplaceEmpty(HudRect box, HudRect fallback) => box.IsEmpty ? fallback : box;
+
         void PlaceAnchored(RectTransform target, HudRect box)
         {
             if (target == null || box.IsEmpty) return;
@@ -1267,9 +1290,18 @@ namespace Wayfinder.Presentation
             // wildlife sighting for the notice line underneath the climate badge.
             bool atRisk = _riskLabel != null && _riskLabel.gameObject.activeSelf;
             if (_toolsDrawerOpen || atRisk) SetAlpha(_sightingChip, 0f);
+            // BUG 5: an open minimap takes the same column (the layout proves it never takes the climate badge above).
+            if (_minimapOpen) SetAlpha(_sightingChip, 0f);
             // One message band, one occupant: a toast beats a prompt, a prompt beats the running note, a note
             // beats the desktop key hints. Nothing can land on anything else because nothing shares the band.
-            bool toastUp = _toast != null && _toast.text.Length > 0;
+            bool toastUp = _toast != null && _toast.text.Length > 0 && !_toolsDrawerOpen;
+            // BUG 5: a tap dismisses the notice instead of waiting out the clock.
+            if (toastUp && tapped && DynamicHudRules.ToastDismissedByTap)
+            {
+                _toast.text = string.Empty;
+                _toastTimer = 0f;
+                toastUp = false;
+            }
             bool promptUp = _prompt != null && _prompt.text.Length > 0;
             bool noteUp = _statusNote.Length > 0;
             SetAlpha(_toast, toastUp ? 1f : 0f);
@@ -1279,11 +1311,14 @@ namespace Wayfinder.Presentation
                 _keyHintsSlab.gameObject.SetActive(_hintsVisible && !toastUp && !promptUp && !noteUp);
             SetAlpha(_fuelBar, 0.95f);
             SetAlpha(_conditionBar, 0.95f);
-            SetAlpha(_winchPill, _hudState.WinchOpacity);
-            SetAlpha(_interactPill, _hudState.InteractOpacity);
-            SetAlpha(_towPill, _hudState.TowOpacity);
-            SetAlpha(_fuelPill, _hudState.LowFuelOpacity);
-            SetAlpha(_conditionPill, _hudState.LowConditionOpacity);
+            // BUG 5: a pill is strictly inactive unless its signal is relevant, and the whole row yields while the
+            // minimap is up (it owns that column and the pills must never be drawn through a map).
+            float pillMask = _minimapOpen ? 0f : 1f;
+            SetAlpha(_winchPill, _hudState.WinchOpacity * pillMask);
+            SetAlpha(_interactPill, _hudState.InteractOpacity * pillMask);
+            SetAlpha(_towPill, _hudState.TowOpacity * pillMask);
+            SetAlpha(_fuelPill, _hudState.LowFuelOpacity * pillMask);
+            SetAlpha(_conditionPill, _hudState.LowConditionOpacity * pillMask);
             if (_toolsDrawer != null && _toolsDrawerOpen)
                 for (int i = 0; i < _drawerButtons.Count; i++)
                     if (_drawerButtons[i] != null)
@@ -1611,7 +1646,7 @@ namespace Wayfinder.Presentation
                 new Vector2(.865f, .895f), new Vector2(.985f, .975f));
             _mapButton.navigation = new Navigation { mode = Navigation.Mode.None };
             AccessibleControl.Apply(_mapButton, "hud.map", _drivePanel.GetComponentInParent<Canvas>());
-            _mapButton.onClick.AddListener(OpenMap);
+            _mapButton.onClick.AddListener(ToggleMinimap);
 
             // The running note is a single centred line now, not a five-line block against the left edge.
             if (_status != null) _status.alignment = TextAnchor.MiddleCenter;
@@ -2190,6 +2225,25 @@ namespace Wayfinder.Presentation
         // ------------------------------------------------------------------ map (§13.2 minimap, §13.4 map screen)
 
         /// <summary>Opens the full map. During an expedition it freezes the simulation (AppState MapPaused, §9).</summary>
+        /// <summary>True while the player has asked for the corner minimap (BUG 5: off by default).</summary>
+        bool _minimapOpen = MinimapRules.VisibleByDefault;
+
+        /// <summary>
+        /// The top row's MAP button: shows or hides the minimap. Opening it closes the tools drawer, because the two
+        /// share the right-hand column and the layout proves they are never on screen together.
+        /// </summary>
+        void ToggleMinimap()
+        {
+            _minimapOpen = !_minimapOpen;
+            if (_minimapOpen && _toolsDrawerOpen)
+            {
+                _toolsDrawerOpen = false;
+                if (_toolsDrawer != null) _toolsDrawer.gameObject.SetActive(false);
+            }
+            if (_minimap != null) _minimap.gameObject.SetActive(_minimapOpen);
+            ApplyDynamicHudLayout();
+        }
+
         void OpenMap()
         {
             _onboardingOpenedMap = true;
@@ -2858,25 +2912,32 @@ namespace Wayfinder.Presentation
             return sb.ToString();
         }
 
-        // ---- Photo mode (§F4.4) ------------------------------------------------------------------
+        // ---- Photo mode (§F4.4, BUG 2) ------------------------------------------------------------
 
         Text _photoTimeLabel;
+        RectTransform _photoToolbar;
 
+        /// <summary>Lighting presets in cycle order: live, dawn, day, noon, golden hour, dusk, night.</summary>
         static string PhotoTimeLabel(int preset) => preset switch
         {
-            -1 => Loc.Get("photo.time.real", "Time: live"),
-            0 => Loc.Get("photo.time.dawn", "Time: dawn"),
-            1 => Loc.Get("photo.time.day", "Time: day"),
-            2 => Loc.Get("photo.time.dusk", "Time: dusk"),
-            _ => Loc.Get("photo.time.night", "Time: night")
+            -1 => Loc.Get("photo.time.real", "Lighting: live"),
+            0 => Loc.Get("photo.time.dawn", "Lighting: dawn"),
+            1 => Loc.Get("photo.time.day", "Lighting: day"),
+            2 => Loc.Get("photo.time.noon", "Lighting: noon"),
+            3 => Loc.Get("photo.time.golden", "Lighting: golden hour"),
+            4 => Loc.Get("photo.time.dusk", "Lighting: dusk"),
+            _ => Loc.Get("photo.time.night", "Lighting: night")
         };
 
         void EnterPhotoMode()
         {
             if (_photo == null || _session == null || !_session.Expedition.IsActive || _photo.Active) return;
             SetPaused(false);                     // closes the pause plate and restores normal time first
-            _drivePanel.gameObject.SetActive(false);
-            _photo.Enter();                       // takes its own pause token through the screen flow
+            // The tools drawer must not stay open behind the camera: it is the menu that launched photo mode.
+            _toolsDrawerOpen = false;
+            if (_toolsDrawer != null) _toolsDrawer.gameObject.SetActive(false);
+            _drivePanel.gameObject.SetActive(false);   // the whole HUD goes: no chrome in a photograph
+            _photo.Enter();                       // Screen.PhotoMode + its own pause token through the flow
             ApplyFlowPause();
             ShowPhotoUi();
         }
@@ -2887,44 +2948,100 @@ namespace Wayfinder.Presentation
             _photo.Exit();                        // restores ambient exactly and releases its own token
             ApplyFlowPause();
             CloseOverlay();
+            _photoToolbar = null;
             _drivePanel.gameObject.SetActive(true);
             _photoTimeLabel = null;
+            ApplyDynamicHudLayout();
         }
 
+        /// <summary>
+        /// Brings the capture toolbar back after "Hide UI", or hides it again from the toolbar button.
+        /// </summary>
+        void TogglePhotoToolbar()
+        {
+            if (_photo == null || !_photo.Active) return;
+            bool hidden = _photo.ToggleUiHidden();
+            if (_photoToolbar != null) _photoToolbar.gameObject.SetActive(!hidden);
+        }
+
+        /// <summary>A tap on the frame: only meaningful while the toolbar is hidden.</summary>
+        void OnPhotoSurfaceTapped()
+        {
+            if (_photo == null || !_photo.Active || !_photo.UiHidden) return;
+            _photo.SetUiHidden(false);
+            if (_photoToolbar != null) _photoToolbar.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// The photo-mode screen: the world, edge to edge, with one translucent toolbar along the bottom.
+        ///
+        /// BUG 2 was the opposite of this: <see cref="OpenOverlay"/> paints a full-screen frosted sheet and the
+        /// five controls were half the screen, so the "photo" was a photo of a menu. The overlay here is
+        /// transparent (its <see cref="Image"/> alpha is zero), nothing dims the scene, and the toolbar carries
+        /// the four things a capture needs — lighting, zoom, hide-UI and exit — at the bottom edge where a thumb
+        /// already is. Dragging anywhere on the frame orbits the camera (<see cref="PhotoOrbitSurface"/>).
+        /// </summary>
         void ShowPhotoUi()
         {
-            var overlay = OpenOverlay("Photo");
-            PrototypeUi.Label(overlay, Loc.Get("photo.title", "Photo mode"),
-                new Vector2(.06f, .90f), new Vector2(.94f, .98f), UiFont(24));
+            CloseOverlay();                       // intentionally *not* OpenOverlay: no dimming sheet
+            _overlay = PrototypeUi.Rect("Photo Mode", _root, Vector2.zero, Vector2.one);
+            var surface = _overlay.gameObject.AddComponent<Image>();
+            surface.color = new Color(0f, 0f, 0f, 0f);   // invisible, still raycastable
+            surface.raycastTarget = true;
+            var orbit = _overlay.gameObject.AddComponent<PhotoOrbitSurface>();
+            orbit.Orbit = (yaw, pitch) => _photo.Lens(yaw, pitch, 0f);
+            orbit.Tapped = OnPhotoSurfaceTapped;
 
-            var preset = PrototypeUi.Button(overlay, PhotoTimeLabel(_photo.PreviewPreset),
-                new Vector2(.10f, .70f), new Vector2(.90f, .80f));
-            AccessibleControl.Apply(preset, "photo.time", _drivePanel.GetComponentInParent<Canvas>());
-            _photoTimeLabel = preset.GetComponentInChildren<Text>(true);
-            preset.onClick.AddListener(() =>
+            _photoToolbar = PrototypeUi.Panel(_overlay, "PhotoToolbar",
+                new Vector2(.03f, .025f), new Vector2(.97f, .135f));
+
+            var lighting = PrototypeUi.Button(_photoToolbar, PhotoTimeLabel(_photo.PreviewPreset),
+                new Vector2(.02f, .52f), new Vector2(.40f, .98f));
+            AccessibleControl.Apply(lighting, "photo.time", _drivePanel.GetComponentInParent<Canvas>());
+            _photoTimeLabel = lighting.GetComponentInChildren<Text>(true);
+            lighting.onClick.AddListener(() =>
             {
                 _photo.CyclePreview();
                 if (_photoTimeLabel != null) _photoTimeLabel.text = PhotoTimeLabel(_photo.PreviewPreset);
             });
 
-            var left = PrototypeUi.Button(overlay, Loc.Get("photo.orbit.left", "<"), new Vector2(.10f, .56f), new Vector2(.28f, .66f));
-            AccessibleControl.Apply(left, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
-            left.onClick.AddListener(() => _photo.Lens(-15f, 0f, 0f));
-            var right = PrototypeUi.Button(overlay, Loc.Get("photo.orbit.right", ">"), new Vector2(.30f, .56f), new Vector2(.48f, .66f));
-            AccessibleControl.Apply(right, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
-            right.onClick.AddListener(() => _photo.Lens(15f, 0f, 0f));
-
-            var zoomIn = PrototypeUi.Button(overlay, Loc.Get("photo.zoom.in", "Zoom +"), new Vector2(.52f, .56f), new Vector2(.72f, .66f));
-            AccessibleControl.Apply(zoomIn, "photo.zoom", _drivePanel.GetComponentInParent<Canvas>());
-            zoomIn.onClick.AddListener(() => _photo.Lens(0f, 0f, 2f));
-            var zoomOut = PrototypeUi.Button(overlay, Loc.Get("photo.zoom.out", "Zoom -"), new Vector2(.74f, .56f), new Vector2(.94f, .66f));
+            var zoomOut = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.zoom.out", "Zoom -"),
+                new Vector2(.42f, .52f), new Vector2(.55f, .98f));
             AccessibleControl.Apply(zoomOut, "photo.zoom", _drivePanel.GetComponentInParent<Canvas>());
-            zoomOut.onClick.AddListener(() => _photo.Lens(0f, 0f, -2f));
+            zoomOut.onClick.AddListener(() => _photo.Lens(0f, 0f, -1.5f));
 
-            var exit = PrototypeUi.Button(overlay, Loc.Get("photo.exit", "Exit photo mode"),
-                new Vector2(.28f, .40f), new Vector2(.72f, .52f));
+            var zoomIn = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.zoom.in", "Zoom +"),
+                new Vector2(.57f, .52f), new Vector2(.70f, .98f));
+            AccessibleControl.Apply(zoomIn, "photo.zoom", _drivePanel.GetComponentInParent<Canvas>());
+            zoomIn.onClick.AddListener(() => _photo.Lens(0f, 0f, 1.5f));
+
+            var hide = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.hide.ui", "Hide UI"),
+                new Vector2(.72f, .52f), new Vector2(.85f, .98f));
+            AccessibleControl.Apply(hide, "photo.hide", _drivePanel.GetComponentInParent<Canvas>());
+            hide.onClick.AddListener(TogglePhotoToolbar);
+
+            var exit = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.exit", "Exit"),
+                new Vector2(.87f, .52f), new Vector2(.98f, .98f));
             AccessibleControl.Apply(exit, "photo.exit", _drivePanel.GetComponentInParent<Canvas>());
             exit.onClick.AddListener(ExitPhotoMode);
+
+            // Second row: the shot's name on the left, and two orbit buttons for players who cannot drag (the same
+            // gesture the surface handles, in 15° steps — the accessibility half of BUG 2's "you cannot frame a shot").
+            var caption = PrototypeUi.Label(_photoToolbar, Loc.Get("photo.title", "Photo mode"),
+                new Vector2(.02f, .04f), new Vector2(.40f, .46f), 18);
+            caption.raycastTarget = false;
+
+            var orbitLeft = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.orbit.left", "<"),
+                new Vector2(.42f, .04f), new Vector2(.52f, .46f));
+            AccessibleControl.Apply(orbitLeft, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
+            orbitLeft.onClick.AddListener(() => _photo.Lens(-15f, 0f, 0f));
+
+            var orbitRight = PrototypeUi.Button(_photoToolbar, Loc.Get("photo.orbit.right", ">"),
+                new Vector2(.54f, .04f), new Vector2(.64f, .46f));
+            AccessibleControl.Apply(orbitRight, "photo.orbit", _drivePanel.GetComponentInParent<Canvas>());
+            orbitRight.onClick.AddListener(() => _photo.Lens(15f, 0f, 0f));
+
+            if (_photo.UiHidden && _photoToolbar != null) _photoToolbar.gameObject.SetActive(false);
         }
 
         void TickPhotoMode()

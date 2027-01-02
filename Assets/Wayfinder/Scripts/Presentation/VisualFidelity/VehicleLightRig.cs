@@ -27,6 +27,13 @@ namespace Wayfinder.Presentation
         public const float HeadlightSpotIntensity = 6.5f;
         public const float TailQuadWidthMeters = 0.26f;
         public const float TailQuadHeightMeters = 0.12f;
+        /// <summary>
+        /// The most opaque a lamp quad may ever be. BUG 4 on the Moto G45 was "two black squares on the back of
+        /// the truck": an opaque lamp quad with the lamp off is a black rectangle, and an opaque HDR quad with the
+        /// lamp on is a white one. The quads are additive and translucent, and the effects view switches a quad's
+        /// renderer off entirely when its lamp is dark, so neither can ever be a flat square.
+        /// </summary>
+        public const float MaxQuadAlpha = 0.85f;
 
         /// <summary>Nominal chassis for the Scout/Mule/Lynx/Atlas rigs (metres).</summary>
         public Vector3 headlightOffset = new Vector3(0f, 0.62f, 1.9f);
@@ -50,10 +57,13 @@ namespace Wayfinder.Presentation
         {
             if (_built) return;
             _built = true;
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            // Stock URP Unlit, with URP Lit as the fallback: a lamp lens is the last place a magenta material
+            // belongs, and an emitters-only surface must never resolve to an unsupported shader (BUG 3/4).
+            var shader = ShaderGuard.Resolve(Wayfinder.Core.RuntimeShaderCatalog.UrpUnlit,
+                Wayfinder.Core.RuntimeShaderCatalog.UrpLit);
             if (shader == null)
             {
-                Debug.LogWarning("[Wayfinder] URP Unlit missing; vehicle emissives stay off (LEVEL 6 needs them).");
+                Debug.LogWarning("[Wayfinder] No usable unlit shader; vehicle emissives stay off (LEVEL 6 needs them).");
                 return;
             }
 
@@ -89,14 +99,22 @@ namespace Wayfinder.Presentation
         static Material EmissiveMaterial(Shader shader, string name, Color hdr)
         {
             var material = new Material(shader) { name = name };
-            material.SetColor("_BaseColor", hdr);
+            // Additive, translucent, no depth write: a lamp reads as light, never as a painted rectangle. The
+            // alpha is clamped by MaxQuadAlpha and the colour keeps its HDR value so bloom still has something
+            // to pick up at LEVEL 6.
+            var colour = new Color(hdr.r, hdr.g, hdr.b, Mathf.Min(1f, hdr.a <= 0f ? 1f : hdr.a) * MaxQuadAlpha);
+            material.SetColor("_BaseColor", colour);
             material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", hdr);
-            material.SetFloat("_Surface", 0f);
-            material.SetFloat("_Blend", 0f);
+            material.SetColor("_EmissionColor", new Color(hdr.r, hdr.g, hdr.b, 1f));
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 2f);              // additive
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.One);
             material.SetFloat("_ZWrite", 0f);
             material.SetFloat("_Cull", 0f);
-            material.renderQueue = (int)RenderQueue.Transparent - 1;
+            material.SetFloat("_AlphaClip", 0f);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)RenderQueue.Transparent;
             return material;
         }
 
@@ -140,6 +158,19 @@ namespace Wayfinder.Presentation
                 if (Headlights[i] != null) Headlights[i].enabled = active;
             for (int i = 0; i < EmissiveQuads.Length; i++)
                 if (EmissiveQuads[i] != null) EmissiveQuads[i].enabled = active;
+        }
+
+        /// <summary>
+        /// Shows or hides one lamp quad. The effects view calls this every frame with the lamp's own brightness:
+        /// a dark lens is hidden, not tinted black (BUG 4's black squares on the tailgate).
+        /// </summary>
+        public void SetQuadLit(int index, bool lit)
+        {
+            if (EmissiveQuads == null || index < 0 || index >= EmissiveQuads.Length) return;
+            var quad = EmissiveQuads[index];
+            if (quad == null) return;
+            bool wanted = lightsActive && lit;
+            if (quad.enabled != wanted) quad.enabled = wanted;
         }
 
         void OnDestroy()

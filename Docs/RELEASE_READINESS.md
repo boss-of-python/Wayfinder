@@ -14,7 +14,7 @@ Nothing in §1 is an estimate, and nothing in §2 has been done yet — that is 
 | Streaming models (Phase E1) | **60 / 60** — 41 real CC0 1.0 imports + 19 procedural rebuilds, **19 881** triangles | `python3 Tools/Art/generate_streaming_assets.py --verify` |
 | Asset provenance | **0 problems** (every row: URL + pinned commit + pack + `licenseEvidence` + SHA-256) | `python3 Tools/Art/import_cc0_assets.py --check-manifest` |
 | Audio slots | **17 / 17** — 8 CC0 `.ogg` clips + 9 procedural beds; `Resources/Audio/` far under 10 MB | `--check-manifest` (both directions) |
-| Localization | **266 EN / 266 ES** keys, identical keys and `{n}` placeholders | `python3 Tools/Validation/validate_content.py` |
+| Localization | **269 EN / 269 ES** keys, identical keys and `{n}` placeholders | `python3 Tools/Validation/validate_content.py` |
 | Visual ladder | LEVEL 0–9 implemented, tier-capped, LEVEL 0 parity untouched by construction | `Docs/VISUAL_FIDELITY_LEVELS.md`, `unity_type_check` |
 | MonoBehaviour lifetime | clean (no engine object in a field initializer) | `Tools/Build/monobehaviour_lifecycle_check.py` |
 | Unity-dependent C# | 73 files, 0 syntax errors, type-checked against the URP/Unity stubs | `python3 Tools/Build/headless_cs.py syntax`, `unity_type_check` |

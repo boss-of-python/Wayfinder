@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Wayfinder.Core;
 
 namespace Wayfinder.Presentation
 {
@@ -50,6 +51,13 @@ namespace Wayfinder.Presentation
         public bool levelActive;
         public bool forceActiveForStandaloneUse;
         /// <summary>
+        /// Sun elevation in degrees, published by the driver every frame from the sky. A light cone is a
+        /// night-time effect: with the sun up it is invisible in reality, and on the phone it was two opaque
+        /// white blobs hovering over the truck (BUG 4). The default is noon, so a scene that forgets to publish
+        /// the sky draws no cones rather than the wrong ones.
+        /// </summary>
+        public float sunElevationDegrees = 90f;
+        /// <summary>
         /// Phase I5: how much the air the beam travels through scatters it. 1 = the authored LEVEL 7 look; a
         /// downpour or a misty night raises it (VehicleEffectsRules.BeamScatterGain), which is the difference
         /// between a cone you can see in the rain and one you cannot. Set by VisualFidelityDriver.
@@ -57,8 +65,24 @@ namespace Wayfinder.Presentation
         public float scatterGain = 1f;
 
         public int EmitterCount => _emitters.Count;
+        /// <summary>How many cones were actually drawn by the last <see cref="RenderImmediate"/>.</summary>
+        public int DrawnCount { get; private set; }
+        /// <summary>Why the last draw was skipped, for the device log and the guard tests.</summary>
+        public string LastSkipReason { get; private set; } = "not drawn yet";
 
         public void SetLevelActive(bool active) => levelActive = active;
+
+        /// <summary>True when this platform may draw a cone at all (see <see cref="ShaderPolicy.ConeAllowed"/>).</summary>
+        public bool ConeAllowedNow =>
+            ShaderPolicy.ConeAllowed(Application.platform == RuntimePlatform.Android, SoftConeUsable(),
+                sunElevationDegrees);
+
+        /// <summary>True when the authored soft-cone shader compiled for this device.</summary>
+        static bool SoftConeUsable()
+        {
+            var shader = Shader.Find(ShaderName);
+            return ShaderGuard.IsUsable(shader);
+        }
 
         public void RegisterEmitter(Vector3 origin, Vector3 direction, float length, float radius, float intensity = 1f)
         {
@@ -108,13 +132,17 @@ namespace Wayfinder.Presentation
         {
             if (_material != null) return _material;
             var shader = Shader.Find(ShaderName);
-            if (shader == null)
+            // BUG 4: there is no fallback. A stock URP/Lit cone is opaque, unlit geometry — the "two big opaque
+            // white cones with black squares" the phone photographed. A missing or unsupported SoftCone shader
+            // means no cones at all, which is the intended look by day anyway.
+            if (!ShaderGuard.IsUsable(shader))
             {
                 if (!_warnedMissingShader)
                 {
                     _warnedMissingShader = true;
                     Debug.LogWarning("[Wayfinder] Volumetric cone shader '" + ShaderName +
-                                     "' not found; LEVEL 7 cones are skipped (import Assets/Wayfinder/Shaders/SoftCone.shader).");
+                                     "' is missing or unsupported on this device; LEVEL 7 cones are skipped " +
+                                     "(no opaque stand-in is drawn).");
                 }
                 return null;
             }
@@ -132,10 +160,32 @@ namespace Wayfinder.Presentation
 
         public void RenderImmediate(Camera camera)
         {
-            if (!levelActive && !forceActiveForStandaloneUse) return;
-            if (_emitters.Count == 0) return;
+            DrawnCount = 0;
+            if (!levelActive && !forceActiveForStandaloneUse)
+            {
+                LastSkipReason = "LEVEL 7 inactive";
+                return;
+            }
+            if (_emitters.Count == 0)
+            {
+                LastSkipReason = "no emitters";
+                return;
+            }
+            if (!ConeAllowedNow)
+            {
+                // Daylight, or an Android device that could not compile the soft cone: draw nothing at all.
+                LastSkipReason = ShaderPolicy.IsDaylight(sunElevationDegrees)
+                    ? "daylight (sun " + sunElevationDegrees.ToString("0.0") + "°)"
+                    : "soft-cone shader unusable on this device";
+                return;
+            }
             var material = ConeMaterial();
-            if (material == null) return;
+            if (material == null)
+            {
+                LastSkipReason = "soft-cone shader unusable";
+                return;
+            }
+            LastSkipReason = string.Empty;
             if (!material.enableInstancing)
             {
                 if (!_warnedMissingInstancing)
@@ -160,6 +210,7 @@ namespace Wayfinder.Presentation
             properties.SetFloatArray("_Intensity", _instanceIntensities);
             Graphics.DrawMeshInstanced(VisualMeshFactory.UnitCone(), 0, material, _matrices, count,
                 properties, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
+            DrawnCount = count;
         }
 
         /// <summary>Instance property block, allocated on first draw (never in the

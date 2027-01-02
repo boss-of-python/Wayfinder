@@ -30,6 +30,10 @@ namespace Wayfinder.Presentation
         [Header("References (auto-found when left empty)")]
         public VehicleController controller;
         public VehicleLightRig lightRig;
+        /// <summary>The most opaque an exhaust puff may be (BUG 4: a 0.65-alpha puff read as black smoke).</summary>
+        public const float MaxPuffAlpha = 0.15f;
+        /// <summary>The largest a puff is ever drawn, in metres.</summary>
+        public const float MaxPuffScaleMeters = 0.30f;
         public VisualFidelityDriver driver;
         public Camera cameraOverride;
 
@@ -242,9 +246,17 @@ namespace Wayfinder.Presentation
             if (lamps.Hazard > 0.5f) colour = new Color(1.00f, 0.55f, 0.08f, 1f);
             if (lamps.Reverse > 0.5f) colour = new Color(0.94f, 0.97f, 1.00f, 1f);
             if (lamps.Brake > 0.5f) colour = new Color(0.95f, 0.10f, 0.06f, 1f);
+            colour.a = VehicleLightRig.MaxQuadAlpha;
             _lampBlock.SetColor(BaseColorId, colour);
+            // BUG 4: a lamp that is dark is *hidden*, not tinted black. Two black squares on the tailgate were an
+            // opaque quad with a near-black tint; the headlight pair is index 0/1, the tail pair 2/3.
+            bool lit = Mathf.Max(colour.r, Mathf.Max(colour.g, colour.b)) > 0.02f;
             for (int i = 0; i < quads.Length; i++)
-                if (quads[i] != null) quads[i].SetPropertyBlock(_lampBlock);
+            {
+                if (quads[i] == null) continue;
+                quads[i].SetPropertyBlock(_lampBlock);
+                lightRig.SetQuadLit(i, lit);
+            }
         }
 
         void EmitExhaust(ExhaustPlumeState plume, float dt)
@@ -318,7 +330,9 @@ namespace Wayfinder.Presentation
             {
                 if (!_puffs[i].Alive) continue;
                 float t = Mathf.Clamp01(_puffs[i].Age / Mathf.Max(0.01f, _puffs[i].Life));
-                float scale = _puffs[i].Size * (1f + t * 2.4f);
+                // BUG 4: a puff is a wisp of warm air, not a smoke bomb. The drawn size is capped at
+                // MaxPuffScaleMeters so the plume can never be the grey cloud that hid the truck on the phone.
+                float scale = Mathf.Min(_puffs[i].Size * (1f + t * 2.4f), MaxPuffScaleMeters);
                 Vector3 position = _puffs[i].Position;
                 Quaternion rotation = cam != null
                     ? Quaternion.LookRotation(position - cam.transform.position, Vector3.up)
@@ -331,7 +345,8 @@ namespace Wayfinder.Presentation
             var tint = Plume.Tint;
             // Puffs fade as they age; one block covers the batch, so the average of the live set is the honest
             // number to publish (per-instance colour would need a custom instanced shader for a marginal gain).
-            _exhaustBlock.SetColor(BaseColorId, new Color(tint.R, tint.G, tint.B, Plume.Opacity * 0.65f));
+            _exhaustBlock.SetColor(BaseColorId,
+                new Color(tint.R, tint.G, tint.B, Mathf.Min(Plume.Opacity * 0.65f, MaxPuffAlpha)));
             Graphics.DrawMeshInstanced(_mesh, 0, _exhaustMaterial, _chunk, count, _exhaustBlock,
                 ShadowCastingMode.Off, false, gameObject.layer, cam);
         }

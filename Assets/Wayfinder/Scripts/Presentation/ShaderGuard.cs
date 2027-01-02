@@ -18,9 +18,12 @@ namespace Wayfinder.Presentation
     /// 1. **Resolve, never assume.** <see cref="Resolve"/> rejects a shader the device cannot run, so a caller that
     ///    creates a material at run time always ends up with something drawable — the Wayfinder shader when it is
     ///    there, stock URP Lit when it is not.
-    /// 2. **Repair once, at start-up.** <see cref="Repair"/> walks the scene's renderers, finds any whose shader is
-    ///    unusable, and swaps *that renderer's own material instance* onto URP Lit (with GPU instancing on, so the
-    ///    instanced batches still draw). Nothing shared is ever edited, and nothing is repaired twice.
+    /// 2. **Repair once, at start-up.** <see cref="RepairScene"/> walks the scene's renderers, finds any whose
+    ///    shader is unusable — or, on an Android player, any that still uses a Wayfinder lit shader a device GPU is
+    ///    not trusted to compile (<see cref="ShaderPolicy"/>, BUG 3's magenta trees) — and swaps *that renderer's
+    ///    own material instance* onto URP Lit, with GPU instancing on so the instanced batches still draw. Nothing
+    ///    shared is ever edited, and nothing is repaired twice. Every driver calls it in <c>Start</c>: the proving
+    ///    ground used to skip the audit entirely, which is why the first thing a phone photographed was magenta.
     ///
     /// Engine-free in spirit: no state beyond a counter and a small set, no per-frame work, no allocation in a
     /// normal frame. The headless stubs cannot resolve a shader (<c>Shader.Find</c> throws there), so the rules
@@ -56,11 +59,27 @@ namespace Wayfinder.Presentation
 
         static bool IsUsableName(string shaderName) => !string.IsNullOrEmpty(shaderName);
 
-        /// <summary>The instanced-lit shader when the device can run it, else URP Lit (which can be instanced too).</summary>
-        public static Shader ResolveInstancedLit() => Resolve(RuntimeShaderCatalog.InstancedLit, RuntimeShaderCatalog.UrpLit);
+        /// <summary>
+        /// The two lit shaders this guard resolves are pinned in the build by name — <c>RuntimeShaderCatalog.InstancedLit</c>
+        /// and <c>RuntimeShaderCatalog.GroundLit</c> — so <c>Shader.Find</c> can find them on a device at all (KI-060).
+        /// <see cref="ShaderPolicy"/> decides which name a platform is allowed to use; this class only resolves it and
+        /// falls back to <c>RuntimeShaderCatalog.UrpLit</c>.
+        /// </summary>
+        /// <summary>True when this build must use stock URP Lit for every lit surface (an Android player).</summary>
+        public static bool PreferStockLit =>
+            ShaderPolicy.PreferStockLit(Application.isEditor, Application.platform == RuntimePlatform.Android);
 
-        /// <summary>The ground shader when the device can run it, else URP Lit.</summary>
-        public static Shader ResolveGroundLit() => Resolve(RuntimeShaderCatalog.GroundLit, RuntimeShaderCatalog.UrpLit);
+        /// <summary>
+        /// The instanced-lit shader. On an Android player this is stock URP Lit, full stop (BUG 3: the custom
+        /// instanced shader compiled in the editor, failed on the Moto G45's GPU, and every tree and rock was
+        /// magenta). Elsewhere it is the Wayfinder instanced shader, with URP Lit as the runtime fallback.
+        /// </summary>
+        public static Shader ResolveInstancedLit() =>
+            Resolve(ShaderPolicy.InstancedLitName(PreferStockLit), RuntimeShaderCatalog.UrpLit);
+
+        /// <summary>The ground shader: stock URP Lit on Android, the Wayfinder ground shader elsewhere.</summary>
+        public static Shader ResolveGroundLit() =>
+            Resolve(ShaderPolicy.GroundLitName(PreferStockLit), RuntimeShaderCatalog.UrpLit);
 
         /// <summary>
         /// An instanced lit material for a runtime batch: the Wayfinder instanced shader when it resolves, URP Lit
@@ -93,6 +112,21 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
+        /// True when this renderer has to be moved onto the fallback: its shader is missing/unsupported, or the
+        /// platform must not use that shader at all (a Wayfinder lit shader on an Android player).
+        /// </summary>
+        public static bool NeedsRepair(Renderer renderer) =>
+            renderer != null && NeedsRepair(renderer.sharedMaterial);
+
+        /// <summary>Material-level form of <see cref="NeedsRepair(Renderer)"/>.</summary>
+        public static bool NeedsRepair(Material material)
+        {
+            if (material == null) return false;
+            if (!IsUsable(material.shader)) return true;
+            return PreferStockLit && ShaderPolicy.IsWayfinderLitShader(material.shader.name);
+        }
+
+        /// <summary>
         /// Swaps one renderer's unusable shader onto URP Lit, once. Takes the renderer's *own* instance
         /// (<c>renderer.material</c>), so a shared asset is never edited and no material is created or leaked here.
         /// </summary>
@@ -100,7 +134,7 @@ namespace Wayfinder.Presentation
         {
             if (renderer == null) return false;
             var shared = renderer.sharedMaterial;
-            if (shared == null || IsUsable(shared.shader)) return false;
+            if (shared == null || !NeedsRepair(renderer)) return false;
             if (!Repaired.Add(renderer.GetInstanceID())) return false;
             Shader fallback = IsUsableName(fallbackName) ? Shader.Find(fallbackName) : null;
             if (!IsUsable(fallback)) return false;
@@ -132,6 +166,26 @@ namespace Wayfinder.Presentation
                                  "(shader missing or unsupported) and were moved to " + fallbackName + ".");
             return repaired;
         }
+
+        /// <summary>
+        /// The start-up audit every driver can call without preparing a renderer list: collects the live renderers
+        /// once and hands them to <see cref="RepairAll"/>. Used by the proving ground, the vertical slice and the
+        /// visual-fidelity driver, so no scene can ship without the magenta check (BUG 3).
+        /// </summary>
+        public static int RepairScene(string fallbackName = RuntimeShaderCatalog.UrpLit)
+        {
+            var renderers = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            if (renderers == null || renderers.Length == 0) return 0;
+            RepairedList.Clear();
+            for (int i = 0; i < renderers.Length; i++) RepairedList.Add(renderers[i]);
+            int repaired = RepairAll(RepairedList, fallbackName);
+            RepairedList.Clear();
+            return repaired;
+        }
+
+        /// <summary>Scratch list for <see cref="RepairScene"/>, reused so the audit allocates once per scene.</summary>
+        static readonly List<Renderer> RepairedList = new List<Renderer>(256);
 
         /// <summary>Human-readable name for a shader, for a device log line. Never throws.</summary>
         public static string Describe(Shader shader)

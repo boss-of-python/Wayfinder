@@ -26,6 +26,15 @@ namespace Wayfinder.Presentation
         public const string BaseMapProperty = "_BaseMap";
         public const string BumpMapProperty = "_BumpMap";
         public const string NormalKeyword = "_NORMALMAP";
+        public const string BumpScaleProperty = "_BumpScale";
+        public const string SmoothnessProperty = "_Smoothness";
+        public const string MetallicProperty = "_Metallic";
+
+        /// <summary>How wet the world is (0..1), set by the driver from the weather. Feeds the smoothness blend.</summary>
+        public float Wetness01 { get; set; }
+
+        /// <summary>Renderers wearing a real normal map after the last <see cref="Apply"/>, for the guard tests.</summary>
+        public int NormalMappedRendererCount { get; private set; }
 
         struct Binding
         {
@@ -132,6 +141,22 @@ namespace Wayfinder.Presentation
                 {
                     instance.SetTexture(BumpMapProperty, normal);
                     instance.EnableKeyword(NormalKeyword);
+                    var definition = PbrCatalog.ById(materialId);
+                    // A real map gets the physically-derived relief, not Unity's default 1.0: a 1K normal of packed
+                    // snow (4 mm of relief) must not read as deep as gravel (12 mm).
+                    if (definition != null && instance.HasProperty(BumpScaleProperty))
+                        instance.SetFloat(BumpScaleProperty, SurfaceTextureRules.NormalStrengthFor(definition));
+                    NormalMappedRendererCount++;
+                }
+                var surface = PbrCatalog.ById(materialId);
+                if (surface != null)
+                {
+                    // URP Lit reads smoothness and metallic from the material: this is what makes wet gravel
+                    // glisten, dry sand stay matte and ice reflect, with the same map on both.
+                    if (instance.HasProperty(SmoothnessProperty))
+                        instance.SetFloat(SmoothnessProperty, SurfaceTextureRules.SmoothnessFor(surface, Wetness01));
+                    if (instance.HasProperty(MetallicProperty))
+                        instance.SetFloat(MetallicProperty, SurfaceTextureRules.MetallicFor(surface));
                 }
                 binding.Instance = instance;
                 binding.Bound = true;
@@ -144,6 +169,14 @@ namespace Wayfinder.Presentation
             // and the generated packed map stays authoritative. The slot still exists so a future ground shader
             // has somewhere to put it.
             BoundRendererCount = bound;
+            NormalMappedRendererCount = 0;
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                var instance = _bindings[i].Instance;
+                if (!_bindings[i].Bound || instance == null) continue;
+                if (instance.HasProperty(BumpMapProperty) && instance.GetTexture(BumpMapProperty) != null)
+                    NormalMappedRendererCount++;
+            }
             Active = bound > 0;
         }
 
@@ -161,6 +194,7 @@ namespace Wayfinder.Presentation
                 _bindings[i] = binding;
             }
             BoundRendererCount = 0;
+            NormalMappedRendererCount = 0;
             Active = false;
         }
 

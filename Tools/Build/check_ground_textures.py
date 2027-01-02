@@ -11,7 +11,7 @@ Checks, in order, for each file under ``Assets/Wayfinder/Resources/Textures/``:
 3. **Provenance.** ``Docs/ASSET_MANIFEST.csv`` must carry a ``tex.<slot>`` row with license exactly
    ``CC0 1.0`` (LEGAL-01), an absolute download URL, and a SHA-256 that matches the file on disk.
 
-The folder currently holds only a README, so the gate passes with zero textures — which is the point: it is
+The folder now ships all eight CC0 sets (16 files), and the gate is what keeps a future drop legal: it is
 wired now, so the first texture anyone adds is checked.
 
 Usage::

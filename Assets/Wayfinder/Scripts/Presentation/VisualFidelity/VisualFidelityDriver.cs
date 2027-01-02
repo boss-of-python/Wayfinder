@@ -1070,6 +1070,10 @@ namespace Wayfinder.Presentation
                 _groundTexturesCaptured = true;
                 CaptureGroundRenderers();
             }
+            // Wetness drives the smoothness blend, so the same gravel is matte in dry weather and glistens in a
+            // downpour (SurfaceTextureRules.SmoothnessFor). Clamped to 0..1 by the property.
+            var climate = ClimateNow;
+            _groundTextures.Wetness01 = climate.HasValue ? Mathf.Clamp01(climate.Value.PrecipitationIntensity01) : 0f;
             _groundTextures.Apply(profile != null ? profile.Level : 0);
         }
 
@@ -1196,6 +1200,11 @@ namespace Wayfinder.Presentation
             var climate = ClimateNow;
             var sky = CurrentSky;
             bool night = sky != null ? sky.IsNight : false;
+            // BUG 4: the cones follow the sun. Published every frame (not once), so a sunset that happens while the
+            // player is driving switches the beams on instead of leaving two white cones over the bonnet all day.
+            coneView.sunElevationDegrees = sky != null
+                ? sky.SunElevationDeg
+                : AtmosphericSkyRules.SunElevationDeg(0.42f);
             float precipitation = climate.HasValue ? climate.Value.PrecipitationIntensity01 : 0f;
             float fog = climate.HasValue ? climate.Value.FogDensity01 : 0f;
             float gain = VehicleEffectsRules.BeamScatterGain(precipitation, fog, night);

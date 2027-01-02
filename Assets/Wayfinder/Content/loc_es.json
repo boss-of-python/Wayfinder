@@ -265,5 +265,8 @@
   "hud.hints.desktop": "WASD para conducir · Espacio freno de mano · C cámara · M mapa · Esc pausa",
   "hud.map.short": "MAPA",
   "hud.drawer.supplies": "Suministros",
-  "hud.drawer.trial": "Prueba"
+  "hud.drawer.trial": "Prueba",
+  "photo.time.noon": "Luz: mediodía",
+  "photo.time.golden": "Luz: hora dorada",
+  "photo.hide.ui": "Ocultar IU"
 }

@@ -11,6 +11,8 @@ namespace Wayfinder.Core
         Garage,
         Driving,
         MapPaused,
+        /// <summary>The simulation is frozen for a photo: no menu, no HUD, no clock movement.</summary>
+        PhotoMode,
         Camp,
         Recovery,
         ExpeditionSummary,

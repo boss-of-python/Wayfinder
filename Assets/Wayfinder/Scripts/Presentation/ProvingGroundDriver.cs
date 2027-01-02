@@ -31,18 +31,25 @@ namespace Wayfinder.Presentation
                 enabled = false;
                 return;
             }
+            // BUG 3: the proving ground was the first scene the phone loaded and it never ran the magenta audit, so
+            // the pines and the ground were painted in the error shader. One scan at start-up fixes every renderer
+            // the device cannot draw — and on Android, every Wayfinder lit shader the GPU is not trusted with.
+            ShaderGuard.RepairScene();
             _spawn = vehicle.transform.position;
             _rotation = vehicle.transform.rotation;
             _lifecycle = gameObject.AddComponent<LifecycleHandler>();
             _lifecycle.OnSuspendRequested += Suspend;
             _root = PrototypeUi.CreateRoot("Driving UI");
-            _status = PrototypeUi.Label(_root, "Driving prototype", new Vector2(.12f, .83f), new Vector2(.72f, .98f));
-            _pauseButton = PrototypeUi.Button(_root, "Pause", new Vector2(.79f, .85f), new Vector2(.97f, .97f));
+            // BUG 5: the test-track text lives in the top bar, with Pause, and nothing sits over the truck.
+            _status = PrototypeUi.Label(_root, "Driving prototype", new Vector2(.12f, .90f), new Vector2(.66f, .98f));
+            _pauseButton = PrototypeUi.Button(_root, "Pause", new Vector2(.79f, .90f), new Vector2(.97f, .98f));
             _pauseButton.onClick.AddListener(() => SetPaused(!_paused));
-            PrototypeUi.Button(_root, "Reset vehicle", new Vector2(.39f, .03f), new Vector2(.61f, .13f))
+            // BUG 5: Reset and the FPS toggle moved out of the middle of the windscreen into the bottom bar, next
+            // to the speed place, so neither is ever drawn over the truck.
+            PrototypeUi.Button(_root, "Reset vehicle", new Vector2(.37f, .03f), new Vector2(.49f, .11f))
                 .onClick.AddListener(ResetVehicle);
             var fpsButton = PrototypeUi.Button(_root, $"Target: {Application.targetFrameRate} FPS",
-                new Vector2(.39f, .15f), new Vector2(.61f, .25f));
+                new Vector2(.51f, .03f), new Vector2(.63f, .11f));
             fpsButton.onClick.AddListener(() =>
             {
                 QualityTierService.Apply(Application.targetFrameRate == 30 ? QualityTier.Balanced : QualityTier.BatteryLow);
@@ -55,7 +62,7 @@ namespace Wayfinder.Presentation
             Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value);
             Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f), value => _gas = value);
             PrototypeUi.Label(_root, "WASD / arrows • Space: handbrake • Esc: pause\nTest rig only — no campaign rewards or saved progress",
-                new Vector2(.10f, .68f), new Vector2(.90f, .82f), 18);
+                new Vector2(.10f, .80f), new Vector2(.90f, .89f), 18);
             if (_lifecycle.IsSuspended) SetPaused(true);
         }
 

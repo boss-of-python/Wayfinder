@@ -9,8 +9,12 @@ namespace Wayfinder.Core
     /// </summary>
     public static class PhotoModeRules
     {
-        /// <summary>Preview presets across one day cycle, as fractions of <see cref="SimulationTime.DayLengthSeconds"/>.</summary>
-        public static readonly float[] PreviewFractions = { 0.10f, 0.40f, 0.76f, 0.90f };
+        /// <summary>
+        /// Preview presets across one day cycle, as fractions of <see cref="SimulationTime.DayLengthSeconds"/>.
+        /// Six, because BUG 2 asked for a photographer's cycle rather than a four-step one: dawn, day, **noon**,
+        /// **golden hour**, dusk and night. The ambient curve is still a display value only — the clock never moves.
+        /// </summary>
+        public static readonly float[] PreviewFractions = { 0.10f, 0.32f, 0.50f, 0.76f, 0.86f, 0.94f };
 
         /// <summary>Ambient intensity multiplier for a previewed time of day: dark at night, full at noon.</summary>
         public static float AmbientMultiplierFor(float dayFraction)

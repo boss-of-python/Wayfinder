@@ -48,13 +48,21 @@ refuses a file whose SHA-256 does not match the one you recorded. It never inven
 
 This folder currently ships this README only: the generated PBR maps are still the shipping look.
 
-Status — Phase M5 Batch 2 step 5 (2026-12-27)
----------------------------------------------
-A verified CC0 1.0 seamless set for these eight surfaces was searched for on every reachable host and does not
-exist here: Poly Haven / ambientCG / kenney.nl are still unreachable from the build sandbox, and the only Kenney
-texture pack reachable through GitHub (`kenney_roadtextures_2`) is a 38-file road *marking* overlay at about
-1 KB per tile, not eight 1024px albedo/normal sets. So this folder stays README-only and nothing is bound at
-LEVEL 2+ either — the generated maps carry it, with the eight ground ids now built at 512 px and three extra
-tileable detail octaves (`PbrSetGenerator.BuildGroundHeightfield`; walls and props stay at 256 px). Dropping a
-legal file here still works exactly as documented above: the gate checks the name, the 1024 px cap and the CC0
-provenance row, and `GroundTextureCatalog` prefers it over the generated map at LEVEL 2+ only.
+Status — 2026-12-27 (final visual pass)
+-------------------------------------
+The folder now ships the eight sets: `asphalt_broken`, `dirt_trail`, `gravel`, `granite_rock`, `mud_wetland`,
+`sand_dune`, `snow_packed` and `ice_surface`, each as a 1024 x 1024 CC0 1.0 albedo + OpenGL normal pair. They
+are logged row by row in Docs/ASSET_MANIFEST.csv with their source URL, author, licence and SHA-256, and
+`python3 Tools/Build/check_ground_textures.py` verifies the name, the 1024 px cap and the manifest row
+(16 files, 0 problems).
+
+`GroundTextureBinder` binds them at LEVEL 2+ only, on each renderer's own material instance, and applies the
+physical numbers from `SurfaceTextureRules`: `_BumpScale` from the surface's authored relief, smoothness from
+its dry/wet roughness pair blended by live precipitation, and metalness exactly as `PbrCatalog` snapped it. So
+the same gravel is matte in dry weather and glistens in a downpour. `ForestSceneryView` draws a soft contact
+disc under every pine and boulder from the same placement list, which is what stops the forest reading as
+pasted-on geometry.
+
+Anything else that needs a real map (bark, hero paint) gets a slot in `SurfaceTextureRules` and falls back to
+the generated `PbrSetGenerator` maps until a CC0 set is committed here. Add one by dropping the files, adding
+the manifest rows and running the two checks above — no code change.

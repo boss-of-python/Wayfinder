@@ -79,10 +79,20 @@ namespace Wayfinder.World
         /// <summary>Upward speed once startled, metres per second.</summary>
         public const float LiftSpeedMetersPerSecond = 4.5f;
         /// <summary>Thermal orbit bounds.</summary>
+        /// <summary>
+        /// The circling band. BUG 1 on the Moto G45: "six to eight birds should be circling overhead at the spawn
+        /// and there are none". Birds were spread over 12–34 m of radius and 9–26 m of height, perched four at a
+        /// time and scaled to the phone pool (three circling), which put them off-frame or against the sky at a
+        /// size that reads as a speck. The band is now 12–24 m both ways — overhead, inside the camera's upward
+        /// view from the driver's seat — and <see cref="MinimumOverheadBirds"/> keeps a full flock in the air.
+        /// </summary>
         public const float RadiusMinMeters = 12f;
-        public const float RadiusMaxMeters = 34f;
-        public const float HeightMinMeters = 9f;
-        public const float HeightMaxMeters = 26f;
+        public const float RadiusMaxMeters = 24f;
+        public const float HeightMinMeters = 12f;
+        public const float HeightMaxMeters = 24f;
+
+        /// <summary>Circling birds a day flock always keeps in the air, whatever the perch count says.</summary>
+        public const int MinimumOverheadBirds = 6;
         /// <summary>Wingbeat range, Hz.</summary>
         public const float FlapMinHz = 2.6f;
         public const float FlapMaxHz = 4.2f;
@@ -159,7 +169,10 @@ namespace Wayfinder.World
         public static WildlifeKind KindFor(WorldBiome biome, int index, bool night, int count)
         {
             if (biome == WorldBiome.Wetlands && night) return WildlifeKind.Firefly;
-            int perched = PerchedCountFor(biome, night);
+            // BUG 1: at least MinimumOverheadBirds of the flock must be in the air, so the perch count yields to
+            // the sky whenever the pool is small (a phone cap of 7 used to leave three birds circling).
+            int perched = Math.Min(PerchedCountFor(biome, night),
+                Math.Max(0, count - MinimumOverheadBirds));
             if (index < perched) return WildlifeKind.PerchedBird;
             return index < count ? WildlifeKind.CirclingBird : WildlifeKind.None;
         }

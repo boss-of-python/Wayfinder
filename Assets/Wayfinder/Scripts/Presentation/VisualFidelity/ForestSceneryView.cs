@@ -65,6 +65,20 @@ namespace Wayfinder.Presentation
         int _roadsideInstances;
         /// <summary>Phase I5: shoulder detail (marker posts, cairns, deadwood) is drawn only at LEVEL 3+.</summary>
         public bool drawRoadsideProps = true;
+
+        /// <summary>
+        /// BUG 6: the trees that frame the spawn. The slice's spawn keep-out used to be a 42 m no-planting disc, so
+        /// the first thing the player saw on the phone was an empty clearing. When this is on, a deterministic ring
+        /// of pines (see <see cref="SpawnForestRules"/>) is planted 12–90 m out, 8 m clear of the road, on top of the
+        /// ordinary plan.
+        /// </summary>
+        public bool spawnGrove = true;
+        /// <summary>Centre of the spawn grove: the garage spawn, set by the scene builder.</summary>
+        public Vector3 spawnGroveCentre;
+        /// <summary>Trees in the spawn grove; 0 means "ask <see cref="SpawnForestRules.TreeCountFor"/>".</summary>
+        public int spawnGroveTrees;
+        /// <summary>Trees the spawn grove actually contributed (0 when disabled or below LEVEL 1).</summary>
+        public int SpawnGroveTrees { get; private set; }
         /// <summary>Instances the roadside dressing contributed (0 below LEVEL 3).</summary>
         public int RoadsideInstanceCount => _roadsideInstances;
         bool _warnedGroveInstancing;
@@ -76,6 +90,19 @@ namespace Wayfinder.Presentation
         bool _warnedBoulderInstancing;
         bool _warnedGroundDetailInstancing;
         bool _warnedTreelineInstancing;
+
+        // ---- contact grounding (photoreal pass) ------------------------------------------------------------
+        // A prop with no shadow under it floats, and the phone playtest said exactly that: "the trees look pasted
+        // on". One instanced batch of soft, radially faded discs sits under every pine, boulder and ground log, so
+        // the forest is planted on the ground instead of hovering over it. Engine-free sizing lives in
+        // SurfaceTextureRules.ContactShadowRadiusFor / ContactShadowOpacityFor.
+        /// <summary>Draw the contact shadows (one extra instanced batch, one extra texture).</summary>
+        public bool drawContactShadows = true;
+        /// <summary>Contact discs drawn by the last frame (0 below LEVEL 1 or when disabled).</summary>
+        public int ContactShadowCount { get; private set; }
+        Material _contactShadowMaterial;
+        Matrix4x4[][] _contactShadows;
+        bool _warnedContactShadowInstancing;
 
         /// <summary>Instances the plan accepted (pines + boulders + detail + treeline).</summary>
         public int InstanceCount { get; private set; }
@@ -141,10 +168,39 @@ namespace Wayfinder.Presentation
                 }
             }
 
+            // BUG 6: the spawn ring, planted before the batches are frozen.
+            if (spawnGrove)
+            {
+                int level = driver != null ? driver.EffectiveLevel : VisualFidelity.MinLevel;
+                int wanted = spawnGroveTrees > 0
+                    ? spawnGroveTrees
+                    : SpawnForestRules.TreeCountFor(level, PlatformRealismProfile.Current != BuildPlatformProfile.DesktopLaptop);
+                var grove = SpawnForestRules.Plan(spawnGroveCentre.x, spawnGroveCentre.z, seed, wanted,
+                    DistanceToRoute(routes), sampleGroundHeight ? (System.Func<float, float, float>)GroundHeightAt : null,
+                    keepouts);
+                for (int i = 0; i < grove.Count; i++)
+                {
+                    var placement = grove[i];
+                    var position = new Vector3(placement.X, placement.Y, placement.Z);
+                    if (placement.Kind == ForestSceneryKind.Pine)
+                    {
+                        pineMatrices.Add(Matrix4x4.TRS(position,
+                            Quaternion.Euler(0f, placement.YawDegrees, 0f), Vector3.one * placement.Scale));
+                        SpawnGroveTrees++;
+                    }
+                    else
+                    {
+                        boulderMatrices.Add(Matrix4x4.TRS(position,
+                            Quaternion.Euler(0f, placement.YawDegrees, 0f), Vector3.one * placement.Scale));
+                    }
+                }
+            }
+
             _pines = Batch(pineMatrices);
             _boulders = Batch(boulderMatrices);
             _groundDetail = Batch(detailMatrices);
             _treeline = Batch(treelineMatrices);
+            BuildContactShadows(plan);
             BuildGroves(routes, keepouts);
             BuildRoadsideProps(routes, keepouts);
 
@@ -332,6 +388,36 @@ namespace Wayfinder.Presentation
             return batches;
         }
 
+        /// <summary>
+        /// Distance in metres from (x, z) to the nearest route centreline, for the spawn grove's road keep-out.
+        /// Built once from the same route list the plan uses; null when there are no routes.
+        /// </summary>
+        static System.Func<float, float, float> DistanceToRoute(List<ForestSceneryRoute> routes)
+        {
+            if (routes == null || routes.Count == 0) return null;
+            return (x, z) =>
+            {
+                float best = float.MaxValue;
+                for (int i = 0; i < routes.Count; i++)
+                {
+                    var route = routes[i];
+                    float vx = route.EndX - route.StartX;
+                    float vz = route.EndZ - route.StartZ;
+                    float lengthSq = vx * vx + vz * vz;
+                    float t = lengthSq > 0.0001f
+                        ? Mathf.Clamp01(((x - route.StartX) * vx + (z - route.StartZ) * vz) / lengthSq)
+                        : 0f;
+                    float px = route.StartX + vx * t;
+                    float pz = route.StartZ + vz * t;
+                    float dx = x - px;
+                    float dz = z - pz;
+                    float distance = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (distance < best) best = distance;
+                }
+                return best;
+            };
+        }
+
         /// <summary>Ground height under (x, z): the top of whatever collider is there,
         /// else 0. Runs once at scene setup, never per frame.</summary>
         float GroundHeightAt(float x, float z)
@@ -387,6 +473,154 @@ namespace Wayfinder.Presentation
             DrawTinted(_boulderMesh, boulderMaterial != null ? boulderMaterial : roadsideMat, _roadsideCairns,
                 _roadsideCairnTint, camera, InstanceLayer.Grove);
             DrawTinted(_logMesh, roadsideMat, _roadsideDeadwood, _roadsideDeadwoodTint, camera, InstanceLayer.Grove);
+
+            // Contact grounding last, so it never hides geometry; one instanced batch for the whole forest.
+            DrawContactShadows(camera);
+        }
+
+        /// <summary>
+        /// Grounds every planned prop with a soft shadow disc. The discs are built once from the same placements
+        /// (so they sit exactly under the trees and rocks) and drawn as one instanced batch — the cheapest honest
+        /// answer to "nothing casts a contact shadow" on a phone that cannot afford a shadow cascade per prop.
+        /// </summary>
+        void BuildContactShadows(List<ForestSceneryPlacement> plan)
+        {
+            _contactShadows = null;
+            ContactShadowCount = 0;
+            if (!drawContactShadows || plan == null || plan.Count == 0) return;
+
+            var matrices = new List<Matrix4x4>(plan.Count);
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var placement = plan[i];
+                SurfaceKind kind;
+                switch (placement.Kind)
+                {
+                    case ForestSceneryKind.Pine:
+                    case ForestSceneryKind.TreelineSilhouette:
+                        kind = SurfaceKind.Bark;
+                        break;
+                    case ForestSceneryKind.Boulder:
+                        kind = SurfaceKind.Rock;
+                        break;
+                    default:
+                        kind = SurfaceKind.Foliage;
+                        break;
+                }
+                // A treeline silhouette is 200 m away: its disc would be invisible and would only cost fill rate.
+                if (placement.Kind == ForestSceneryKind.TreelineSilhouette) continue;
+                float radius = SurfaceTextureRules.ContactShadowRadiusFor(kind, placement.Scale);
+                var position = new Vector3(placement.X, placement.Y + SurfaceTextureRules.ContactShadowLiftMeters,
+                    placement.Z);
+                matrices.Add(Matrix4x4.TRS(position, Quaternion.Euler(0f, placement.YawDegrees, 0f),
+                    new Vector3(radius * 2f, 1f, radius * 2f)));
+            }
+            if (matrices.Count == 0) return;
+            _contactShadows = Batch(matrices);
+            ContactShadowCount = matrices.Count;
+        }
+
+        /// <summary>The radial fade this batch needs: darkest in the middle, nothing at the rim.</summary>
+        Material ContactShadowMaterial()
+        {
+            if (_contactShadowMaterial != null) return _contactShadowMaterial;
+            // Never an unsupported shader: on Android a Wayfinder custom shader that fails to compile is magenta, and
+            // a magenta disc under every tree is worse than no disc at all.
+            var shader = ShaderGuard.Resolve(Wayfinder.Core.RuntimeShaderCatalog.UrpUnlit,
+                Wayfinder.Core.RuntimeShaderCatalog.UrpLit);
+            if (shader == null) return null;
+            _contactShadowMaterial = new Material(shader) { name = "WayfinderForestContactShadow" };
+            _contactShadowMaterial.enableInstancing = true;
+            _contactShadowMaterial.SetTexture("_BaseMap", ContactShadowTexture());
+            _contactShadowMaterial.SetColor("_BaseColor",
+                new Color(0.02f, 0.02f, 0.025f, SurfaceTextureRules.ContactShadowOpacityFor(SurfaceKind.Bark)));
+            _contactShadowMaterial.SetFloat("_Surface", 1f);
+            _contactShadowMaterial.SetFloat("_Blend", 0f);
+            _contactShadowMaterial.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            _contactShadowMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            _contactShadowMaterial.SetFloat("_ZWrite", 0f);
+            _contactShadowMaterial.SetFloat("_Cull", 0f);
+            _contactShadowMaterial.SetOverrideTag("RenderType", "Transparent");
+            _contactShadowMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return _contactShadowMaterial;
+        }
+
+        static Texture2D _contactShadowTexture;
+
+        /// <summary>
+        /// A 32 x 32 radial gradient, generated once. A flat transparent disc reads as a dark coin; the gradient is
+        /// what makes it read as shadow. It is a texture this file owns, freed with the material.
+        /// </summary>
+        static Texture2D ContactShadowTexture()
+        {
+            if (_contactShadowTexture != null) return _contactShadowTexture;
+            const int size = 32;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "WayfinderContactShadowGradient",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f;
+                    float dy = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Smoothstep toward the rim: solid in the middle, feathering out over the last third.
+                    float alpha = Mathf.Clamp01(1f - r);
+                    alpha = alpha * alpha * (3f - 2f * alpha);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            _contactShadowTexture = texture;
+            return texture;
+        }
+
+        /// <summary>
+        /// Frees what this view created. The instanced batches hold no native memory of their own, but the contact
+        /// shadow material and its generated gradient texture do — and a scene reload used to leak both.
+        /// </summary>
+        void OnDestroy()
+        {
+            if (_contactShadowMaterial != null) Destroy(_contactShadowMaterial);
+            _contactShadowMaterial = null;
+            _contactShadows = null;
+            ContactShadowCount = 0;
+            if (_contactShadowTexture != null) Destroy(_contactShadowTexture);
+            _contactShadowTexture = null;
+        }
+
+        void DrawContactShadows(Camera camera)
+        {
+            if (!drawContactShadows || _contactShadows == null) return;
+            var material = ContactShadowMaterial();
+            if (material == null) return;
+            if (!material.enableInstancing)
+            {
+                if (!_warnedContactShadowInstancing)
+                {
+                    _warnedContactShadowInstancing = true;
+                    Debug.LogError("[Wayfinder] Contact-shadow material lost GPU instancing; ground shadows skipped.");
+                }
+                return;
+            }
+            for (int i = 0; i < _contactShadows.Length; i++)
+            {
+                var batch = _contactShadows[i];
+                Graphics.DrawMeshInstanced(UnitQuadMesh.Value, 0, material, batch, batch.Length, null,
+                    UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, camera);
+            }
+        }
+
+        /// <summary>The unit quad the discs are drawn on, created once for the whole project.</summary>
+        static class UnitQuadMesh
+        {
+            internal static readonly Mesh Value = VisualMeshFactory.UnitQuad();
         }
 
         enum InstanceLayer { Pine, Boulder, GroundDetail, Treeline, Grove }

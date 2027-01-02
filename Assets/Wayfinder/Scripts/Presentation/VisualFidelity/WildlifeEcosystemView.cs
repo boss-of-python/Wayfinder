@@ -19,9 +19,12 @@ namespace Wayfinder.Presentation
     /// back fading into a cream belly costs exactly the same as a flat grey box: one instanced draw call per
     /// species.
     ///
-    /// The animals are planted: feet on `NoiseField.BaseHeight`, a soft contact disc under each body, the hop arc
-    /// and stride pitch driven by stride phase, and a head nod while grazing. Fish spawn splash rings when they
-    /// spook or breach, so still water tells you something is down there.
+    /// The animals are planted on the ground the player can actually see: a downward <c>Physics.Raycast</c> from
+    /// <see cref="GroundSnapRules.ProbeHeightMeters"/> cached per animal (BOG 1 on the Moto G45 was every deer and
+    /// boar drawn inside the streamed terrain because the feet were put on <c>NoiseField.BaseHeight</c> while the
+    /// visible ground came from the chunk meshes). A soft contact disc sits under each body, the hop arc and stride
+    /// pitch are driven by stride phase, and the head nods while grazing. Fish spawn splash rings when they spook
+    /// or breach, so still water tells you something is down there.
     ///
     /// The simulation itself is engine-free (<see cref="WildlifeEcosystemRules"/>); this class only turns state into
     /// matrices. No colliders, no NavMesh, no skinned meshes, no per-frame allocation, everything destroyed in
@@ -86,6 +89,17 @@ namespace Wayfinder.Presentation
         WorldBiome _seededBiome = (WorldBiome)(-1);
         WetlandWaterState _seededWater;
         Vector3 _seedCentre;
+
+        // BUG 1: the camera snap of each animal's ground, probed from the physics scene rather than assumed from
+        // the analytic height field. One entry per land-animal slot; re-probed only when the animal has moved a
+        // metre, so a herd of 16 costs a handful of raycasts per second and none per frame.
+        // Slots 0..15 are the land animals; the splash rings use the next MaxRipples slots, so a ring is planted on
+        // the same probed surface as the animal that made it instead of on the analytic height field.
+        const int GroundSlots = WildlifeEcosystemRules.MaxLandAnimals + WildlifeEcosystemRules.MaxRipples;
+        readonly float[] _groundY = new float[GroundSlots];
+        readonly Vector2[] _groundProbe = new Vector2[GroundSlots];
+        readonly bool[] _groundProbed = new bool[GroundSlots];
+        bool _groundDivergenceLogged;
 
         // Allocated in Awake, never in a field initializer: a MonoBehaviour field initializer runs inside the
         // constructor, where Unity refuses to create native objects (KI-056).
@@ -658,7 +672,9 @@ namespace Wayfinder.Presentation
         /// <summary>Transparent instanced material for the contact discs and the splash rings.</summary>
         static Material BuildTransparentMaterial(string name, Color colour)
         {
-            var shader = Shader.Find(RuntimeShaderCatalog.UrpUnlit);
+            // Stock URP Unlit first; URP Lit if the unlit variant is not in this build. Never an unsupported
+            // shader: on Android that is the magenta screen, and on a transparent overlay it is unmistakable.
+            var shader = ShaderGuard.Resolve(RuntimeShaderCatalog.UrpUnlit, RuntimeShaderCatalog.UrpLit);
             if (shader == null) return null;
             var material = new Material(shader) { name = name };
             material.enableInstancing = true;
@@ -672,6 +688,49 @@ namespace Wayfinder.Presentation
             material.SetOverrideTag("RenderType", "Transparent");
             material.renderQueue = (int)RenderQueue.Transparent;
             return material;
+        }
+
+        /// <summary>
+        /// The visible ground height under an animal, in metres. Cached per slot and re-probed when the animal has
+        /// moved <see cref="GroundSnapRules.ReprobeDistanceMeters"/>, so the herd is planted on the terrain the
+        /// player sees (chunk meshes, graded relief, roads) instead of on the analytic noise field that produced
+        /// BUG 1: animals a few metres inside the hill, invisible on the phone.
+        /// </summary>
+        float GroundYAt(int slot, float x, float z)
+        {
+            float analytic = _noise.BaseHeight(x, z);
+            if (slot < 0 || slot >= _groundY.Length) return analytic;
+            if (!GroundSnapRules.NeedsReprobe(_groundProbed[slot], _groundProbe[slot].x, _groundProbe[slot].y, x, z))
+                return _groundY[slot];
+
+            var origin = new Vector3(x, GroundSnapRules.ProbeHeightMeters, z);
+            bool hit = Physics.Raycast(origin, Vector3.down, out var hitInfo,
+                GroundSnapRules.ProbeLengthMeters, ~0, QueryTriggerInteraction.Ignore);
+            float ground = GroundSnapRules.Resolve(hit, hit ? hitInfo.point.y : 0f, analytic);
+            _groundY[slot] = ground;
+            _groundProbe[slot] = new Vector2(x, z);
+            _groundProbed[slot] = true;
+
+            // A large divergence means the two height sources have drifted apart; say so once, because a device log
+            // is the only place this failure is ever visible (the animals still draw, they are just misplaced).
+            if (!_groundDivergenceLogged && hit && !GroundSnapRules.IsPlausible(hitInfo.point.y, analytic))
+            {
+                _groundDivergenceLogged = true;
+                LastNote = "ground probe " + hitInfo.point.y.ToString("0.00") + " m vs analytic " +
+                           analytic.ToString("0.00") + " m at " + x.ToString("0") + "," + z.ToString("0");
+            }
+            return ground;
+        }
+
+        /// <summary>Forgets every cached probe (a reseed moves the whole herd).</summary>
+        void ClearGroundCache()
+        {
+            for (int i = 0; i < _groundProbed.Length; i++)
+            {
+                _groundProbed[i] = false;
+                _groundY[i] = 0f;
+                _groundProbe[i] = Vector2.zero;
+            }
         }
 
         // --------------------------------------------------------------------------------------------- lifecycle
@@ -714,6 +773,17 @@ namespace Wayfinder.Presentation
 
         float RigSpeedKph() => controller != null ? Mathf.Abs(controller.SpeedKph) : 0f;
 
+        /// <summary>
+        /// The rig's heading in radians (0 = +Z), or 0 when there is no rig. The opening herd is placed relative to
+        /// this: three to four deer 18–42 m ahead-left and ahead-right of the lane (BUG 1's "the forest is empty").
+        /// </summary>
+        float HeadingRad()
+        {
+            if (controller == null) return 0f;
+            float yaw = controller.transform.eulerAngles.y;
+            return (90f - yaw) * Mathf.Deg2Rad;
+        }
+
         void Update()
         {
             if (!Active) return;
@@ -735,7 +805,10 @@ namespace Wayfinder.Presentation
                     _seededWater = waterState;
                     _seedCentre = centre;
                     ulong seed = (ulong)VisualFidelity.CanonicalVisualSeed ^ (ulong)(biome + 1) * 104729UL;
-                    _land.Reset(seed, biome, waterState, centre.x, centre.z);
+                    ClearGroundCache();
+                    // The rig's heading, so the opening herd is placed ahead of the truck rather than around it.
+                    float heading = HeadingRad();
+                    _land.Reset(seed, biome, waterState, centre.x, centre.z, heading);
                     _fish.Reset(seed, biome, waterState, centre.x, centre.z);
                     LastNote = _land + " | " + _fish +
                                (_land.RoadClearanceHonoured ? string.Empty : " | no road query");
@@ -773,7 +846,7 @@ namespace Wayfinder.Presentation
                 {
                     if (!_land.TryGet(i, out var animal) || (int)animal.Kind != k) continue;
                     if (count >= _chunk.Length) break;
-                    float groundY = _noise.BaseHeight(animal.X, animal.Z);
+                    float groundY = GroundYAt(i, animal.X, animal.Z);
                     // Feet on the ground; a running animal leaves it, peaking mid-stride.
                     float hop = animal.Behaviour == LandAnimalBehaviour.Fleeing
                         ? Mathf.Abs(Mathf.Sin(animal.StridePhase * Mathf.PI)) * 0.34f * animal.Flee01
@@ -847,8 +920,9 @@ namespace Wayfinder.Presentation
                 if (count >= _ripples.Length) break;
                 float t = Mathf.Clamp01(ripple.AgeSeconds / WildlifeEcosystemRules.RippleLifetimeSeconds);
                 float radius = Mathf.Lerp(0.25f, 1.5f, t) * (0.6f + 0.4f * ripple.Strength);
-                float surface = _noise.BaseHeight(ripple.X, ripple.Z) +
-                                WorldHydrology.WaterDepthAt(ripple.X, ripple.Z, _seededWater) + 0.015f;
+                float surface = GroundSnapRules.SurfaceY(
+                    GroundYAt(WildlifeEcosystemRules.MaxLandAnimals + i, ripple.X, ripple.Z),
+                    WorldHydrology.WaterDepthAt(ripple.X, ripple.Z, _seededWater));
                 _ripples[count] = ripple;
                 _chunk[count] = Matrix4x4.TRS(new Vector3(ripple.X, surface, ripple.Z), Quaternion.identity,
                     new Vector3(radius, 1f, radius));

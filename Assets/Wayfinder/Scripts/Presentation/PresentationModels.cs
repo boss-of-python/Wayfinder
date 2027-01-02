@@ -106,7 +106,14 @@ namespace Wayfinder.Presentation
             Title, SaveSlots, GarageOverview, GarageVehicle, GarageResearch, GarageCargoCraft,
             GarageMapContracts, GarageJournal, GarageCosmetics,
             DrivingHud, MapOverlay, JournalOverlay, PauseMenu, RecoveryMenu, CampMenu,
-            ExpeditionSummary, Settings, Credits, TapToResume
+            ExpeditionSummary, Settings, Credits, TapToResume,
+            /// <summary>
+            /// Photo mode (BUG 2). Its own screen, deliberately: the capture view pauses the simulation through the
+            /// flow, but it is not the pause menu and must never open the pause sheet. Before this value existed,
+            /// <c>PhotoModeController</c> pushed <see cref="PauseMenu"/> to get a pause token, which is exactly why
+            /// tapping "Photo" in the tools drawer opened the pause menu instead of the camera.
+            /// </summary>
+            PhotoMode
         }
 
         readonly Stack<Screen> _stack = new Stack<Screen>();
@@ -164,6 +171,10 @@ namespace Wayfinder.Presentation
                     return AppState.ExpeditionSummary;
                 case Screen.Credits:
                     return AppState.Credits;
+                case Screen.PhotoMode:
+                    // Paused, but not a menu: the same "simulation is frozen" state as the map, without any
+                    // chrome. A screen that photos the scene cannot be a dialog over it.
+                    return AppState.PhotoMode;
                 case Screen.TapToResume:
                     return AppState.Suspended;
                 default:

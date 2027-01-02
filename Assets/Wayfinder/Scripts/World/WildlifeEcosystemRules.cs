@@ -179,6 +179,66 @@ namespace Wayfinder.World
         public const float CalmRadiusMeters = 55f;
         /// <summary>Nothing spawns closer than this to a road centreline (§6.1 keep-out).</summary>
         public const float RoadClearanceMeters = 10f;
+
+        // ---------------------------------------------------------------- BUG 1: the opening herd
+        //
+        // The mobile report was "the forest start is empty — no deer, no birds". The herd was placed on a random
+        // 15–65 m ring around the rig, so on the forest road it could be entirely behind the camera, behind a
+        // treeline, or (with the old analytic planting) a few metres underground. These constants define the
+        // deliberate opening shot instead: three to four deer grazing 18–42 m **ahead** of the rig, one either side
+        // of the lane, well clear of the road, so the first thing the player sees is a living forest.
+
+        /// <summary>Deer placed deliberately ahead of the rig at the start of an expedition.</summary>
+        public const int ForegroundHerdSize = 4;
+        /// <summary>Nearest a foreground deer stands: close enough to read, far enough not to flee on frame one.</summary>
+        public const float ForegroundMinMeters = 18f;
+        /// <summary>Furthest a foreground deer stands.</summary>
+        public const float ForegroundMaxMeters = 42f;
+        /// <summary>Smallest lateral bearing from the rig's heading (0° would put the deer under the tyres).</summary>
+        public const float ForegroundMinBearingDegrees = 28f;
+        /// <summary>Largest lateral bearing: past 60° the deer is beside the rig and off-screen at spawn.</summary>
+        public const float ForegroundMaxBearingDegrees = 62f;
+        /// <summary>The documented road keep-out for the opening herd: 8 m, wider than the 5 m lane half-width.</summary>
+        public const float ForegroundRoadClearanceMeters = 8f;
+        /// <summary>How many bearings the placement tries before it gives up on a foreground slot.</summary>
+        public const int ForegroundAttempts = 12;
+
+        /// <summary>
+        /// Deterministic placement of foreground herd slot <paramref name="index"/> relative to a rig heading.
+        /// Slot 0 and 2 go left, 1 and 3 go right, and the radius/bearing walk outward and forward with the slot,
+        /// so a herd of four reads as a group spread across the road ahead rather than a queue.
+        /// <paramref name="headingRad"/> uses the same polar convention as the rest of the wildlife code
+        /// (<c>x = cos, z = sin</c>): 0 is +X, π/2 is +Z — which is what <c>ChaseCameraBehaviour</c>'s yaw maps to.
+        /// </summary>
+        public static void ForegroundSlot(int index, float headingRad, out float x, out float z,
+            float centreX = 0f, float centreZ = 0f)
+        {
+            int slot = index < 0 ? 0 : index;
+            bool left = (slot & 1) == 0;
+            int step = slot / 2;                         // 0 for the near pair, 1 for the far pair
+            float t = ForegroundHerdSize <= 1 ? 0f : (float)step / (ForegroundHerdSize / 2f - 1f);
+            t = t < 0f ? 0f : (t > 1f ? 1f : t);
+            float radius = ForegroundMinMeters + (ForegroundMaxMeters - ForegroundMinMeters) * t;
+            // The near pair stands a little wider than the far pair, so the two animals never occlude each other.
+            float bearing = ForegroundMaxBearingDegrees -
+                            (ForegroundMaxBearingDegrees - ForegroundMinBearingDegrees) * t;
+            float signed = left ? -bearing : bearing;
+            float angle = headingRad + signed * (float)System.Math.PI / 180f;
+            x = centreX + (float)System.Math.Cos(angle) * radius;
+            z = centreZ + (float)System.Math.Sin(angle) * radius;
+        }
+
+        /// <summary>True when a foreground slot is inside the world and clear of the road.</summary>
+        public static bool ForegroundSlotIsUsable(float x, float z, System.Func<float, float, float> roadDistance)
+        {
+            if (x < 0f || z < 0f || x >= WorldConstants.WorldSizeMeters || z >= WorldConstants.WorldSizeMeters)
+                return false;
+            if (roadDistance == null) return true;
+            return roadDistance(x, z) >= ForegroundRoadClearanceMeters;
+        }
+
+        /// <summary>The species of a foreground slot: deer, every time. A boar at 20 m reads as a rock.</summary>
+        public static LandAnimalKind ForegroundKind(int index) => LandAnimalKind.Deer;
         /// <summary>Dry ground: deeper than this and a land animal will not stand there.</summary>
         public const float DryGroundMaxDepthMeters = 0.08f;
         /// <summary>A heron stands in water, but only this deep.</summary>
@@ -467,6 +527,16 @@ namespace Wayfinder.World
         /// exactly the same animals in exactly the same places.
         /// </summary>
         public void Reset(ulong seed, WorldBiome biome, WetlandWaterState waterState, float centreX, float centreZ)
+            => Reset(seed, biome, waterState, centreX, centreZ, float.NaN);
+
+        /// <summary>
+        /// Heading-aware reseed. <paramref name="headingRad"/> is the rig's heading (NaN when there is no rig):
+        /// when it is known, the first <see cref="WildlifeEcosystemRules.ForegroundHerdSize"/> slots are the
+        /// deliberate opening herd, placed ahead-left and ahead-right of the lane (BUG 1), and the rest of the herd
+        /// is drawn from the usual ring. Same seed and same inputs still produce the same animals.
+        /// </summary>
+        public void Reset(ulong seed, WorldBiome biome, WetlandWaterState waterState, float centreX, float centreZ,
+            float headingRad)
         {
             _seed = seed;
             _biome = biome;
@@ -477,6 +547,7 @@ namespace Wayfinder.World
             var random = new StableRandom(seed);
             int wanted = WildlifeEcosystemRules.LandAnimalCountFor(biome, _capacityLimit);
             _count = 0;
+            int foreground = TryPlaceForeground(ref random, centreX, centreZ, headingRad, wanted);
             for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
             {
                 if (i >= wanted)
@@ -484,6 +555,7 @@ namespace Wayfinder.World
                     _animals[i] = default;
                     continue;
                 }
+                if (i < foreground) continue;              // already placed, ahead of the rig
                 var kind = WildlifeEcosystemRules.KindFor(biome, i);
                 if (kind == LandAnimalKind.None) continue;
                 if (!TryPlace(kind, ref random, centreX, centreZ, out var animal)) continue;
@@ -506,6 +578,65 @@ namespace Wayfinder.World
                 if (DominantKind == LandAnimalKind.None) DominantKind = kind;
             }
             for (int i = _count; i < _animals.Length; i++) _animals[i] = default;
+        }
+
+        /// <summary>
+        /// BUG 1: the opening herd. Places up to <see cref="WildlifeEcosystemRules.ForegroundHerdSize"/> deer in
+        /// front of the rig, one either side of the lane, and takes the first <paramref name="wanted"/> slots. A
+        /// slot that fails the world bounds, the road keep-out or the water test is skipped, and the animal count
+        /// is filled by the ordinary ring placement instead — the opening shot degrades, it never breaks.
+        /// </summary>
+        int TryPlaceForeground(ref StableRandom random, float centreX, float centreZ, float headingRad, int wanted)
+        {
+            if (float.IsNaN(headingRad) || wanted <= 0) return 0;
+            if (_biome != WorldBiome.Forest && _biome != WorldBiome.Highlands && _biome != WorldBiome.Wetlands)
+                return 0;
+            int limit = Math.Min(wanted, WildlifeEcosystemRules.ForegroundHerdSize);
+            int placed = 0;
+            for (int slot = 0; slot < limit; slot++)
+            {
+                var kind = WildlifeEcosystemRules.ForegroundKind(slot);
+                bool placedThis = false;
+                for (int attempt = 0; attempt < WildlifeEcosystemRules.ForegroundAttempts && !placedThis; attempt++)
+                {
+                    WildlifeEcosystemRules.ForegroundSlot(slot, headingRad, out float px, out float pz, centreX, centreZ);
+                    if (attempt > 0)
+                    {
+                        // Push the slot *outward along its own bearing* until it clears the road keep-out. The
+                        // bearing is preserved (so the deer stays ahead-left or ahead-right), and the herd spreads
+                        // instead of piling up on the lane.
+                        float dx = px - centreX;
+                        float dz = pz - centreZ;
+                        float length = (float)Math.Sqrt(dx * dx + dz * dz);
+                        if (length < 0.01f) break;
+                        px += dx / length * 2f * attempt;
+                        pz += dz / length * 2f * attempt;
+                    }
+                    if (!WildlifeEcosystemRules.ForegroundSlotIsUsable(px, pz, RoadDistanceMeters)) continue;
+                    if (!WildlifeEcosystemRules.IsStandableGround(kind, DepthAt(px, pz))) continue;
+                    var animal = new LandAnimal
+                    {
+                        X = px,
+                        Y = 0f,
+                        Z = pz,
+                        Kind = kind,
+                        Behaviour = LandAnimalBehaviour.Grazing,
+                        StridePhase = (float)random.NextDouble(),
+                        ReactionDelay = WildlifeEcosystemRules.ReactionDelayMinSeconds +
+                                        (WildlifeEcosystemRules.ReactionDelayMaxSeconds -
+                                         WildlifeEcosystemRules.ReactionDelayMinSeconds) * (float)random.NextDouble(),
+                        GrazingPhase = (float)(random.NextDouble() * Math.PI * 2.0),
+                        HeadingRad = headingRad + (float)(random.NextDouble() - 0.5) * 1.4f,
+                        HomeX = px,
+                        HomeZ = pz,
+                    };
+                    _animals[_count++] = animal;
+                    if (DominantKind == LandAnimalKind.None) DominantKind = kind;
+                    placed++;
+                    placedThis = true;
+                }
+            }
+            return placed;
         }
 
         bool TryPlace(LandAnimalKind kind, ref StableRandom random, float centreX, float centreZ, out LandAnimal animal)

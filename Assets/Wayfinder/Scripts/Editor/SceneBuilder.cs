@@ -332,10 +332,16 @@ namespace Wayfinder.Editor
                 new Vector3(-24f, 0f, 90f), new Color(.48f, .38f, .28f), addCollider: true, catalog: catalog);
             SpawnAsset(root.transform, StreamingAssetBindings.TrailCairnAssetId, "ProvingCairn",
                 new Vector3(-10f, 0f, 55f), new Color(.52f, .50f, .48f), addCollider: false, catalog: catalog);
+            // BUG 3/4: nothing may stand in the truck's starting lane (x = 0, z = 10). The pines are 36 m to the
+            // left of it, well past the 12 m keep-out, and the constant is named so the next edit keeps it.
+            const float provingPineLaneClearanceMeters = 36f;
+            if (provingPineLaneClearanceMeters < 12f)
+                throw new System.InvalidOperationException("Proving pines must stay 12 m clear of the lane.");
             for (int i = 0; i < 6; i++)
             {
                 SpawnAsset(root.transform, "env.tree.forest_pine", $"ProvingPine{i}",
-                    new Vector3(-36f, 0f, 40f + i * 24f), new Color(.20f, .35f, .22f), addCollider: false, catalog: catalog);
+                    new Vector3(-provingPineLaneClearanceMeters, 0f, 40f + i * 24f), new Color(.20f, .35f, .22f),
+                    addCollider: false, catalog: catalog);
                 SpawnAsset(root.transform, "env.rock.granite_outcrop", $"ProvingGranite{i}",
                     new Vector3(132f, 0f, 40f + i * 24f), new Color(.42f, .42f, .44f), addCollider: true, catalog: catalog);
             }
@@ -586,7 +592,10 @@ namespace Wayfinder.Editor
 
             var keepouts = new List<Vector3>
             {
-                new Vector3(slice.GarageSpawn.Position.X, 42f, slice.GarageSpawn.Position.Z),
+                // BUG 6: the spawn disc is a *clearing*, not a 42 m hole in the forest. It is exactly the radius the
+                // spawn grove leaves empty, so the trees start where the rig's own clearance ends.
+                new Vector3(slice.GarageSpawn.Position.X, Wayfinder.Presentation.SpawnForestRules.ClearRadiusMeters,
+                    slice.GarageSpawn.Position.Z),
                 new Vector3(slice.ArrivalCenter.X, slice.ArrivalRadiusMeters + 12f, slice.ArrivalCenter.Z)
             };
             foreach (var landmark in slice.Landmarks)
@@ -616,6 +625,12 @@ namespace Wayfinder.Editor
                 keepouts.Add(new Vector3(feature.Center.X, radius, feature.Center.Z));
             }
             view.keepoutPoints = keepouts.ToArray();
+
+            // BUG 6: a real forest at the spawn — 48 pines on a phone, 96 on a desktop, 12–90 m out, 8 m clear of
+            // the road, planted flush on the ground by the same planner the guard tests exercise.
+            view.spawnGrove = true;
+            view.spawnGroveCentre = new Vector3(slice.GarageSpawn.Position.X, 0f, slice.GarageSpawn.Position.Z);
+            view.spawnGroveTrees = 0;
         }
 
         /// <summary>
@@ -750,6 +765,36 @@ namespace Wayfinder.Editor
             var fidelity = Camera.main.GetComponent<VisualFidelityDriver>();
             fidelity.vehicleBody = vehicle.transform;
             fidelity.chaseCamera = camera;
+
+            // BUG 6: the mainland shell gets the same spawn forest as the vertical slice. The streamer dresses the
+            // terrain; without this the home garage opened onto a bare plain, which is the report the phone gave.
+            var spawnForestGo = new GameObject("WorldShellSpawnForest");
+            spawnForestGo.transform.SetParent(root, false);
+            var spawnForest = spawnForestGo.AddComponent<ForestSceneryView>();
+            spawnForest.driver = fidelity;
+            spawnForest.areaMin = new Vector2(home.X - 300f, home.Z - 300f);
+            spawnForest.areaMax = new Vector2(home.X + 300f, home.Z + 300f);
+            spawnForest.seed = (ulong)VisualFidelity.CanonicalVisualSeed;
+            spawnForest.pineCount = 260;
+            spawnForest.boulderCount = 90;
+            spawnForest.groundDetailCount = 120;
+            spawnForest.treelineCount = 64;
+            spawnForest.pineMaterial = GetOrCreateForestMaterial(
+                "WorldPine", new Color(.16f, .24f, .15f), smoothness: .22f, pbrId: "dirt_trail");
+            spawnForest.boulderMaterial = GetOrCreateForestMaterial(
+                "WorldGranite", new Color(.34f, .33f, .31f), smoothness: .18f, pbrId: "granite_rock");
+            spawnForest.groundDetailMaterial = GetOrCreateForestMaterial(
+                "WorldGroundDetail", new Color(.30f, .26f, .20f), smoothness: .12f, pbrId: "dirt_trail");
+            spawnForest.treelineMaterial = GetOrCreateForestMaterial(
+                "WorldTreeline", new Color(.12f, .16f, .13f), smoothness: .08f, pbrId: "dirt_trail");
+            spawnForest.sampleGroundHeight = true;
+            spawnForest.spawnGrove = true;
+            spawnForest.spawnGroveCentre = new Vector3(home.X, 0f, home.Z);
+            // The home garage is a building: keep the grove out of it, and out of the apron in front.
+            spawnForest.keepoutPoints = new[]
+            {
+                new Vector3(home.X, SpawnForestRules.ClearRadiusMeters + 10f, home.Z)
+            };
 
             float cityY = noise.BaseHeight(WorldConstants.CityRelayAnchor.x, WorldConstants.CityRelayAnchor.z);
             AddVisualFidelityAvenue(root,

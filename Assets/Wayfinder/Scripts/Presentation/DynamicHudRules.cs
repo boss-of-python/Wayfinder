@@ -131,6 +131,14 @@ namespace Wayfinder.Presentation
         /// cannot overlap anything the layout draws.
         /// </summary>
         public readonly HudRect HintStrip;
+        /// <summary>
+        /// The single transient-notice band: one radio message or tutorial line, directly under the top bar. BUG 5
+        /// on the Moto G45 had toasts landing on the compass, the climate badge and the truck; there is now exactly
+        /// one band, one occupant, and the layout proves it clears everything else. Empty while the drawer is open
+        /// (a menu is a better use of the same pixels) and while nothing is being said.
+        /// </summary>
+        public readonly HudRect Toast;
+
         /// <summary>The side of the smallest touch target in this frame, in pixels.</summary>
         public readonly float MinimumTouchTargetPixels;
 
@@ -138,7 +146,8 @@ namespace Wayfinder.Presentation
             HudRect sightingChip, HudRect telemetry, HudRect toolsButton, HudRect drawer, HudRect winchPill,
             HudRect interactPill, HudRect towPill, HudRect fuelPill, HudRect conditionPill,
             float minimumTouchTargetPixels, HudRect compass, HudRect pause, HudRect map,
-            HudRect interactButton, HudRect steerPad, HudRect pedalPad, HudRect leftStrip, HudRect hintStrip)
+            HudRect interactButton, HudRect steerPad, HudRect pedalPad, HudRect leftStrip, HudRect hintStrip,
+            HudRect toast)
         {
             Safe = safe;
             Viewport = viewport;
@@ -162,10 +171,11 @@ namespace Wayfinder.Presentation
             PedalPad = pedalPad;
             LeftStrip = leftStrip;
             HintStrip = hintStrip;
+            Toast = toast;
         }
 
         public static HudFrame Empty => new HudFrame(Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero,
-            Zero, Zero, Zero, 0f, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero);
+            Zero, Zero, Zero, 0f, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero);
 
         static HudRect Zero => new HudRect(0f, 0f, 0f, 0f);
 
@@ -179,7 +189,10 @@ namespace Wayfinder.Presentation
             return new[]
             {
                 Objective, Compass, Pause, Map, ClimateBadge, SightingChip, Telemetry, ToolsButton,
-                InteractButton, SteerPad, PedalPad, LeftStrip, HintStrip,
+                InteractButton, SteerPad, PedalPad, LeftStrip, Toast,
+                // HintStrip is deliberately absent: it is desktop-only chrome, and the driver gives it up whenever a
+                // toast or a prompt is up (BUG 5: one notice band, one occupant). A box that is never drawn at the
+                // same time as its neighbour cannot overlap it.
             };
         }
 
@@ -307,7 +320,7 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>Every box in the frame, for diagnostics and for the layout tests.</summary>
-        public int BoxCount => 20;
+        public int BoxCount => 23;
     }
 
     /// <summary>
@@ -349,6 +362,13 @@ namespace Wayfinder.Presentation
         /// Supplies and Trial (the last two moved in when BUG 4 removed their legacy buttons).
         /// </summary>
         public const int DrawerSlots = 10;
+
+        /// <summary>How long a single radio/tutorial toast stays up, in unscaled seconds (BUG 5: 5 s).</summary>
+        public const float ToastSeconds = 5f;
+        /// <summary>Lines a toast may ever use. Two, because the band is one line high by design.</summary>
+        public const int MaxToastLines = 2;
+        /// <summary>True when a tap dismisses the toast (the same tap that brings the chrome back).</summary>
+        public const bool ToastDismissedByTap = true;
 
         /// <summary>Pixels that make up 48 dp at a device density.</summary>
         public static float TouchTargetPixels(float pixelsPerDp)
@@ -582,6 +602,24 @@ namespace Wayfinder.Presentation
                     pillMinY + pillHeight + gap + hintHeight);
             }
 
+            // BUG 5: one notice band, directly under the top row. It stops short of the right column so the
+            // climate badge and the sighting chip keep their own pixels, and it is empty while the drawer is open
+            // (the drawer needs that depth, and a toast cannot be read through a menu anyway).
+            var toast = new HudRect(0f, 0f, 0f, 0f);
+            if (!drawerOpen && !objectiveExpanded)
+            {
+                float noticeHeight = Math.Max(touch * 0.70f, height * 0.056f);
+                float noticeMaxX = climateBadge.MinX - gap;
+                // It starts to the right of the left strip: the strip is a column of tap targets and the notice is
+                // text, so neither may share a pixel (BUG 5's overlapping HUD).
+                float noticeMinX = leftStrip.IsEmpty ? left + width * 0.06f : leftStrip.MaxX + gap;
+                if (noticeMaxX - noticeMinX > width * 0.18f)
+                {
+                    float noticeTop = topRow.MinY - gap;
+                    toast = new HudRect(noticeMinX, noticeTop - noticeHeight, noticeMaxX, noticeTop);
+                }
+            }
+
             // The centre viewport the 82 % rule is measured over: the driving picture between the two chrome
             // columns (the left strip and the right badge column) and between the top row and the pills row. A
             // HUD element that is *inside* this window and visible is counted against the 82 % budget, so the
@@ -594,7 +632,7 @@ namespace Wayfinder.Presentation
 
             return new HudFrame(safe, viewport, objective, climateBadge, sightingChip, telemetry, toolsButton,
                 drawer, winchPill, interactPill, towPill, fuelPill, conditionPill, touch,
-                compass, pause, map, interactButton, steerPad, pedalPad, leftStrip, hintStrip);
+                compass, pause, map, interactButton, steerPad, pedalPad, leftStrip, hintStrip, toast);
         }
 
         /// <summary>True when every touch target in the frame clears the 48 dp floor at this density.</summary>
