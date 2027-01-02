@@ -15,6 +15,8 @@ import struct
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -435,3 +437,299 @@ class PolyHavenPlannerTests(unittest.TestCase):
         with open(populate.SOURCES, "r", encoding="utf-8") as handle:
             shipped = json.load(handle)
         self.assertEqual([], shipped.get("entries", []))
+
+
+# ------------------------------------------------------------------------- the live api.polyhaven.com schema
+#
+# The first `Fetch CC0 Ground Textures` run (53243147966) failed at step 4 because this planner had been written
+# against a schema imagined from Poly Haven's documentation rather than the JSON the API actually returns. The
+# live schema differs in five ways, all of them load-bearing:
+#
+#   * `"type"` is an integer: 0 = HDRI, 1 = texture, 2 = model — not the string "texture";
+#   * categories arrive as `"categories": [...]`, a list, not `"category"`;
+#   * `"authors"` is a dict of name -> contribution role, not a list;
+#   * a map is `{"1k": {"jpg": {...}, "png": {...}, "exr": {...}}}` — a dict of formats, not a flat entry;
+#   * `"size"` inside a format block is **bytes of file**, not pixels.
+#
+# And the catalogue lists ~880 textures: fetching `files/<id>` for every one of them is what killed the run.
+# `live_polyhaven_catalogue()` is that response, verbatim in shape, for eight surfaces plus distractors.
+
+
+def live_polyhaven_map(asset_id, kind, byte_size=952076):
+    """One `files/<id>` map block in the real nested shape (jpg + png + exr)."""
+    stem = f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{asset_id}/{asset_id}_{kind}_1k"
+    return {
+        "1k": {
+            "jpg": {"size": byte_size, "url": stem + ".jpg", "md5": "0" * 32},
+            "png": {"size": byte_size * 6, "url": stem + ".png", "md5": "1" * 32},
+            "exr": {"size": byte_size * 2, "url": stem + ".exr", "md5": "2" * 32},
+        }
+    }
+
+
+def live_polyhaven_catalogue(material_ids=None):
+    """`assets?t=textures` + `files/<id>` in the exact live shape, with distractors that must not win."""
+    ids = material_ids or gate.ground_material_ids()
+    assets, files = {}, {}
+    for material_id in ids:
+        asset_id = material_id.replace("_", "")
+        assets[asset_id] = {
+            "name": material_id.replace("_", " ").title(),
+            "type": 1,
+            "categories": [material_id.split("_")[0], "outdoor", "floor"],
+            "tags": [material_id.split("_")[0], "seamless"],
+            "authors": {"Rob Tuytel": "All"},
+            "license": "CC0",
+        }
+        files[asset_id] = {"Diffuse": live_polyhaven_map(asset_id, "diff"),
+                           "nor_gl": live_polyhaven_map(asset_id, "nor_gl"),
+                           "Rough": live_polyhaven_map(asset_id, "rough")}
+    # Distractors the live catalogue really contains, in the live shape.
+    for asset_id, type_code, categories in (
+            ("studio_small_09", 0, ["indoor", "studio"]),          # an HDRI
+            ("potted_plant_04", 2, ["indoor", "plant"]),           # a model
+            ("carpet_wool_09", 1, ["carpet", "fabric", "indoor"]),  # a texture, but not ground
+            ("wood_floor_deck", 1, ["wood_floor", "indoor"])):
+        assets[asset_id] = {"name": asset_id.replace("_", " ").title(), "type": type_code,
+                            "categories": categories, "tags": categories,
+                            "authors": {"Rob Tuytel": "All"}, "license": "CC0"}
+        files[asset_id] = {"Diffuse": live_polyhaven_map(asset_id, "diff")}
+    return {"assets": assets, "files": files}
+
+
+class FakePolyHavenApi:
+    """A urlopen stand-in that counts requests, so a test can prove 880 were not made."""
+
+    class _Response:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def read(self):
+            return self._payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+    def __init__(self, documents):
+        self.documents = documents
+        self.calls = []
+
+    def __call__(self, request, timeout=30):
+        url = getattr(request, "full_url", str(request))
+        self.calls.append(url)
+        for asset_id, document in (self.documents.get("files") or {}).items():
+            if url.endswith("/files/" + asset_id):
+                return self._Response(json.dumps(document).encode("utf-8"))
+        if "assets?t=textures" in url:
+            return self._Response(json.dumps(self.documents["assets"]).encode("utf-8"))
+        raise AssertionError(f"unexpected request: {url}")
+
+    @property
+    def files_calls(self):
+        return [url for url in self.calls if "/files/" in url]
+
+
+class LivePolyHavenSchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.ids = gate.ground_material_ids()
+        self.documents = live_polyhaven_catalogue(self.ids)
+        self.api = FakePolyHavenApi(self.documents)
+
+    def load(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return populate.load_live(opener=self.api, material_ids=self.ids)
+
+    def test_the_catalogue_is_fetched_once_and_files_only_for_the_matched_assets(self):
+        self.load()
+        self.assertEqual(1, len([url for url in self.api.calls if "assets?t=textures" in url]))
+        self.assertLessEqual(len(self.api.files_calls), len(self.ids),
+                             "one files request per matched asset, never one per catalogue entry")
+        self.assertEqual(len(self.api.files_calls), len(set(self.api.files_calls)))
+        self.assertLess(len(self.api.files_calls), len(self.documents["assets"]),
+                        "the catalogue has distractors, so files calls must be fewer than catalogue entries")
+        for url in self.api.files_calls:
+            self.assertNotIn("studio_small_09", url)
+            self.assertNotIn("potted_plant_04", url)
+            self.assertNotIn("carpet_wool_09", url)
+
+    def test_an_integer_type_of_one_is_a_texture_and_zero_and_two_are_not(self):
+        assets = self.documents["assets"]
+        keywords = populate.KEYWORDS["sand_dune"]
+        sand = {k: v for k, v in assets.items() if k == "sanddune"}
+        self.assertGreater(populate.score_asset("sanddune", sand["sanddune"], keywords), 0)
+        self.assertEqual(0, populate.score_asset("hdri", {"name": "Sand Dune", "type": 0,
+                                                          "categories": ["sand"]}, keywords))
+        self.assertEqual(0, populate.score_asset("model", {"name": "Sand Dune", "type": 2,
+                                                           "categories": ["sand"]}, keywords))
+        self.assertGreater(populate.score_asset("legacy", {"name": "Sand Dune", "type": "texture",
+                                                           "categories": ["sand"]}, keywords), 0)
+
+    def test_categories_plural_are_scored_like_a_category(self):
+        # The name carries no keyword at all: only `categories` can make this match.
+        asset = {"name": "Rough Surface", "type": 1, "categories": ["gravel", "outdoor", "road"]}
+        self.assertGreater(populate.score_asset("x", asset, populate.KEYWORDS["gravel"]), 0)
+        self.assertEqual(0, populate.score_asset("x", {"name": "Rough Surface", "type": 1, "category": "indoor",
+                                                       "categories": ["indoor"]}, populate.KEYWORDS["gravel"]))
+
+    def test_jpg_is_preferred_over_png_and_exr_is_ignored(self):
+        files_doc = {"Diffuse": live_polyhaven_map("sanddune", "diff")}
+        chosen = populate.pick_1k_map(files_doc, ("Diffuse",))
+        self.assertTrue(chosen["url"].endswith(".jpg"), chosen["url"])
+        only_png = {"Diffuse": {"1k": {"png": {"size": 5, "url": "https://dl.polyhaven.org/x_1k.png"}}}}
+        self.assertTrue(populate.pick_1k_map(only_png, ("Diffuse",))["url"].endswith(".png"))
+        only_exr = {"Diffuse": {"1k": {"exr": {"size": 5, "url": "https://dl.polyhaven.org/x_1k.exr"}}}}
+        self.assertIsNone(populate.pick_1k_map(only_exr, ("Diffuse",)), "exr is a working format, not albedo")
+
+    def test_a_byte_size_is_not_mistaken_for_a_pixel_width(self):
+        # 952,076 bytes is a normal 1K JPEG. Read as pixels it would look like a 952076 px map…
+        files_doc = {"Diffuse": live_polyhaven_map("sanddune", "diff", byte_size=952076)}
+        chosen = populate.pick_1k_map(files_doc, ("Diffuse",))
+        self.assertIsNotNone(chosen)
+        self.assertNotIn(952076, (chosen["width"], chosen["height"]))
+
+    def test_an_explicit_oversized_dimension_is_still_refused(self):
+        files_doc = {"Diffuse": {"1k": {"jpg": {"size": 1000, "width": 4096, "height": 4096,
+                                                "url": "https://dl.polyhaven.org/4k_1k.jpg"}}}}
+        with self.assertRaises(populate.PopulateError_):
+            populate.pick_1k_map(files_doc, ("Diffuse",))
+
+    def test_the_author_dict_becomes_a_plain_name(self):
+        plan = populate.build_entries(self.documents, self.ids)
+        self.assertTrue(plan["entries"])
+        for entry in plan["entries"]:
+            self.assertEqual("Rob Tuytel", entry["author"])
+            self.assertNotIn("{", entry["author"])
+
+    def test_the_whole_plan_survives_the_live_schema(self):
+        documents = self.load()
+        plan = populate.build_entries(documents, self.ids)
+        self.assertEqual([], plan["unmatched"])
+        self.assertEqual(2 * len(self.ids), len(plan["entries"]))
+        for entry in plan["entries"]:
+            self.assertTrue(entry["url"].startswith("https://dl.polyhaven.org/"), entry["url"])
+            self.assertTrue(entry["url"].endswith(".jpg"))
+            self.assertNotIn("_exr", entry["url"])
+            self.assertNotIn("nor_dx", entry["url"])
+            self.assertEqual("CC0 1.0", entry["license"])
+
+    def test_two_surfaces_do_not_share_one_asset_unless_they_must(self):
+        # `dirt_trail` and `mud_wetland` both like "mud": the second one has to look further down the list.
+        assets = {
+            "muddy_ground": {"name": "Muddy Ground", "type": 1, "categories": ["mud", "ground", "dirt"]},
+            "mud_wetland_only": {"name": "Swamp Mud", "type": 1, "categories": ["mud", "swamp", "marsh"]},
+        }
+        picks = populate.pick_assets(assets, ["dirt_trail", "mud_wetland"])
+        self.assertEqual({"dirt_trail", "mud_wetland"}, set(picks))
+        self.assertNotEqual(picks["dirt_trail"]["asset_id"], picks["mud_wetland"]["asset_id"])
+
+    def test_a_transient_read_is_retried(self):
+        catalogue = live_polyhaven_catalogue(self.ids)
+        seen = []
+
+        class Flaky(FakePolyHavenApi):
+            def __call__(inner, request, timeout=30):
+                url = getattr(request, "full_url", str(request))
+                seen.append(url)
+                if len(seen) == 1:
+                    raise urllib.error.URLError("connection reset")
+                return FakePolyHavenApi.__call__(inner, request, timeout)
+
+        with mock.patch.object(populate.time, "sleep", lambda _seconds: None):
+            with contextlib.redirect_stdout(io.StringIO()):
+                documents = populate.load_live(opener=Flaky(catalogue), material_ids=self.ids)
+        assets_calls = [url for url in seen if "assets?t=textures" in url]
+        self.assertEqual(2, len(assets_calls), "the refused catalogue read is retried exactly once")
+        self.assertEqual(len(self.ids), len([url for url in seen if "/files/" in url]))
+        self.assertTrue(documents["assets"])
+
+
+ROOT_MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                             "Docs", "ASSET_MANIFEST.csv")
+
+
+class OfflineApplyPipelineTests(unittest.TestCase):
+    """The half of the one-tap workflow that has never run: fetch → pin → install → verify.
+
+    The first live dispatch died before this code was ever reached, so it is exercised here against `file://`
+    URLs and real JPEG headers, into a temp destination, and then handed to the shipping gate itself.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="wd-apply-")
+        self.source = os.path.join(self.tmp, "downloads")
+        self.staging = os.path.join(self.tmp, "staging")
+        self.destination = os.path.join(self.tmp, "Ground")
+        self.manifest = os.path.join(self.tmp, "ASSET_MANIFEST.csv")
+        with open(os.path.join(ROOT_MANIFEST), "r", encoding="utf-8") as handle:
+            write(self.manifest, handle.read().encode("utf-8"))
+
+    def entries(self):
+        made = []
+        for slot, kind in (("asphalt_broken_albedo", "diff"), ("asphalt_broken_normal", "nor_gl")):
+            path = write(os.path.join(self.source, f"asphaltbroken_{kind}_1k.jpg"), jpeg_bytes(1024, 1024))
+            made.append({
+                "slot": slot,
+                "url": "file://" + path,
+                "packName": "Poly Haven · Asphalt Broken (CC0 1.0)",
+                "author": "Rob Tuytel",
+                "license": "CC0 1.0",
+                "sha256": "",
+                "enabled": True,
+                "polyhavenAsset": "asphaltbroken",
+                "resolution": "1k",
+            })
+        return made
+
+    def test_fetch_pins_a_real_hash_and_install_satisfies_the_shipping_gate(self):
+        entries = self.entries()
+        with contextlib.redirect_stdout(io.StringIO()):
+            pinned = populate.fetch_and_pin(entries, staging=self.staging)
+        for entry in pinned:
+            self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
+        self.assertTrue(os.path.exists(os.path.join(self.staging, "asphalt_broken_albedo.jpg")))
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = populate.apply_and_verify(pinned, destination=self.destination,
+                                               manifest=self.manifest, staging=self.staging)
+        self.assertEqual(0, status)
+        self.assertTrue(os.path.exists(os.path.join(self.destination, "asphalt_broken_albedo.jpg")))
+
+        # The real gate, over the real output. A `file://` run cannot satisfy its "exact download URL" rule —
+        # which is the gate working as designed — so that is the *only* problem it may report…
+        problems = gate.check(self.destination, self.manifest)
+        self.assertEqual(2, len(problems), problems)  # one per installed file
+        for problem in problems:
+            self.assertIn("manifest source must be the exact download URL", problem)
+        # …and once the https URL the live run would have recorded is in the row, nothing is left to complain
+        # about: the 1024 px JPEG, the licence, the pinned hash and the provenance are all already right.
+        with open(self.manifest, "r", encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header = reader.fieldnames
+            rows = [dict(row) for row in reader]
+        for row in rows:
+            row["source"] = row["source"].replace("file://" + os.path.join(self.source, ""), "https://dl.polyhaven.org/")
+        with open(self.manifest, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=header, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        self.assertEqual([], gate.check(self.destination, self.manifest))
+        with open(self.manifest, "r", encoding="utf-8", newline="") as handle:
+            rows = {row["asset_id"]: row for row in csv.DictReader(handle)}
+        row = rows["tex.asphalt_broken_normal"]
+        self.assertEqual("Texture", row["kind"])
+        self.assertEqual("CC0 1.0", row["license"])
+        self.assertIn(pinned[1]["sha256"], row["provenance"])
+        self.assertIn("Rob Tuytel", row["provenance"])
+
+    def test_a_tampered_download_is_refused_before_it_reaches_assets(self):
+        entries = self.entries()
+        with contextlib.redirect_stdout(io.StringIO()):
+            pinned = populate.fetch_and_pin(entries, staging=self.staging)
+        # Someone swaps the normal map after its hash was pinned.
+        write(os.path.join(self.source, "asphaltbroken_nor_gl_1k.jpg"), jpeg_bytes(1024, 1024) + b"\x00tampered")
+        with self.assertRaises(fetcher.FetchError_):
+            fetcher.fetch(pinned[1], staging=self.staging, accept_new=True)
+        self.assertFalse(os.path.exists(os.path.join(self.destination, "asphalt_broken_normal.jpg")))

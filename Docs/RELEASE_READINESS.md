@@ -9,7 +9,7 @@ Nothing in §1 is an estimate, and nothing in §2 has been done yet — that is 
 | Surface | State | Command that proves it |
 |---|---|---|
 | Headless C# (EditMode) | **712 / 712** | `python3 Tools/Build/headless_cs.py all` |
-| Python tooling (importers, pipeline, CI diagnostics) | **270 / 270** | gate 9 of `python3 Tools/Build/run_all_checks.py` |
+| Python tooling (importers, pipeline, CI diagnostics) | **282 / 282** | gate 9 of `python3 Tools/Build/run_all_checks.py` |
 | CI gates | **9 / 9**, 0 errors, 0 warnings | `python3 Tools/Build/run_all_checks.py` |
 | Streaming models (Phase E1) | **60 / 60** — 41 real CC0 1.0 imports + 19 procedural rebuilds, **19 881** triangles | `python3 Tools/Art/generate_streaming_assets.py --verify` |
 | Asset provenance | **0 problems** (every row: URL + pinned commit + pack + `licenseEvidence` + SHA-256) | `python3 Tools/Art/import_cc0_assets.py --check-manifest` |

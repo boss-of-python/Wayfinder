@@ -369,6 +369,20 @@ python3 Tools/Art/populate_polyhaven_1k.py --dry-run-fixture /tmp/polyhaven-cata
 python3 Tools/Build/check_ground_textures.py --verbose
 ```
 
+What the live API actually returns (learned the hard way, run `53243147966`):
+
+| Field | Assumed | Actually |
+|---|---|---|
+| `type` | `"texture"` | **`1`** (integer: 0 = HDRI, 1 = texture, 2 = model) |
+| categories | `"category": "terrain"` | **`"categories": ["asphalt", "outdoor", "road", …]`** |
+| authors | `["Rob Tuytel"]` | **`{"Rob Tuytel": "All"}`** (name → role) |
+| a map | `{"1k": {"url": …}}` | **`{"1k": {"jpg": {…}, "png": {…}, "exr": {…}}}`** — jpg preferred, exr skipped |
+| `size` | pixels | **bytes of file** (952076) — never read as a dimension |
+
+The planner accepts both shapes (flat fixtures still work) and, importantly, asks for `files/<id>` only for the
+≤ 8 assets it matched. The first version asked for all ~880 catalogue entries in sequence, which is what killed
+that run. Transient reads are retried twice.
+
 Offline, `--plan-only`/`--apply` fail with a hint pointing at the workflow — that is the expected result on a
 blocked machine, and it is why no texture file in this repository carries a hash that was not produced by a real
 download. **LEVEL 0 and LEVEL 1 stay untextured by design** (`GroundTextureRules.FirstLevelThatMayBind = 2`, read through `ShouldBindRealTextures`),

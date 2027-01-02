@@ -94,6 +94,11 @@ from the live catalogue, takes only the 1K `Diffuse` and `nor_gl` maps (a `nor_d
 `Tools/Art/cc0_texture_sources.json`, installs into `Assets/Wayfinder/Resources/Textures/Ground/`, upserts
 `Docs/ASSET_MANIFEST.csv`, re-runs four gates and opens a PR on `m5/polyhaven-1k-textures`.
 
+The planner speaks the API's real dialect — integer `"type": 1`, `"categories"` lists, `"authors"` dicts, and
+`{"1k": {"jpg": …, "png": …, "exr": …}}` blocks where `"size"` is bytes and not pixels — and it asks for
+`files/<id>` only for the eight assets it matched instead of all ~880 catalogue entries. JPG wins over PNG and
+EXR, and a manifest row must carry the exact https URL, the CC0 licence and the pinned hash or the gate refuses it.
+
 `Tools/Art/cc0_texture_sources.json` is still `"entries": []`, so **no texture is claimed to exist yet**,
 and **LEVEL 0–1 stay untextured by design** (`GroundTextureRules.FirstLevelThatMayBind = 2`) — the baseline
 captures that the mobile budget relies on cannot move. Nobody has looked at these maps in a running build;
