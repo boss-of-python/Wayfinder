@@ -126,20 +126,22 @@ class LicenceAndBudgetTests(unittest.TestCase):
         self.assertEqual([], plan["entries"])
         self.assertTrue(any("CC-BY" in refusal for refusal in plan["refused"]))
 
-    def test_a_missing_licence_field_is_refused(self):
+    def test_a_missing_licence_field_is_the_site_wide_cc0_promise(self):
+        # Poly Haven's live catalogue omits the field; the site licence is the evidence (CI run #53263488774
+        # failed because an earlier version refused every asset in that case).
         entry = catalogue_entry("Granite boulder")
         entry.pop("license")
         plan = models.build_entries(fixture({"rock": entry}, {"rock": files_document()}),
                                     {"env.nature.granite_boulder": models.SLOTS["env.nature.granite_boulder"]})
-        self.assertEqual([], plan["entries"], "a licence is never assumed")
-        self.assertTrue(any("not CC0 1.0" in refusal for refusal in plan["refused"]))
+        self.assertEqual(1, len(plan["entries"]), "an absent licence is CC0 site-wide, not a refusal")
+        self.assertEqual("https://polyhaven.com/license", plan["entries"][0]["licenseEvidence"])
 
     def test_too_many_triangles_is_a_refusal(self):
         assets = {"rock": catalogue_entry("Granite boulder", triangles=models.MAX_TRIANGLES + 1)}
         plan = models.build_entries(fixture(assets, {"rock": files_document()}),
                                     {"env.nature.granite_boulder": models.SLOTS["env.nature.granite_boulder"]})
         self.assertEqual([], plan["entries"])
-        self.assertTrue(any("triangles" in refusal for refusal in plan["refused"]))
+        self.assertTrue(any("polygons" in refusal for refusal in plan["refused"]))
 
     def test_the_entry_shape_is_what_the_importer_reads(self):
         assets = {"rock": catalogue_entry("Granite boulder", triangles=4200)}
@@ -176,6 +178,120 @@ class LicenceAndBudgetTests(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 again = json.load(handle)
             self.assertEqual(len(ids), len(again["entries"]))
+
+
+def live_catalogue_entry(name, polycount=6200, categories=("nature", "rock")):
+    """An entry exactly as `api.polyhaven.com/assets?t=models` returns it: `type: 2`, `polycount`, no licence."""
+    return {
+        "name": name,
+        "type": 2,
+        "categories": list(categories),
+        "tags": ["photogrammetry"],
+        "authors": {"Rob Tuytel": "All"},
+        "polycount": polycount,
+    }
+
+
+def live_files_document(lods=("1k", "2k", "4k", "8k"), gltf_only=False):
+    """A `files/<id>` document exactly as the live API returns it (nested format blocks + `include`)."""
+    document = {
+        "gltf": {
+            lod: {
+                "gltf": {
+                    "url": f"https://dl.polyhaven.org/models/x/{lod}.gltf",
+                    "size": 2048,
+                    "include": {
+                        ".bin": {"url": f"https://dl.polyhaven.org/models/x/{lod}.bin", "size": 4096},
+                        "textures/albedo.jpg": {"url": f"https://dl.polyhaven.org/x/{lod}_albedo.jpg",
+                                                "size": 1024},
+                    },
+                }
+            }
+            for lod in lods
+        },
+        "blend": {lod: {"blend": {"url": f"https://dl.polyhaven.org/x/{lod}.blend", "size": 8192}} for lod in lods},
+        "mtlx": {lod: {"mtlx": {"url": f"https://dl.polyhaven.org/x/{lod}.mtlx", "size": 512}} for lod in lods},
+    }
+    if not gltf_only:
+        document["glb"] = {lod: {"glb": {"url": f"https://dl.polyhaven.org/models/x/{lod}.glb", "size": 8192}}
+                           for lod in lods}
+    return document
+
+
+class LiveApiSchemaTests(unittest.TestCase):
+    """The schema the live catalogue actually returns — the thing CI run #53263488774 tripped over."""
+
+    def test_an_absent_licence_field_is_the_site_wide_cc0_promise(self):
+        entry = live_catalogue_entry("Granite boulder")
+        self.assertNotIn("license", entry, "the live catalogue omits the field")
+        ok, reason = models.license_is_acceptable(entry)
+        self.assertTrue(ok, "an absent licence is the Poly Haven site-wide CC0 1.0, not a refusal")
+        self.assertIn("polyhaven.com/license", reason)
+
+    def test_a_present_licence_that_is_not_cc0_is_still_refused(self):
+        entry = live_catalogue_entry("Granite boulder")
+        entry["license"] = "CC-BY 4.0"
+        ok, reason = models.license_is_acceptable(entry)
+        self.assertFalse(ok)
+        self.assertIn("CC-BY", reason)
+        for spelling in ("CC0", "CC0 1.0", "cc0-1.0", "Public Domain"):
+            self.assertTrue(models.license_is_acceptable({"license": spelling})[0], spelling)
+
+    def test_the_live_polycount_field_is_the_triangle_budget(self):
+        self.assertEqual(6200, models.asset_triangles(live_catalogue_entry("Rock", polycount=6200)))
+        self.assertEqual(0, models.asset_triangles({"name": "Rock"}))
+        self.assertEqual(0, models.asset_triangles({"polycount": "not a number"}))
+
+    def test_a_glb_is_preferred_over_the_gltf_and_its_includes(self):
+        chosen = models.pick_model_file(live_files_document())
+        self.assertEqual("glb", chosen["extension"])
+        self.assertEqual("1k", chosen["lod"])
+
+    def test_a_gltf_only_asset_reports_its_includes_and_is_not_half_imported(self):
+        document = live_files_document(gltf_only=True)
+        chosen = models.pick_model_file(document)
+        self.assertEqual("gltf", chosen["extension"])
+        names = sorted(item["name"] for item in chosen["include"])
+        self.assertEqual([".bin", "textures/albedo.jpg"], names)
+        self.assertTrue(chosen["include"][0]["url"].endswith(".bin"))
+
+        plan = models.build_entries(fixture({"rock": live_catalogue_entry("Granite boulder")},
+                                            {"rock": document}),
+                                    {"env.nature.granite_boulder": models.SLOTS["env.nature.granite_boulder"]})
+        self.assertEqual([], plan["entries"], "a .gltf without its buffers is not shippable")
+        self.assertTrue(any("self-contained .glb" in refusal for refusal in plan["refused"]))
+        self.assertTrue(any(".bin" in refusal for refusal in plan["refused"]),
+                        "the refusal names the files that would have been needed")
+
+    def test_the_live_schema_plans_a_full_slot_set(self):
+        assets = {
+            "granite_rock_01": live_catalogue_entry("Granite boulder", categories=("nature", "rock")),
+            "fallen_log_01": live_catalogue_entry("Fallen log", categories=("nature", "wood")),
+            "cut_stump_01": live_catalogue_entry("Tree stump", categories=("nature", "wood")),
+            "moss_rock_01": live_catalogue_entry("Mossy rock", categories=("nature", "rock")),
+            "driftwood_01": live_catalogue_entry("Driftwood", categories=("nature", "wood")),
+            "fern_01": live_catalogue_entry("Fern plant", categories=("nature", "plant")),
+        }
+        files = {asset_id: live_files_document() for asset_id in assets}
+        plan = models.build_entries(fixture(assets, files))
+        self.assertEqual(len(models.SLOTS), len(plan["entries"]),
+                         "every nature slot must match a live-shaped model: " + str(plan["refused"]))
+        for entry in plan["entries"]:
+            self.assertEqual("https://polyhaven.com/license", entry["licenseEvidence"])
+            self.assertEqual("CC0 1.0", entry["license"])
+            self.assertGreater(entry["polycount"], 0)
+            self.assertIn("Poly Haven", entry["packName"])
+
+    def test_the_dry_run_of_the_live_schema_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = {"granite_rock_01": live_catalogue_entry("Granite boulder")}
+            path = os.path.join(temp, "live.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(fixture(assets, {"granite_rock_01": live_files_document()}), handle)
+            result = subprocess.run([sys.executable, str(SCRIPT), "--dry-run-fixture", path],
+                                    capture_output=True, text=True, cwd=str(REPO))
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("nothing written", result.stdout)
 
 
 class OfflineRunTests(unittest.TestCase):

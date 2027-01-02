@@ -108,6 +108,8 @@ namespace Wayfinder.World
         WorldBiome _biome = WorldBiome.Forest;
         bool _night;
         ulong _seed;
+        float _centreX;
+        float _centreZ;
 
         public int Count => _count;
         public int StartledCount { get; private set; }
@@ -162,6 +164,63 @@ namespace Wayfinder.World
             return index < count ? WildlifeKind.CirclingBird : WildlifeKind.None;
         }
 
+        /// <summary>Fireflies stay in the reeds once the rain is heavier than this (0..1 precipitation).</summary>
+        public const float FireflyMaxPrecipitation01 = 0.35f;
+        /// <summary>Fireflies stay down once the wind is stronger than this, in m/s.</summary>
+        public const float FireflyMaxWindMps = 7.5f;
+        /// <summary>Rain at which birds start to take shelter.</summary>
+        public const float ShelterOnsetPrecipitation01 = 0.25f;
+        /// <summary>Wind at which birds start to take shelter, in m/s.</summary>
+        public const float ShelterOnsetWindMps = 9f;
+        /// <summary>Never fewer than this fraction of the authored flock: a downpour empties the sky, it does not erase it.</summary>
+        public const float ShelterFloor = 0.35f;
+
+        /// <summary>Are the fireflies out? Calm and humid only — a wet, windy night keeps them in the reeds.</summary>
+        public static bool FirefliesOut(float precipitation01, float windMps) =>
+            precipitation01 <= FireflyMaxPrecipitation01 && windMps <= FireflyMaxWindMps;
+
+        /// <summary>
+        /// How much of the flock is still out. Birds sit out heavy rain and ride out a gale, so the sky empties
+        /// gradually between <see cref="ShelterOnsetPrecipitation01"/> and full storm rather than switching off.
+        /// </summary>
+        public static float ShelterScale(float precipitation01, float windMps)
+        {
+            float rain = MathUtil.Clamp01((precipitation01 - ShelterOnsetPrecipitation01) / 0.55f);
+            float gale = MathUtil.Clamp01((windMps - ShelterOnsetWindMps) / 11f);
+            float worst = Math.Max(rain, gale);
+            return 1f - (1f - ShelterFloor) * worst;
+        }
+
+        /// <summary>
+        /// The flock size the weather allows, which is the authored count scaled by <see cref="ShelterScale"/> —
+        /// and zero for fireflies on a wet or windy night, because they are simply not flying.
+        /// </summary>
+        public static int CountForWeather(WorldBiome biome, bool night, int capacity,
+            float precipitation01, float windMps)
+        {
+            int authored = CountForCapacity(biome, night, capacity);
+            if (biome == WorldBiome.Wetlands && night && !FirefliesOut(precipitation01, windMps)) return 0;
+            int scaled = (int)Math.Round(authored * ShelterScale(precipitation01, windMps));
+            return scaled < 0 ? 0 : (scaled > authored ? authored : scaled);
+        }
+
+        /// <summary>
+        /// Brings the flock in line with the weather without re-seeding it: identical birds, same phases, just
+        /// fewer (or more) of them. Called every frame by the ecosystem view, so a passing squall empties the sky
+        /// as it arrives and refills it as it leaves.
+        /// </summary>
+        public void ApplyWeather(float precipitation01, float windMps)
+        {
+            int target = CountForWeather(_biome, _night, _capacityLimit, precipitation01, windMps);
+            if (target == _count) return;
+            // Re-lay the flock deterministically from the same seed, then keep only the first `target` of it, so
+            // a bird that is still out does not jump when its neighbour shelters.
+            Reset(_seed, _biome, _night, _centreX, _centreZ);
+            for (int i = target; i < _count; i++) _instances[i] = default;
+            _count = target;
+            if (_count == 0) ActiveKind = WildlifeKind.None;
+        }
+
         /// <summary>
         /// Lays the flock out around a centre. Deterministic for a seed: the same seed produces the same thermal
         /// radii, phases and perched positions.
@@ -171,6 +230,8 @@ namespace Wayfinder.World
             _seed = seed;
             _biome = biome;
             _night = night;
+            _centreX = centreX;
+            _centreZ = centreZ;
             StartledCount = 0;
             ActiveKind = biome == WorldBiome.Wetlands && night ? WildlifeKind.Firefly : WildlifeKind.CirclingBird;
             var random = new StableRandom(seed);

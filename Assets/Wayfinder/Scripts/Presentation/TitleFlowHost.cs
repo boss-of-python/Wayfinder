@@ -21,6 +21,7 @@ namespace Wayfinder.Presentation
 
         CampaignHost _host;
         RectTransform _root;
+        RectTransform _slotCard;
         RectTransform _slotPanel;
         Text _status;
         int _pendingConfirmSlot = -1;
@@ -35,8 +36,12 @@ namespace Wayfinder.Presentation
             Time.timeScale = 1f;
             _host = CampaignHost.Instance;
             _root = PrototypeUi.CreateRoot("Title UI");
-            PrototypeUi.Label(_root, "WAYFINDER\nThe Quiet Frontier", new Vector2(.1f, .78f), new Vector2(.9f, .97f), 40);
-            _status = PrototypeUi.Label(_root, "", new Vector2(.05f, .70f), new Vector2(.95f, .78f), 18);
+            // Phase I5: the title is a frosted card over the live sky, and the slots are one larger card beneath it.
+            PrototypeUi.Panel(_root, "Title Card", new Vector2(.06f, .68f), new Vector2(.94f, .99f));
+            _slotCard = PrototypeUi.Panel(_root, "Slot Card", new Vector2(.02f, .19f), new Vector2(.98f, .69f));
+            PrototypeUi.Label(_root, "WAYFINDER\nThe Quiet Frontier", new Vector2(.1f, .79f), new Vector2(.9f, .965f), 40);
+            _status = PrototypeUi.Label(_root, "", new Vector2(.06f, .70f), new Vector2(.94f, .785f), 18,
+                UiTone.Accent);
             _hardcoreButton = PrototypeUi.Button(_root, HardcoreLabel(),
                 new Vector2(.30f, .20f), new Vector2(.70f, .29f));
             AccessibleControl.Apply(_hardcoreButton, "title.hardcore", _root.GetComponentInParent<Canvas>());
@@ -71,12 +76,14 @@ namespace Wayfinder.Presentation
         void RebuildSlots()
         {
             if (_slotPanel != null) Destroy(_slotPanel.gameObject);
-            _slotPanel = PrototypeUi.Rect("Save Slots", _root, new Vector2(.05f, .21f), new Vector2(.95f, .69f));
+            _slotPanel = PrototypeUi.Rect("Save Slots", _slotCard != null ? _slotCard : _root,
+                new Vector2(.03f, .04f), new Vector2(.97f, .96f));
             var canvas = _slotPanel.GetComponentInParent<Canvas>();
             for (int slot = 0; slot < 3; slot++)
             {
                 float top = 1f - slot / 3f, bottom = top - 1f / 3f + .02f;
-                var row = PrototypeUi.Rect("Slot " + slot, _slotPanel, new Vector2(0f, bottom), new Vector2(1f, top));
+                var row = PrototypeUi.Panel(_slotPanel, "Slot " + slot, new Vector2(0f, bottom),
+                    new Vector2(1f, top));
                 // The rich card (§13.1): vehicle · biome, Atlas · relays, time, and the hardcore badge, all
                 // derived from fields the save already carries (SaveSlotCardModel is pure and unit-tested).
                 var card = SaveSlotCardModel.FromSummary(_host.Peek(slot), _deleteGuard.IsArmedFor(slot));
@@ -123,7 +130,12 @@ namespace Wayfinder.Presentation
             // Phase F4.5: the opt-in Hardcore Expedition applies only to the save being created.
             var result = _host.StartNew(slot, GameMode.Expedition, _hardcore);
             if (result.Playable) SceneManager.LoadScene(SliceScene);
-            else _status.text = "Could not create the save: " + result.Detail + " — nothing was overwritten in memory; try again.";
+            else
+            {
+                _status.text = "Could not create the save: " + result.Detail
+                    + " — nothing was overwritten in memory; try again.";
+                UiTheme.Status(_status, failed: true, succeeded: false);
+            }
         }
 
         void OnContinue(int slot)
@@ -136,6 +148,7 @@ namespace Wayfinder.Presentation
                 _status.text = result.Status == CampaignOpenStatus.SchemaTooNew
                     ? "This save was made by a newer version; it is kept read-only."
                     : "Could not load: " + result.Detail;
+                UiTheme.Status(_status, failed: true, succeeded: false);
                 RebuildSlots();
                 return;
             }
@@ -159,6 +172,7 @@ namespace Wayfinder.Presentation
                 return;
             }
             _host.DeleteSlot(slot);
+            UiTheme.Status(_status, failed: false, succeeded: true);
             _status.text = Loc.Format("title.slot.delete_done", "Slot {0} deleted",
                 (slot + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             RebuildSlots();
@@ -169,6 +183,7 @@ namespace Wayfinder.Presentation
             _pendingConfirmSlot = slot;
             _pendingConfirmAction = action;
             _status.text = message;
+            UiTheme.Accent(_status);
             RebuildSlots();
         }
 

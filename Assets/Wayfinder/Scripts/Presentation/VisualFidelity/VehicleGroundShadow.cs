@@ -40,7 +40,7 @@ namespace Wayfinder.Presentation
         Renderer _renderer;
         Material _material;
         WheelCollider[] _wheels = Array.Empty<WheelCollider>();
-        Color _baseColour = new Color(0.02f, 0.025f, 0.03f, 0.55f);
+        Color _baseColour = new Color(0.02f, 0.025f, 0.03f, 0.62f);
 
         void Awake()
         {
@@ -110,8 +110,16 @@ namespace Wayfinder.Presentation
             if (!_renderer.enabled) return;
 
             float radius = _settings.ContactShadowRadiusMeters;
-            _quad.transform.position = hit.point + Vector3.up * SurfaceOffsetMeters;
-            _quad.transform.rotation = Quaternion.Euler(90f, transform.eulerAngles.y, 0f);
+            // Phase I5: the shadow lies *on the slope*, not on the horizontal plane. The quad's +Z is its normal,
+            // so aiming it along the hit normal and its +Y along the rig's forward projected into that plane
+            // keeps the decal flat against a hillside — no gap under the uphill tyres, no clipping on the crest.
+            Vector3 up = hit.normal.sqrMagnitude > 0.0001f ? hit.normal.normalized : Vector3.up;
+            Vector3 forward = Vector3.ProjectOnPlane(transform.forward, up);
+            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.ProjectOnPlane(transform.up, up);
+            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+            _quad.transform.position = hit.point + up * SurfaceOffsetMeters;
+            _quad.transform.rotation = Quaternion.LookRotation(up, forward.normalized);
+            // Slightly longer than it is wide: a chassis throws a longer shadow than it does a wide one.
             _quad.transform.localScale = new Vector3(radius * 2f, radius * 2.4f, 1f);
             _material.SetColor("_BaseColor",
                 new Color(_baseColour.r, _baseColour.g, _baseColour.b, _baseColour.a * CurrentOpacity));

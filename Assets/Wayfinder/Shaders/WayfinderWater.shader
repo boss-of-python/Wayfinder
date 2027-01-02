@@ -65,6 +65,7 @@ Shader "Wayfinder/Water"
             // --- published by WaterSurfaceView (WaterSurfaceRules) --------------------------------
             float4 _WayfinderWaterAbsorption;   // rgb = biome body colour, a = absorption strength
             float4 _WayfinderSkyHorizon;        // reuse of the sky dome's horizon colour (AtmosphericSkyView)
+            float4 _WayfinderSkyZenith;         // Phase I5: the dome's zenith, for the grazing-angle reflection
             float4 _WayfinderWakePos;           // xyz = vehicle position in the water, w = wake age (s)
             float  _WayfinderWakeStrength;      // 0 = no wake, 1 = full
             float  _WayfinderWaterDepth;        // metres of water under the surface at the body
@@ -124,18 +125,27 @@ Shader "Wayfinder/Water"
                 // afternoon leaves it glassy. _WayfinderWaterChop defaults to 1 when nothing publishes it.
                 float chop = max(0.05, _WayfinderWaterChop);
                 float2 gradient = WaveGradient(p, normalize(float2(1.0, 0.35)), 2.4, 1.15 * _WaveSpeed, 0.045 * chop)
-                                  + WaveGradient(p, normalize(float2(-0.4, 1.0)), 4.1, -0.85 * _WaveSpeed, 0.028 * chop);
+                                  + WaveGradient(p, normalize(float2(-0.4, 1.0)), 4.1, -0.85 * _WaveSpeed, 0.028 * chop)
+                                  // Phase I5: a third, much finer train. Long swells alone read as plastic; the
+                                  // small chop is what puts the sky's reflection into motion at phone resolution.
+                                  + WaveGradient(p, normalize(float2(0.75, -0.66)), 9.7, 2.3 * _WaveSpeed,
+                                      0.010 * chop);
 
                 // --- vehicle wake ring ---------------------------------------------------------
                 if (_WayfinderWakeStrength > 0.001)
                 {
                     float2 toVehicle = input.positionWS.xz - _WayfinderWakePos.xz;
-                    float distance = length(toVehicle);
+                    float wakeDistance = length(toVehicle);
                     float age = max(0.0, _WayfinderWakePos.w);
-                    float radius = 1.2 + age * 3.4;
-                    float band = 1.0 - saturate(abs(distance - radius) / 0.9);
-                    float ripple = sin(distance * 5.5 - age * 9.0) * band * _WayfinderWakeStrength;
-                    gradient += normalize(toVehicle + 1e-4) * ripple * 0.5;
+                    float3 radius = float3(1.2 + age * 3.4, 1.2 + (age - 0.55) * 3.4, 1.2 + (age - 1.1) * 3.4);
+                    // Three trailing rings rather than one: a hull pushes a train of crests, and the gaps
+                    // between them are what reads as motion from the driver's seat.
+                    float ripple = 0.0;
+                    ripple += (1.0 - saturate(abs(wakeDistance - radius.x) / 0.85)) * 1.0;
+                    ripple += (1.0 - saturate(abs(wakeDistance - radius.y) / 0.75)) * 0.6;
+                    ripple += (1.0 - saturate(abs(wakeDistance - radius.z) / 0.65)) * 0.35;
+                    ripple *= sin(wakeDistance * 5.5 - age * 9.0) * saturate(_WayfinderWakeStrength);
+                    gradient += normalize(toVehicle + 1e-4) * ripple * 0.55;
                 }
 
                 float3 normalWS = normalize(input.normalWS + float3(gradient.x, 0.0, gradient.y));
@@ -159,10 +169,14 @@ Shader "Wayfinder/Water"
                 half3 lighting = mainLight.color * saturate(dot(normalWS, mainLight.direction));
                 half3 ambient = SampleSH(normalWS);
 
-                float fresnel = pow(1.0 - saturate(dot(normalWS, viewDir)), 5.0);
-                half3 reflection = lerp(_WayfinderSkyHorizon.rgb, half3(0.9, 0.95, 1.0), 0.25);
+                // Schlick with a water F0 of 0.02: grazing angles are almost a mirror, a look-down is not.
+                float cosTheta = saturate(dot(normalWS, viewDir));
+                float fresnel = saturate(0.02 + 0.98 * pow(1.0 - cosTheta, 5.0));
+                // The reflection is the dome itself: horizon at a glance, zenith steepening as the angle rises.
+                half3 reflection = lerp(_WayfinderSkyHorizon.rgb, _WayfinderSkyZenith.rgb,
+                                        saturate(1.0 - cosTheta) * 0.65);
                 half3 color = body * (lighting * 0.55 + ambient * 0.75);
-                color = lerp(color, reflection * (0.55 + 0.45 * lighting), saturate(fresnel * 0.85 + 0.08));
+                color = lerp(color, reflection * (0.55 + 0.45 * lighting), saturate(fresnel * 0.95 + 0.05));
                 // Specular glint along the wave normal.
                 half3 halfDir = normalize(mainLight.direction + viewDir);
                 color += mainLight.color * pow(saturate(dot(normalWS, halfDir)), 64.0) * _Smoothness;

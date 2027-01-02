@@ -119,15 +119,24 @@ namespace Wayfinder.Presentation
                 if (_labels[i].gameObject.activeSelf) _labels[i].gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// Phase I5: the ribbon speaks the design system's palette — the objective is the one amber mark, a lit
+        /// relay is sage, a player pin is muted ink — so the compass reads the same as the HUD it floats over.
+        /// </summary>
         static Color ColorFor(CompassTargetKind kind)
         {
             switch (kind)
             {
-                case CompassTargetKind.Cardinal: return new Color(0.92f, 0.92f, 0.88f);
-                case CompassTargetKind.Objective: return new Color(0.95f, 0.42f, 0.32f);
-                case CompassTargetKind.Waypoint: return new Color(0.85f, 0.44f, 0.82f);
-                case CompassTargetKind.Relay: return new Color(0.72f, 0.72f, 0.76f);
-                default: return new Color(0.55f, 0.76f, 0.95f);
+                case CompassTargetKind.Cardinal:
+                    return UiTheme.Of(UiThemeRules.CompassTone("Cardinal"));
+                case CompassTargetKind.Objective:
+                    return UiTheme.Of(UiThemeRules.CompassTone("Objective"));
+                case CompassTargetKind.Relay:
+                    return UiTheme.Of(UiThemeRules.CompassTone("Relay"));
+                case CompassTargetKind.Waypoint:
+                    return UiTheme.Of(UiThemeRules.CompassTone("Waypoint"), enabled: true);
+                default:
+                    return UiTheme.Of(UiThemeRules.CompassTone("Cardinal"));
             }
         }
     }

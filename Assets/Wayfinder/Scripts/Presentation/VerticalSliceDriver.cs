@@ -103,6 +103,8 @@ namespace Wayfinder.Presentation
         public const string TouchDrivePrefKey = "wayfinder.touchDrive";
         RectTransform _touchPads;
         Button _touchToggle;
+        Text _keyHints;
+        bool _hintsVisible;
         Text _cruiseLabel;
         string _cruiseText = string.Empty;
         bool _cruise;
@@ -1432,7 +1434,7 @@ namespace Wayfinder.Presentation
             // shown when the player picked that mode.
             var padRect = PrototypeUi.Rect("SteerWheel", TouchPads, new Vector2(.02f, .04f), new Vector2(.36f, .24f));
             var padImage = padRect.gameObject.AddComponent<Image>();
-            padImage.color = new Color(1f, 1f, 1f, .06f);
+            padImage.color = new Color(UiThemeRules.InkR, UiThemeRules.InkG, UiThemeRules.InkB, .10f);
             padImage.raycastTarget = true;
             var fillRect = PrototypeUi.Rect("Fill", padRect, new Vector2(.5f, 0f), new Vector2(.5f, 1f));
             var fillImage = fillRect.gameObject.AddComponent<Image>();
@@ -1441,6 +1443,7 @@ namespace Wayfinder.Presentation
             _wheelPad = padRect.gameObject.AddComponent<VirtualWheelSteerPad>();
             _wheelPad.zone = padRect;
             _wheelPad.fill = fillImage;
+            _wheelPad.backdrop = padImage;
             padRect.gameObject.SetActive(false);
 
             // Cruise sits between the steering thumb and the brake, and is the only control that holds a
@@ -1487,6 +1490,36 @@ namespace Wayfinder.Presentation
             if (_touchPads != null) _touchPads.gameObject.SetActive(show);
             if (_touchToggle != null)
                 _touchToggle.GetComponentInChildren<Text>(true).text = TouchDriveLabel();
+            RefreshKeyHints(show);
+        }
+
+        /// <summary>
+        /// Phase I5: with the thumb pads hidden, a desktop gets a single quiet line in the space they vacated —
+        /// below the HUD band, above the bottom edge, in secondary ink so it never competes with the road. It is
+        /// built lazily, so a phone that never hides the pads never pays for it.
+        /// </summary>
+        void RefreshKeyHints(bool touchVisible)
+        {
+            bool wanted = !touchVisible && UiThemeRules.HintVisible(_paused, _overlay != null);
+            if (_keyHints == null)
+            {
+                if (!wanted) return;
+                var slab = PrototypeUi.Panel(_drivePanel, "Key Hints", new Vector2(.315f, .095f),
+                    new Vector2(.685f, .165f));
+                _keyHints = PrototypeUi.Label(slab, string.Empty, new Vector2(.03f, 0f), new Vector2(.97f, 1f), 16,
+                    UiTone.Muted);
+                _keyHints.alignment = TextAnchor.MiddleCenter;
+                _keyHints.text = Loc.Get("hud.hints.desktop",
+                    "WASD drive · Space handbrake · C camera · M map · Esc pause");
+                _hintsVisible = true;
+                return;
+            }
+            if (_keyHints.text.Length == 0)
+                _keyHints.text = Loc.Get("hud.hints.desktop",
+                    "WASD drive · Space handbrake · C camera · M map · Esc pause");
+            if (_hintsVisible == wanted) return;
+            _hintsVisible = wanted;
+            _keyHints.transform.parent.gameObject.SetActive(wanted);
         }
 
         string TouchDriveLabel() =>
@@ -1523,6 +1556,8 @@ namespace Wayfinder.Presentation
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             var hold = button.gameObject.AddComponent<TouchHoldButton>();
             hold.releaseOnPointerExit = releaseOnPointerExit;
+            // Phase I5: the pad itself is the feedback — it shrinks to 96 % and lifts while the thumb holds it.
+            hold.pressGraphic = button.targetGraphic;
             hold.Changed += value =>
             {
                 assign(!_paused && value);
@@ -2008,6 +2043,7 @@ namespace Wayfinder.Presentation
         {
             if (!paused && _lifecycle != null && _lifecycle.IsSuspended) return; // explicit tap-to-resume only
             _paused = paused;
+            RefreshKeyHints(TouchDriveWanted);
             _left = _right = _gas = _brake = _interactTouch = false;
             foreach (var hold in _root.GetComponentsInChildren<TouchHoldButton>(true)) hold.Release();
             input.SuppressInputs(paused);
@@ -2721,7 +2757,9 @@ namespace Wayfinder.Presentation
             CloseOverlay();
             _overlay = PrototypeUi.Rect(name, _root, Vector2.zero, Vector2.one);
             var background = _overlay.gameObject.AddComponent<Image>();
-            background.color = new Color(.03f, .06f, .07f, .92f);
+            // Phase I5: every dialog — pause, map, garage, journal, settings, tutorial, summary — is one frosted
+            // sheet. The scene stays a soft shape behind it instead of disappearing.
+            background.color = UiTheme.Panel(modal: true);
             return _overlay;
         }
 

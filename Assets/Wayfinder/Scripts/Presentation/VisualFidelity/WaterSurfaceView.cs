@@ -51,6 +51,7 @@ namespace Wayfinder.Presentation
 
         static readonly int AbsorptionId = Shader.PropertyToID("_WayfinderWaterAbsorption");
         static readonly int SkyHorizonId = Shader.PropertyToID("_WayfinderSkyHorizon");
+        static readonly int SkyZenithId = Shader.PropertyToID("_WayfinderSkyZenith");
         static readonly int WakePosId = Shader.PropertyToID("_WayfinderWakePos");
         static readonly int WakeStrengthId = Shader.PropertyToID("_WayfinderWakeStrength");
         static readonly int DepthId = Shader.PropertyToID("_WayfinderWaterDepth");
@@ -160,6 +161,10 @@ namespace Wayfinder.Presentation
             var sky = driver != null ? driver.CurrentSky : null;
             var horizon = sky != null ? sky.HorizonColor : new LinearRgb(0.64f, 0.72f, 0.82f);
             Shader.SetGlobalColor(SkyHorizonId, new Color(horizon.R, horizon.G, horizon.B, 1f));
+            // Phase I5: the grazing-angle reflection needs the dome's zenith too, or every lake turns the same
+            // flat horizon grey no matter where the player looks.
+            var zenith = sky != null ? sky.ZenithColor : new LinearRgb(0.30f, 0.46f, 0.72f);
+            Shader.SetGlobalColor(SkyZenithId, new Color(zenith.R, zenith.G, zenith.B, 1f));
             Shader.SetGlobalVector(WakePosId, new Vector4(Wake.X, origin.y, Wake.Z, Wake.AgeSeconds));
             Shader.SetGlobalFloat(WakeStrengthId, Wake.Strength);
             Shader.SetGlobalFloat(DepthId, depth);

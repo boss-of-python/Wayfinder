@@ -49,6 +49,12 @@ namespace Wayfinder.Presentation
         /// scene this view stays dormant unless forced (avoids stray cones).</summary>
         public bool levelActive;
         public bool forceActiveForStandaloneUse;
+        /// <summary>
+        /// Phase I5: how much the air the beam travels through scatters it. 1 = the authored LEVEL 7 look; a
+        /// downpour or a misty night raises it (VehicleEffectsRules.BeamScatterGain), which is the difference
+        /// between a cone you can see in the rain and one you cannot. Set by VisualFidelityDriver.
+        /// </summary>
+        public float scatterGain = 1f;
 
         public int EmitterCount => _emitters.Count;
 
@@ -147,7 +153,7 @@ namespace Wayfinder.Presentation
                 var rotation = Quaternion.LookRotation(e.Direction, Vector3.up);
                 _matrices[i] = Matrix4x4.TRS(e.Origin, rotation, new Vector3(e.Radius, e.Radius, e.Length));
                 _instanceColors[i] = new Vector4(1f, 0.78f, 0.48f, 1f);
-                _instanceIntensities[i] = e.Intensity;
+                _instanceIntensities[i] = e.Intensity * scatterGain;
             }
             var properties = Properties();
             properties.SetVectorArray("_Color", _instanceColors);

@@ -50,6 +50,10 @@ namespace Wayfinder.Presentation
         public bool EngineOn;
         /// <summary>Cold, high biomes make the vapour visible at idle.</summary>
         public bool ColdClimate;
+        /// <summary>Live air temperature from the climate (Phase I5); ignored unless <see cref="HasTemperature"/>.</summary>
+        public float TemperatureCelsius;
+        /// <summary>True when the caller actually knows the air temperature.</summary>
+        public bool HasTemperature;
         public float TimeSeconds;
     }
 
@@ -164,28 +168,74 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>Rate, opacity, tint and lifetime of the exhaust plume for one frame.</summary>
+        /// <summary>How much a headlight beam brightens as it hits rain, snow or valley mist (fraction).</summary>
+        public const float BeamScatterMaxGain = 0.85f;
+        /// <summary>The beam's authored base, so a dry clear night keeps its LEVEL 7 look.</summary>
+        public const float BeamBaseGain = 0.55f;
+
+        /// <summary>
+        /// The multiplier a headlight cone's intensity takes for the air it is shining through: a dry clear night
+        /// keeps the authored base, a downpour or a misty highland dawn roughly doubles it (light scattering off
+        /// water and dust is exactly what makes a beam visible at all), and daylight leaves nothing to see.
+        /// </summary>
+        public static float BeamScatterGain(float precipitation01, float fogDensity01, bool night)
+        {
+            if (!night) return 0f;
+            float wet = Clamp01(precipitation01);
+            float mist = Clamp01(fogDensity01);
+            return BeamBaseGain + BeamScatterMaxGain * Clamp01(wet * 0.75f + mist * 0.9f);
+        }
+
+        /// <summary>Below this air temperature an idling engine's breath is visible, whatever the biome says.</summary>
+        public const float CondensationTemperatureCelsius = 5f;
+
+        /// <summary>
+        /// True when the exhaust is condensing: a cold biome, or a measured air temperature under
+        /// <see cref="CondensationTemperatureCelsius"/>. A highland pass at −4 °C and a forest dawn at 3 °C both
+        /// make vapour; a canyon noon never does, even though the canyon is a "cold" sky biome in winter.
+        /// </summary>
+        public static bool IsCondensing(float temperatureCelsius, bool hasTemperature, bool coldBiome) =>
+            coldBiome || (hasTemperature && temperatureCelsius < CondensationTemperatureCelsius);
+
+        /// <summary>
+        /// How much extra vapour a temperature adds on top of the authored cold-climate look: 0 at the threshold,
+        /// 1 at −10 °C and below. This is what makes a highland morning colder than a highland afternoon.
+        /// </summary>
+        public static float CondensationWeight(float temperatureCelsius, bool hasTemperature)
+        {
+            if (!hasTemperature) return 0f;
+            float t = (CondensationTemperatureCelsius - temperatureCelsius) /
+                      (CondensationTemperatureCelsius + 10f);
+            return Clamp01(t);
+        }
+
         public static ExhaustPlumeState Exhaust(in ExhaustInput input)
         {
             if (!input.EngineOn)
                 return new ExhaustPlumeState { Rate = 0f, Opacity = 0f, Tint = WarmVapour, LifetimeSeconds = 0.4f };
 
+            // Phase I5: condensation follows the actual air temperature when one is supplied, so the plume
+            // thickens as the rig climbs into a highland dawn instead of switching on at a biome boundary.
+            float condensation = CondensationWeight(input.TemperatureCelsius, input.HasTemperature);
+            bool cold = IsCondensing(input.TemperatureCelsius, input.HasTemperature, input.ColdClimate);
+
             float condition = Clamp01(input.EngineCondition);
             float throttle = Clamp01(input.Throttle);
             float rpm = Clamp01(input.Rpm01);
 
-            float idle = input.ColdClimate ? IdleRateCold : IdleRateWarm;
+            float idle = cold ? IdleRateCold : IdleRateWarm;
             // Load is what makes smoke: throttle and revs together, so a blip at a standstill still breathes.
             float load = Clamp01(throttle * 0.7f + rpm * 0.6f);
             float rate = idle + (FullLoadRate - IdleRateWarm) * load;
-            // A cold engine idles with more visible vapour even before it is loaded.
-            if (input.ColdClimate) rate += load * 2.5f;
+            // A cold engine idles with more visible vapour even before it is loaded, and colder air means more.
+            if (cold) rate += load * 2.5f * (1f + 0.6f * condensation);
             if (condition < SmokingConditionThreshold) rate *= DamagedRateMultiplier;
             // Coasting with the throttle shut and the engine warm and healthy makes almost nothing.
             float speed = Math.Abs(input.SpeedKph);
-            if (throttle < 0.05f && rpm < 0.2f && !input.ColdClimate && speed > 5f) rate *= 0.35f;
+            if (throttle < 0.05f && rpm < 0.2f && !cold && speed > 5f) rate *= 0.35f;
 
             float opacity = 0.14f + 0.46f * load;
-            if (input.ColdClimate) opacity += 0.10f;
+            if (cold) opacity += 0.10f + 0.08f * condensation;
             if (condition < SmokingConditionThreshold) opacity += 0.18f * (1f - condition / SmokingConditionThreshold);
             opacity = Clamp01(opacity);
 
@@ -194,15 +244,15 @@ namespace Wayfinder.Presentation
             {
                 // Damaged: diesel smoke, worse the lower the condition, thinning as it cleans up.
                 float smoke = 1f - condition / SmokingConditionThreshold;
-                tint = Blend(input.ColdClimate ? ColdVapour : WarmVapour, DieselSmoke, 0.35f + 0.65f * smoke);
+                tint = Blend(cold ? ColdVapour : WarmVapour, DieselSmoke, 0.35f + 0.65f * smoke);
             }
             else
             {
-                tint = input.ColdClimate ? ColdVapour : WarmVapour;
+                tint = cold ? ColdVapour : WarmVapour;
             }
 
             float lifetime = 0.9f + 0.9f * load;
-            if (input.ColdClimate) lifetime += 0.4f;
+            if (cold) lifetime += 0.4f + 0.5f * condensation;
             if (condition < SmokingConditionThreshold) lifetime += 0.6f;
             return new ExhaustPlumeState { Rate = rate, Opacity = opacity, Tint = tint, LifetimeSeconds = lifetime };
         }

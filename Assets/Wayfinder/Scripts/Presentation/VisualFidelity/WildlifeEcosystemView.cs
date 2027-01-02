@@ -751,6 +751,8 @@ namespace Wayfinder.Presentation
             }
 
             if (freezeForCapture) return;
+            // The herd's own climate response is Phase I4's (it slows and keeps to cover in a storm); the sky is
+            // WildlifeView's to empty, because that is where the birds and fireflies live.
             float wake = driver != null && driver.Water != null ? driver.Water.Wake.Strength : 0f;
             _land.Step(dt, centre.x, centre.z, RigSpeedKph(), _hornRequested);
             _fish.Step(dt, centre.x, centre.z, wake, _time);

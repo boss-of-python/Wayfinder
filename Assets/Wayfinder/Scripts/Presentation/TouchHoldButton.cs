@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Wayfinder.Presentation
 {
@@ -16,7 +17,54 @@ namespace Wayfinder.Presentation
         /// </summary>
         public bool releaseOnPointerExit = true;
 
+        /// <summary>
+        /// Phase I5 touch feedback. A held control shrinks to 96 % and its fill lifts, over the system's 180 ms
+        /// beat, so a thumb on the glass knows the press landed before the vehicle moves. Both are optional and
+        /// both are restored the instant the finger lifts — a pedal can never look stuck.
+        /// </summary>
+        public Transform pressTarget;
+        /// <summary>The fill whose brightness lifts while held (usually the button's own image).</summary>
+        public Graphic pressGraphic;
+
+        float _press;
+        Color _baseTint;
+        bool _baseCaptured;
+
         int? _pointer;
+
+        void Awake()
+        {
+            if (pressTarget == null) pressTarget = transform;
+            if (pressGraphic != null) CaptureBase();
+        }
+
+        void CaptureBase()
+        {
+            _baseTint = pressGraphic.color;
+            _baseCaptured = true;
+        }
+
+        void Update()
+        {
+            float target = _pointer.HasValue ? 1f : 0f;
+            if (_press == target) return;
+            _press = UiThemeRules.FadeAlpha(_press, target, Time.unscaledDeltaTime);
+            if (Mathf.Abs(_press - target) < 0.002f) _press = target;
+            ApplyFeedback();
+        }
+
+        void ApplyFeedback()
+        {
+            float scale = Mathf.Lerp(1f, UiThemeRules.PressScale, _press);
+            if (pressTarget != null) pressTarget.localScale = new Vector3(scale, scale, 1f);
+            if (pressGraphic == null) return;
+            if (!_baseCaptured) CaptureBase();
+            float lift = Mathf.Lerp(1f, UiThemeRules.PressedLift(true), _press);
+            pressGraphic.color = new Color(
+                Mathf.Clamp01(_baseTint.r * lift), Mathf.Clamp01(_baseTint.g * lift),
+                Mathf.Clamp01(_baseTint.b * lift), _baseTint.a);
+        }
+
         public void OnPointerDown(PointerEventData data)
         {
             if (_pointer.HasValue) return;
@@ -33,7 +81,13 @@ namespace Wayfinder.Presentation
             if (releaseOnPointerExit) OnPointerUp(data);
         }
 
-        void OnDisable() => Release();
+        void OnDisable()
+        {
+            Release();
+            // A disabled control must never keep its pressed look: focus loss and pause both land here.
+            _press = 0f;
+            ApplyFeedback();
+        }
 
         // Focus loss and backgrounding are not optional: the throttle must never survive them.
         void OnApplicationPause(bool paused)
