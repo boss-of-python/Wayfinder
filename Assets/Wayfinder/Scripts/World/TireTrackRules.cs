@@ -90,6 +90,9 @@ namespace Wayfinder.World
             }
         }
 
+        /// <summary>The lifetime a print from this ground carries, in seconds (0 for hard ground).</summary>
+        public static float LifetimeFor(SurfaceType surface) => LifetimeSecondsFor(surface);
+
         /// <summary>The material class a print from this ground belongs to.</summary>
         public static TrackClass ClassFor(SurfaceType surface)
         {
@@ -183,6 +186,51 @@ namespace Wayfinder.World
                 default: return MinimumSpeedMs;
             }
         }
+
+        /// <summary>The last third of a print's life is spent narrowing to nothing, so a trail fades instead of ending.</summary>
+        public const float TaperFraction = 0.35f;
+
+        /// <summary>
+        /// How long a print lasts, in seconds: a wet rut keeps its shape, loose sand and snow fill themselves in,
+        /// and hard ground of course has no print to keep.
+        /// </summary>
+        public static float LifetimeSecondsFor(SurfaceType surface)
+        {
+            switch (surface)
+            {
+                case SurfaceType.DeepMud: return 150f;
+                case SurfaceType.ShallowMud: return 110f;
+                case SurfaceType.PackedDirt: return 90f;
+                case SurfaceType.Gravel: return 70f;
+                case SurfaceType.Sand: return 55f;
+                case SurfaceType.PackedSnow: return 45f;
+                case SurfaceType.Grass: return 35f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Width multiplier for a print of a given age: 1 while it is fresh, then a taper over the last
+        /// <see cref="TaperFraction"/> of its life, and 0 once it is gone. Geometry-only, so a fading trail costs no
+        /// extra draw call and needs no per-instance colour.
+        /// </summary>
+        public static float AgeScaleForLifetime(float ageSeconds, float lifetimeSeconds)
+        {
+            if (lifetimeSeconds <= 0f) return 0f;
+            if (ageSeconds <= 0f) return 1f;
+            if (ageSeconds >= lifetimeSeconds) return 0f;
+            float remaining = 1f - ageSeconds / lifetimeSeconds;
+            if (remaining >= TaperFraction) return 1f;
+            float scale = remaining / TaperFraction;
+            return scale <= 0f ? 0f : (scale >= 1f ? 1f : scale);
+        }
+
+        /// <summary>Width multiplier for a print laid on <paramref name="surface"/> and aged by <paramref name="ageSeconds"/>.</summary>
+        public static float AgeScale(float ageSeconds, SurfaceType surface) =>
+            AgeScaleForLifetime(ageSeconds, LifetimeSecondsFor(surface));
+
+        /// <summary>True when a print of this age is still worth drawing (below 2 % it is invisible anyway).</summary>
+        public static bool IsVisible(float ageSeconds, SurfaceType surface) => AgeScale(ageSeconds, surface) > 0.02f;
 
         /// <summary>True when this wheel has rolled far enough, fast enough, on ground that holds a mark.</summary>
         public static bool ShouldEmit(float travelledMeters, SurfaceType surface, float speedMetersPerSecond) =>
