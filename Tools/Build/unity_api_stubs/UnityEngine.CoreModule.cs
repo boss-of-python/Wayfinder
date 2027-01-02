@@ -1429,6 +1429,15 @@ namespace UnityEngine
     }
 
     public class MaskableGraphic : Graphic { public bool maskable { get; set; } }
+
+    /// <summary>UnityEngine.CanvasGroup: the alpha/interaction group the HUD fades its chrome with.</summary>
+    public class CanvasGroup : Behaviour
+    {
+        public float alpha { get; set; }
+        public bool interactable { get; set; }
+        public bool blocksRaycasts { get; set; }
+        public bool ignoreParentGroups { get; set; }
+    }
 }
 
 namespace UnityEngine.Rendering

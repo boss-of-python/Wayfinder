@@ -225,6 +225,12 @@ namespace Wayfinder.World
         public const float ReactionDelayMinSeconds = 0.05f;
         public const float ReactionDelayMaxSeconds = 0.45f;
         /// <summary>
+        /// Phase I4: how much slower land animals move in heavy weather (1 = fair, ~0.55 = a downpour).
+        /// A wet animal is a cautious animal; it also keeps the herd visible instead of a blur in the rain.
+        /// </summary>
+        public const float MinimumWeatherPaceScale = 0.55f;
+
+        /// <summary>
         /// How long one honk is remembered, seconds. It only has to outlast the slowest reaction (0.45 s) so the
         /// whole herd gets its turn; a real deer stays wary for far longer than this, but this is a game.
         /// </summary>
@@ -428,7 +434,21 @@ namespace Wayfinder.World
         }
 
         public int Count => _count;
+
+        /// <summary>
+        /// Phase I4: the weather's speed multiplier (1 = fair weather). Set from the climate snapshot each
+        /// frame; clamped to the authored floor so a storm can slow the herd but never freeze it.
+        /// </summary>
+        public float WeatherPaceScale
+        {
+            get => _weatherPaceScale;
+            set => _weatherPaceScale = value < WildlifeEcosystemRules.MinimumWeatherPaceScale
+                ? WildlifeEcosystemRules.MinimumWeatherPaceScale
+                : (value > 1f ? 1f : value);
+        }
+
         public int FleeingCount { get; private set; }
+        float _weatherPaceScale = 1f;
         public int AlertCount { get; private set; }
         public WorldBiome Biome => _biome;
         public LandAnimalKind DominantKind { get; private set; } = LandAnimalKind.None;
@@ -633,7 +653,8 @@ namespace Wayfinder.World
         {
             float away = (float)Math.Atan2(animal.Z - rigZ, animal.X - rigX);
             animal.HeadingRad = TurnToward(animal.HeadingRad, away, dt, 5.5f);
-            float speed = WildlifeEcosystemRules.FleeSpeedFor(animal.Kind) * (0.55f + 0.45f * animal.Flee01);
+            float speed = WildlifeEcosystemRules.FleeSpeedFor(animal.Kind) * (0.55f + 0.45f * animal.Flee01) *
+                          WeatherPaceScale;
             animal.SpeedMps = speed;
             Advance(ref animal, dt);
         }
@@ -651,7 +672,7 @@ namespace Wayfinder.World
                 return;
             }
             animal.HeadingRad = TurnToward(animal.HeadingRad, (float)Math.Atan2(homeDz, homeDx), dt, 3.2f);
-            animal.SpeedMps = WildlifeEcosystemRules.TrotSpeedMps;
+            animal.SpeedMps = WildlifeEcosystemRules.TrotSpeedMps * WeatherPaceScale;
             Advance(ref animal, dt);
         }
 
@@ -734,6 +755,8 @@ namespace Wayfinder.World
         }
 
         public int Count => _count;
+
+
         public int DartedCount { get; private set; }
         public WorldBiome Biome => _biome;
         public FishKind Kind { get; private set; } = FishKind.None;

@@ -53,6 +53,15 @@ namespace Wayfinder.Presentation
         public bool followWeatherView = true;
         public WeatherStreaksView weatherView;
 
+        /// <summary>
+        /// Phase I4: when the living climate is running, the sky takes its weather, cloud cover, cloud speed and
+        /// lightning from the one snapshot instead of the static per-biome table.
+        /// </summary>
+        public bool useClimate;
+
+        /// <summary>The climate snapshot this frame; only meaningful while <see cref="useClimate"/> is true.</summary>
+        public Wayfinder.World.ClimateSnapshot climate;
+
         public bool Active { get; private set; }
         /// <summary>True while <see cref="RenderSettings.skybox"/> holds this view's material.</summary>
         public bool OwnsSkybox { get; private set; }
@@ -183,6 +192,7 @@ namespace Wayfinder.Presentation
             ActiveWeather = ResolveWeather();
             ActiveBiome = ResolveBiome();
             var sky = AtmosphericSkyRules.Evaluate(_timeOfDay, ActiveWeather, ActiveBiome);
+            if (useClimate) ApplyClimateToSky(sky);
             LastAtmosphere = sky;
 
             // Cloud scroll integrates the rules' speed; it advances only while the view is live, so a
@@ -216,6 +226,45 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
+        /// Phase I4: takes the climate's continuous channels over the discrete per-biome table. Cloud cover and
+        /// speed come from the snapshot (so a thickening sky thickens before the label changes), and a lightning
+        /// flash lifts the whole dome toward pale blue-white for the two or three frames it lasts.
+        /// </summary>
+        void ApplyClimateToSky(SkyAtmosphere sky)
+        {
+            sky.CloudCoverage = Mathf.Lerp(sky.CloudCoverage, Mathf.Clamp01(climate.CloudCover01), 0.85f);
+            float density = 0.35f + 0.70f * Mathf.Clamp01(climate.CloudCover01);
+            if (climate.DominantWeather == WeatherState.Storm) density = Mathf.Max(density, 0.95f);
+            sky.CloudDensity = Mathf.Lerp(sky.CloudDensity, Mathf.Clamp01(density), 0.85f);
+            float windFraction = Mathf.Clamp01(climate.WindSpeedMps / Wayfinder.World.DynamicClimateRules.MaxWindSpeedMps);
+            sky.CloudSpeed = Mathf.Lerp(sky.CloudSpeed, 0.02f + 0.09f * windFraction, 0.85f);
+
+            float flash = Mathf.Clamp01(climate.LightningFlash01);
+            if (flash > 0f)
+            {
+                float lift = 0.55f * flash;
+                sky.ZenithColor = Lerp(sky.ZenithColor, new LinearRgb(0.62f, 0.68f, 0.82f), lift);
+                sky.HorizonColor = Lerp(sky.HorizonColor, new LinearRgb(0.80f, 0.84f, 0.92f), lift);
+                sky.GroundHazeColor = Lerp(sky.GroundHazeColor, new LinearRgb(0.55f, 0.60f, 0.70f), lift * 0.8f);
+                sky.MieGlow = Mathf.Clamp01(sky.MieGlow + flash * 0.35f);
+                // A flash washes the stars out, even at night.
+                sky.StarVisibility *= 1f - 0.85f * flash;
+            }
+        }
+
+        static LinearRgb Lerp(LinearRgb a, LinearRgb b, float t) =>
+            new LinearRgb(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
+
+        /// <summary>
+        /// Called by <see cref="DynamicClimateView"/> once per frame with the snapshot it just evaluated.
+        /// </summary>
+        public void ApplyClimate(in Wayfinder.World.ClimateSnapshot snapshot)
+        {
+            climate = snapshot;
+            useClimate = true;
+        }
+
+        /// <summary>
         /// Realtime reflections only sample the new dome once the PMREM has been rebaked, so this has to run —
         /// but never more often than <see cref="EnvironmentRefreshSeconds"/>, and never when the sun has not
         /// moved enough to matter (0.1 % of a day).
@@ -236,6 +285,7 @@ namespace Wayfinder.Presentation
 
         WeatherState ResolveWeather()
         {
+            if (useClimate) return climate.DominantWeather;
             if (overrideWeather) return weatherOverride;
             if (followWeatherView && weatherView != null && weatherView.isActiveAndEnabled)
                 return AtmosphericSkyRules.FromWeatherMode(weatherView.ActiveMode);

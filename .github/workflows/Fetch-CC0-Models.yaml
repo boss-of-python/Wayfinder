@@ -1,0 +1,178 @@
+# One tap, and the forest's nature slots get real CC0 1.0 Poly Haven 3D models (rocks, logs, stumps, timber).
+#
+# WHY THIS IS A SEPARATE, MANUAL WORKFLOW
+#   The development sandbox this repository is usually worked in has no route to api.polyhaven.com or
+#   dl.polyhaven.org (both TLS endpoints are blocked), and the repository refuses to ship a mesh whose licence,
+#   triangle budget and SHA-256 were not verified against a real download. A GitHub-hosted runner does have that
+#   route. So this workflow is the one-tap path: Actions -> "Fetch CC0 3D Nature Models" -> Run workflow.
+#
+# WHAT IT DOES
+#   1. asks the live Poly Haven catalogue for models only (`/assets?t=models`, `"type": 2`) and matches one CC0
+#      asset per nature slot the forest actually draws (boulder, mossy log, stump, lichen rock, driftwood, fern);
+#   2. reads `files/<id>` for the winners only, and takes the lowest useful LOD: a 1K GLB, then .gltf/.obj;
+#   3. refuses a non-CC0 licence, a missing licence field and a mesh above the 12k-triangle mobile cap;
+#   4. downloads into ThirdParty_Staging/, pins a SHA-256 per file and hands the entries to
+#      Tools/Art/import_cc0_assets.py, which normalises the meshes and upserts Docs/ASSET_MANIFEST.csv;
+#   5. re-verifies with the manifest check, the asset gates and content validation;
+#   6. commits on `m5/polyhaven-3d-nature`, prints the compare URL, and opens a PR when it is allowed to.
+#
+# `on: workflow_dispatch` ONLY. A model fetch is a deliberate act; nothing here runs on a push.
+
+name: Fetch CC0 3D Nature Models
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Plan only: match and print, download nothing"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cc0-nature-models
+  cancel-in-progress: false
+
+env:
+  BRANCH: m5/polyhaven-3d-nature
+
+jobs:
+  fetch:
+    name: Match, fetch, pin and propose the model PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check the API is reachable before doing anything
+        run: |
+          curl -sS --max-time 30 -H 'User-Agent: Wayfinder-CC0-Model-Populator/1.0' \
+            -o /tmp/assets.json -w 'models: HTTP %{http_code}, %{size_download} bytes\n' \
+            'https://api.polyhaven.com/assets?t=models'
+          python3 - <<'PY'
+          import json
+          with open('/tmp/assets.json') as handle:
+              assets = json.load(handle)
+          models = [key for key, value in assets.items() if str(value.get('type')) in ('2', 'model', 'Model')]
+          print(f'{len(assets)} catalogued assets, {len(models)} of them models')
+          PY
+
+      - name: Plan the nature slots (no download)
+        run: python3 Tools/Art/populate_polyhaven_models.py --plan-only
+
+      - name: Fetch, pin the hashes, import and verify
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: python3 Tools/Art/populate_polyhaven_models.py --apply
+
+      - name: Prove the result with the repository's own gates
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          python3 Tools/Art/import_cc0_assets.py --check-manifest
+          python3 Tools/Validation/validate_content.py
+          python3 Tools/Build/release_readiness.py --write
+          python3 Tools/Build/release_readiness.py --check
+
+      - name: Show what changed
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          git status --porcelain | head -40
+
+      - name: Commit the verified models on the model branch
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          changed=$(git status --porcelain | grep -v '^?? ThirdParty_Staging/' | grep -v '^?? Logs/' || true)
+          if [ -z "$changed" ]; then
+            echo "Nothing to commit: the nature model set is already installed and verified."
+            exit 0
+          fi
+          git config user.name "wayfinder-model-bot"
+          git config user.email "model-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add Assets/StreamingAssets/Models Tools/Art/cc0_import_map.json \
+                  Docs/ASSET_MANIFEST.csv Docs/RELEASE_READINESS.md
+          git status --porcelain | head -40
+          git commit -m "M5: real CC0 1.0 Poly Haven 3D nature models (forest scatter, hashes pinned)
+
+          Sources matched from the live api.polyhaven.com catalogue by
+          Tools/Art/populate_polyhaven_models.py; every mesh is <= 12000
+          triangles, CC0 1.0, lowest published LOD, SHA-256 pinned in
+          Tools/Art/cc0_import_map.json and recorded in Docs/ASSET_MANIFEST.csv.
+          LEVEL 0-2 scenery is untouched by design."
+
+      - name: Push the branch and print the compare URL
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
+            echo "No commit was made, so there is no branch to push."
+            exit 0
+          fi
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+            echo "The branch tip is still main: nothing to compare."
+            exit 0
+          fi
+          git push --force origin "$BRANCH"
+          echo "Compare: ${{ github.server_url }}/${{ github.repository }}/compare/main...$BRANCH?expand=1" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open the pull request when the token permits it
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          compare="${{ github.server_url }}/${{ github.repository }}/compare/main...$BRANCH?expand=1"
+          if ! git rev-parse --verify "refs/remotes/origin/$BRANCH" >/dev/null 2>&1; then
+            echo "The model branch was not pushed, so no pull request is opened."
+            echo "Compare manually: $compare"
+            exit 0
+          fi
+          if gh pr list --head "$BRANCH" --state open --json number -q '.[0].number' | grep -q .; then
+            echo "A pull request for $BRANCH is already open."
+            exit 0
+          fi
+          if gh pr create --base main --head "$BRANCH" \
+               --title "M5: real CC0 1.0 Poly Haven 3D nature models (forest scatter)" \
+               --body "Fetched by Tools/Art/populate_polyhaven_models.py from the live Poly Haven catalogue.
+
+          Every mesh is CC0 1.0, at the lowest published LOD, under the 12000-triangle mobile cap, and SHA-256
+          pinned in Tools/Art/cc0_import_map.json. Docs/ASSET_MANIFEST.csv carries the licence evidence.
+          Automated by run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}."; then
+            echo "Opened the pull request."
+          else
+            echo "::warning::gh pr create was blocked (token scope or repository setting)."
+            echo "The branch is pushed and verified; open the pull request here: $compare"
+          fi
+          exit 0
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### CC0 3D nature model fetch"
+            echo ""
+            echo "* dry run: ${{ github.event.inputs.dry_run }}"
+            echo "* branch: $BRANCH"
+            echo "* compare: ${{ github.server_url }}/${{ github.repository }}/compare/main...$BRANCH?expand=1"
+            echo ""
+            echo '```'
+            git status --porcelain | head -30 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

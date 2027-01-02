@@ -261,5 +261,11 @@ namespace Wayfinder.Persistence
         /// </summary>
         public bool autoDrivetrain = true;
         public string qualityTier = "Balanced";
+        /// <summary>
+        /// Phase I4: how fast the living climate turns — "Calm" (~18 min/front), "Dynamic" (~10 min, the
+        /// default) or "Dramatic" (~6 min). A string so an older settings file reads the default, exactly like
+        /// the other additive fields above (§17.5: absence is not an error, it is the old behaviour).
+        /// </summary>
+        public string climatePace = "Dynamic";
     }
 }

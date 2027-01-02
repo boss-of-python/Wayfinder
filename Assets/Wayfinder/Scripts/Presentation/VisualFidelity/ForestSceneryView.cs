@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Wayfinder.Platform;
+using Wayfinder.World;
 
 namespace Wayfinder.Presentation
 {
@@ -30,6 +31,13 @@ namespace Wayfinder.Presentation
         public int groundDetailCount = 240;
         public int treelineCount = 96;
         public ulong seed = VisualFidelity.CanonicalVisualSeed;
+
+        [Header("Phase I2: clustered groves (LEVEL 3+)")]
+        /// <summary>Material for the grove layers; falls back to the pine material when empty.</summary>
+        public Material groveMaterial;
+        /// <summary>Grove centres inside the area. Each one plants its own canopy, edge, undergrowth and logs.</summary>
+        public int groveCount = 14;
+        public bool drawGroves = true;
         /// <summary>Probe the scene for ground height under every instance instead
         /// of assuming y = 0. Turn off only for flat analytic tests.</summary>
         public bool sampleGroundHeight = true;
@@ -41,6 +49,18 @@ namespace Wayfinder.Presentation
         Matrix4x4[][] _boulders;
         Matrix4x4[][] _groundDetail;
         Matrix4x4[][] _treeline;
+        Matrix4x4[][] _groveCanopy;
+        Matrix4x4[][] _groveMid;
+        Matrix4x4[][] _groveGround;
+        Vector4[][] _groveCanopyTint;
+        Vector4[][] _groveMidTint;
+        Vector4[][] _groveGroundTint;
+        int _groveInstances;
+        bool _warnedGroveInstancing;
+        /// <summary>True when the captain's platform split actually gave us groves at this LEVEL.</summary>
+        public bool GrovesActive => _groveInstances > 0;
+        /// <summary>Instances the grove layers contributed (canopy + mid + ground).</summary>
+        public int GroveInstanceCount => _groveInstances;
         bool _warnedPineInstancing;
         bool _warnedBoulderInstancing;
         bool _warnedGroundDetailInstancing;
@@ -114,10 +134,106 @@ namespace Wayfinder.Presentation
             _boulders = Batch(boulderMatrices);
             _groundDetail = Batch(detailMatrices);
             _treeline = Batch(treelineMatrices);
+            BuildGroves(routes, keepouts);
+
             var catalog = StreamingMeshRuntime.LoadDefaultCatalog();
             _pineMesh = StreamingMeshRuntime.LoadMeshById("env.tree.forest_pine", catalog);
             _boulderMesh = StreamingMeshRuntime.LoadMeshById("env.rock.granite_outcrop", catalog);
             _logMesh = VisualMeshFactory.UnitCylinder();
+        }
+
+        /// <summary>
+        /// Phase I2: the clustered, layered forest. <see cref="ForestGrovePlanner"/> decides where every tree,
+        /// sapling, shrub, fern, log and boulder goes (8 m road corridor, 0.15–0.30 m sunk bases, ±8 % tints);
+        /// this method only turns the plan into three instanced batches — canopy, mid layer and ground cover —
+        /// so a 6× forest is still three draw calls.
+        /// </summary>
+        void BuildGroves(List<ForestSceneryRoute> routes, List<ForestSceneryKeepout> keepouts)
+        {
+            _groveInstances = 0;
+            if (!drawGroves) return;
+            int level = driver != null ? driver.EffectiveLevel : VisualFidelity.MinLevel;
+            if (level < ForestDensityRules.MinimumLevel) return;
+
+            var clear = new List<GroveClearRoute>(routes.Count);
+            for (int i = 0; i < routes.Count; i++)
+            {
+                var route = routes[i];
+                // The route's own clearance is the authored keep-out (already ≥ the 8 m corridor).
+                clear.Add(new GroveClearRoute(route.StartX, route.StartZ, route.EndX, route.EndZ,
+                    Mathf.Max(ForestDensityRules.RoadClearanceMeters, route.ClearanceMeters)));
+            }
+            var pads = new List<GroveKeepout>(keepouts.Count);
+            for (int i = 0; i < keepouts.Count; i++)
+            {
+                var keepout = keepouts[i];
+                pads.Add(new GroveKeepout(keepout.X, keepout.Z, keepout.RadiusMeters));
+            }
+
+            var plan = ForestGrovePlanner.Plan(areaMin.x, areaMin.y, areaMax.x, areaMax.y, seed, level,
+                PlatformRealismProfile.Current == BuildPlatformProfile.DesktopLaptop, clear, pads,
+                sampleGroundHeight ? (System.Func<float, float, float>)GroundHeightAt : null,
+                sampleSlopeDegrees: null, groveCount: groveCount);
+
+            var canopy = new List<Matrix4x4>(plan.Count);
+            var mid = new List<Matrix4x4>(plan.Count);
+            var ground = new List<Matrix4x4>(plan.Count);
+            var canopyTint = new List<Vector4>(plan.Count);
+            var midTint = new List<Vector4>(plan.Count);
+            var groundTint = new List<Vector4>(plan.Count);
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var instance = plan[i];
+                // The base is sunk into the slope, so nothing hovers on a hillside.
+                var position = new Vector3(instance.X, instance.Y - instance.SinkMeters, instance.Z);
+                float height = ForestDensityRules.HeightFor(instance.Layer);
+                var rotation = instance.Layer == ForestLayer.FallenLog
+                    ? Quaternion.Euler(0f, instance.YawDegrees, 90f)     // logs lie along the ground
+                    : Quaternion.Euler(0f, instance.YawDegrees, 0f);
+                var scale = instance.Layer == ForestLayer.FallenLog
+                    ? new Vector3(0.45f * instance.Scale, 3.2f * instance.Scale, 0.45f * instance.Scale)
+                    : new Vector3(instance.Scale, height * 0.08f * instance.Scale, instance.Scale);
+                var matrix = Matrix4x4.TRS(position, rotation, scale);
+                var tint = new Vector4(instance.TintR, instance.TintG, instance.TintB, 1f);
+                switch (instance.Layer)
+                {
+                    case ForestLayer.Canopy:
+                    case ForestLayer.Sapling:
+                        canopy.Add(matrix);
+                        canopyTint.Add(tint);
+                        break;
+                    case ForestLayer.FallenLog:
+                    case ForestLayer.Boulder:
+                        mid.Add(matrix);
+                        midTint.Add(tint);
+                        break;
+                    default:
+                        ground.Add(matrix);
+                        groundTint.Add(tint);
+                        break;
+                }
+            }
+
+            _groveCanopy = Batch(canopy);
+            _groveMid = Batch(mid);
+            _groveGround = Batch(ground);
+            _groveCanopyTint = BatchTints(canopyTint);
+            _groveMidTint = BatchTints(midTint);
+            _groveGroundTint = BatchTints(groundTint);
+            _groveInstances = canopy.Count + mid.Count + ground.Count;
+        }
+
+        static Vector4[][] BatchTints(List<Vector4> tints)
+        {
+            const int maxInstancesPerDraw = 1023;
+            var batches = new Vector4[(tints.Count + maxInstancesPerDraw - 1) / maxInstancesPerDraw][];
+            for (int start = 0, batch = 0; start < tints.Count; start += maxInstancesPerDraw, batch++)
+            {
+                int count = Mathf.Min(maxInstancesPerDraw, tints.Count - start);
+                batches[batch] = new Vector4[count];
+                tints.CopyTo(start, batches[batch], 0, count);
+            }
+            return batches;
         }
 
         /// <summary>Ground height under (x, z): the top of whatever collider is there,
@@ -162,9 +278,51 @@ namespace Wayfinder.Presentation
                 _groundDetail, camera, InstanceLayer.GroundDetail);
             Draw(_pineMesh, treelineMaterial != null ? treelineMaterial : pineMaterial,
                 _treeline, camera, InstanceLayer.Treeline);
+
+            // Phase I2: the clustered groves, three batches with per-instance tints.
+            var groveMat = groveMaterial != null ? groveMaterial : pineMaterial;
+            DrawTinted(_pineMesh, groveMat, _groveCanopy, _groveCanopyTint, camera, InstanceLayer.Grove);
+            DrawTinted(_logMesh, groveMat, _groveMid, _groveMidTint, camera, InstanceLayer.Grove);
+            DrawTinted(_logMesh, groveMat, _groveGround, _groveGroundTint, camera, InstanceLayer.Grove);
         }
 
-        enum InstanceLayer { Pine, Boulder, GroundDetail, Treeline }
+        enum InstanceLayer { Pine, Boulder, GroundDetail, Treeline, Grove }
+
+        /// <summary>Property the Wayfinder instanced shader reads for a per-instance colour (Phase I2 tints).</summary>
+        public const string InstanceTintProperty = "_InstanceTint";
+
+        MaterialPropertyBlock _tintBlock;
+
+        /// <summary>Draws one layer with the per-instance earth-tone tint the grove planner authored.</summary>
+        void DrawTinted(Mesh mesh, Material material, Matrix4x4[][] batches, Vector4[][] tints, Camera camera,
+            InstanceLayer layer)
+        {
+            if (mesh == null || material == null || batches == null || batches.Length == 0) return;
+            if (!material.enableInstancing)
+            {
+                if (!_warnedGroveInstancing)
+                {
+                    Debug.LogError("[Wayfinder] Grove material '" + material.name +
+                                   "' does not support GPU instancing; its groves were skipped.");
+                    _warnedGroveInstancing = true;
+                }
+                return;
+            }
+            bool tintSupport = material.HasProperty(InstanceTintProperty);
+            for (int i = 0; i < batches.Length; i++)
+            {
+                MaterialPropertyBlock block = null;
+                if (tintSupport && tints != null && i < tints.Length && tints[i].Length == batches[i].Length)
+                {
+                    _tintBlock ??= new MaterialPropertyBlock();
+                    _tintBlock.Clear();
+                    _tintBlock.SetVectorArray(InstanceTintProperty, tints[i]);
+                    block = _tintBlock;
+                }
+                Graphics.DrawMeshInstanced(mesh, 0, material, batches[i], batches[i].Length, block,
+                    UnityEngine.Rendering.ShadowCastingMode.On, true, gameObject.layer, camera);
+            }
+        }
 
         void Draw(Mesh mesh, Material material, Matrix4x4[][] batches, Camera camera, InstanceLayer layer)
         {
@@ -191,6 +349,7 @@ namespace Wayfinder.Presentation
                 case InstanceLayer.Pine: return _warnedPineInstancing;
                 case InstanceLayer.Boulder: return _warnedBoulderInstancing;
                 case InstanceLayer.GroundDetail: return _warnedGroundDetailInstancing;
+                case InstanceLayer.Grove: return _warnedGroveInstancing;
                 default: return _warnedTreelineInstancing;
             }
         }

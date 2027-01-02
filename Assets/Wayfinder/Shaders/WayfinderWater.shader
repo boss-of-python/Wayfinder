@@ -70,6 +70,7 @@ Shader "Wayfinder/Water"
             float  _WayfinderWaterDepth;        // metres of water under the surface at the body
             float  _WayfinderShoreFoam;         // 0..1 shoreline foam amount for this body
             float  _WayfinderWaterTime;         // seconds since the view started (scroll clock)
+            float  _WayfinderWaterChop;         // Phase I4: wind-driven wave amplitude (global, 1 = authored)
 
             struct Attributes
             {
@@ -119,8 +120,11 @@ Shader "Wayfinder/Water"
                 float2 p = input.positionWS.xz * max(0.05, _WaveScale);
 
                 // Two trains at different angles and frequencies; the sum is a wandering cross-sea.
-                float2 gradient = WaveGradient(p, normalize(float2(1.0, 0.35)), 2.4, 1.15 * _WaveSpeed, 0.045)
-                                  + WaveGradient(p, normalize(float2(-0.4, 1.0)), 4.1, -0.85 * _WaveSpeed, 0.028);
+                // Phase I4: the climate's wind scales the swell, so a storm chops the ford and a calm
+                // afternoon leaves it glassy. _WayfinderWaterChop defaults to 1 when nothing publishes it.
+                float chop = max(0.05, _WayfinderWaterChop);
+                float2 gradient = WaveGradient(p, normalize(float2(1.0, 0.35)), 2.4, 1.15 * _WaveSpeed, 0.045 * chop)
+                                  + WaveGradient(p, normalize(float2(-0.4, 1.0)), 4.1, -0.85 * _WaveSpeed, 0.028 * chop);
 
                 // --- vehicle wake ring ---------------------------------------------------------
                 if (_WayfinderWakeStrength > 0.001)

@@ -339,6 +339,7 @@ namespace Wayfinder.Presentation
             TickCaptions();
             TickHaptics();
             TickWildlifeSighting(Time.unscaledDeltaTime);
+            TickDynamicHud(Time.unscaledDeltaTime);
             TickCompass();
             TickEdgeWarnings();
             if (_session.Expedition.IsActive) TickOnboarding(Time.deltaTime);
@@ -365,6 +366,7 @@ namespace Wayfinder.Presentation
                 RefreshEventButton();
                 RefreshDrivetrainButtons();
                 RefreshRiskLine();
+                RefreshDynamicHud();
                 ApplyHardcoreNightAmbient();
             }
 
@@ -548,6 +550,10 @@ namespace Wayfinder.Presentation
         {
             if (_root == null || _session?.Settings == null) return;
             ApplyVisualSettings();
+            // Phase I4: the pace the player picked is the pace the climate runs at — and it lives in the save,
+            // so a v2 file that predates the field loads as Dynamic (SaveService.NormalizeSettings).
+            if (_visualFidelity != null)
+                _visualFidelity.SetClimatePace(DynamicClimateRules.Parse(_session.Settings.climatePace));
             var scaler = _root.GetComponentInParent<CanvasScaler>();
             if (scaler != null) scaler.scaleFactor = _session.Settings.uiScale;
             if (_interactButton != null)
@@ -612,6 +618,38 @@ namespace Wayfinder.Presentation
 
         RelicBeaconView _relicBeaconView;
         string _livingWorldNote = string.Empty;
+
+        // ---- Phase I1: the dynamic minimalist HUD ------------------------------------------------
+        // The chip, the pill, the telemetry strip and the tools drawer are all placed by
+        // DynamicHudRules.Layout; this class only converts those rectangles to anchors and applies the
+        // per-element opacity DynamicHudRules.Evaluate returns. Nothing here decides a rule.
+        Button _objectiveButton;
+        Image _objectivePanel;
+        Button _toolsButton;
+        Button _telemetryButton;
+        RectTransform _toolsDrawer;
+        readonly List<Button> _drawerButtons = new List<Button>(DynamicHudRules.DrawerSlots);
+        readonly List<CanvasGroup> _fadingChrome = new List<CanvasGroup>(16);
+        bool _dynamicLaidOutExpanded;
+        bool _dynamicLaidOutDrawer;
+        Text _climateBadge;
+        Image _telemetryPanel;
+        Text _speedLabel;
+        Text _telemetryLine;
+        Image _fuelBar;
+        Image _conditionBar;
+        Text _winchPill;
+        Text _interactPill;
+        Text _towPill;
+        Text _fuelPill;
+        Text _conditionPill;
+        HudState _hudState = HudState.Full;
+        HudFrame _dynamicFrame = HudFrame.Empty;
+        bool _objectiveExpanded;
+        bool _toolsDrawerOpen;
+        float _hudTouchedAt = -10f;
+        string _climateBadgeText = string.Empty;
+        string _telemetryCache = string.Empty;
 
         // Phase I3: the sighting cue. Once per species per biome visit, within 32 m, for two seconds.
         Text _sightingChip;
@@ -830,6 +868,8 @@ namespace Wayfinder.Presentation
             PlaceHudBox(_prompt, _hudFrame.Prompt);
             PlaceHudStack(_leftStack, _hudFrame.LeftControls);
             PlaceHudStack(_rightStack, _hudFrame.RightControls);
+            // Phase I1: the dynamic layer is placed from the same safe area, so a resize or a notch moves it too.
+            ApplyDynamicHudLayout();
         }
 
         /// <summary>Moves one label onto a layout box, expressed as anchor fractions of the safe area.</summary>
@@ -868,6 +908,376 @@ namespace Wayfinder.Presentation
                 stack[i].offsetMin = Vector2.zero;
                 stack[i].offsetMax = Vector2.zero;
             }
+        }
+
+        // ------------------------------------------------------------------ UI: the dynamic HUD (Phase I1)
+
+        /// <summary>
+        /// Builds the Phase I1 HUD: one collapsible objective pill, the climate micro-badge, the bottom-centre
+        /// telemetry strip with two colour-coded micro-bars, five context pills and the tools drawer. Every
+        /// position comes from <see cref="DynamicHudRules.Layout"/>; every opacity comes from
+        /// <see cref="DynamicHudRules.Evaluate"/>. Nothing in this file decides either.
+        /// </summary>
+        void BuildDynamicHud()
+        {
+            if (_drivePanel == null) return;
+
+            // The objective pill: a quiet panel behind the tracked line. Tapping it expands the full contract
+            // details (and, per DynamicHudRules, restores the chrome instantly).
+            _objectivePanel = PrototypeUi.Rect("ObjectivePill", _drivePanel, new Vector2(.02f, .88f),
+                new Vector2(.42f, .96f)).gameObject.AddComponent<Image>();
+            _objectivePanel.color = new Color(.05f, .08f, .09f, .62f);
+            _objectivePanel.raycastTarget = true;
+            _objectiveButton = _objectivePanel.gameObject.AddComponent<Button>();
+            _objectiveButton.targetGraphic = _objectivePanel;
+            _objectiveButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            _objectiveButton.onClick.AddListener(ToggleObjectiveExpanded);
+            AccessibleControl.Apply(_objectiveButton, "hud.objective", _drivePanel.GetComponentInParent<Canvas>());
+            if (_objective != null) _objective.transform.SetAsLastSibling();   // the text stays above the panel
+
+            // Climate micro-badge: "16 °C · Light rain" at LEVEL 5+, empty below it (climate is a LEVEL 5 system).
+            _climateBadge = PrototypeUi.Label(_drivePanel, string.Empty, new Vector2(.70f, .92f),
+                new Vector2(.98f, .97f), 15);
+            _climateBadge.alignment = TextAnchor.MiddleRight;
+
+            // The telemetry strip: speed, a drivetrain chip and the two micro-bars, on one translucent band.
+            _telemetryPanel = PrototypeUi.Rect("Telemetry", _drivePanel, new Vector2(.22f, .02f),
+                new Vector2(.78f, .12f)).gameObject.AddComponent<Image>();
+            _telemetryPanel.color = new Color(.05f, .08f, .09f, .58f);
+            _telemetryPanel.raycastTarget = true;
+            // The strip *is* the drivetrain chip: one forgiving tap on it flips 2WD ↔ AWD (LOW and DIFF keep
+            // their own pills on the right edge). It sits above the thumb pads, so it never eats a pedal press.
+            _telemetryButton = _telemetryPanel.gameObject.AddComponent<Button>();
+            _telemetryButton.targetGraphic = _telemetryPanel;
+            _telemetryButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            _telemetryButton.onClick.AddListener(ToggleDrivetrainChip);
+            _speedLabel = PrototypeUi.Label(_telemetryPanel.transform, "0 km/h", new Vector2(.03f, .12f),
+                new Vector2(.38f, .92f), UiFont(24));
+            _speedLabel.alignment = TextAnchor.MiddleLeft;
+            _telemetryLine = PrototypeUi.Label(_telemetryPanel.transform, string.Empty, new Vector2(.36f, .12f),
+                new Vector2(.97f, .92f), UiFont(14));
+            _telemetryLine.alignment = TextAnchor.MiddleRight;
+            _fuelBar = TelemetryBar("FuelBar", new Vector2(.03f, .04f), new Vector2(.48f, .10f));
+            _conditionBar = TelemetryBar("ConditionBar", new Vector2(.52f, .04f), new Vector2(.97f, .10f));
+
+            // Context pills: fully hidden until relevant (alpha 0 and no raycast target), so nothing on the
+            // screen is a dead button. They inform; the drawer is where the actions are.
+            _winchPill = ContextPill("WinchPill", Loc.Get("hud.pill.winch", "Winch"), .52f);
+            _interactPill = ContextPill("InteractPill", Loc.Get("hud.pill.interact", "Deliver"), .0f);
+            _towPill = ContextPill("TowPill", Loc.Get("hud.pill.tow", "Recover"), .60f);
+            _fuelPill = ContextPill("FuelPill", Loc.Get("hud.pill.fuel", "Low fuel"), .15f);
+            _conditionPill = ContextPill("ConditionPill", Loc.Get("hud.pill.condition", "Condition low"), .30f);
+
+            // The tools drawer: one thumb-reachable button at the bottom right, and eight slots above it.
+            _toolsButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.tools", "Tools"),
+                new Vector2(.84f, .02f), new Vector2(.98f, .12f));
+            _toolsButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            AccessibleControl.Apply(_toolsButton, "hud.tools", _drivePanel.GetComponentInParent<Canvas>());
+            _toolsButton.onClick.AddListener(ToggleToolsDrawer);
+
+            _toolsDrawer = PrototypeUi.Rect("ToolsDrawer", _drivePanel, new Vector2(.56f, .12f),
+                new Vector2(.98f, .52f));
+            var drawerPanel = _toolsDrawer.gameObject.AddComponent<Image>();
+            drawerPanel.color = new Color(.04f, .07f, .08f, .90f);
+            DrawerSlot("camera", Loc.Get("hud.drawer.camera", "Camera"), () => CycleCameraMode());
+            DrawerSlot("horn", Loc.Get("hud.drawer.horn", "Horn"), () => SoundHorn());
+            DrawerSlot("cruise", Loc.Get("hud.drawer.cruise", "Cruise"), () => ToggleCruise());
+            DrawerSlot("photo", Loc.Get("hud.drawer.photo", "Photo"), () => ShowPhotoUi());
+            DrawerSlot("journal", Loc.Get("hud.drawer.journal", "Journal"), () => ShowJournal());
+            DrawerSlot("map", Loc.Get("hud.drawer.map", "Map"), () => OpenMap());
+            DrawerSlot("settings", Loc.Get("hud.drawer.settings", "Settings"), () => ShowSettingsOverlay());
+            DrawerSlot("pause", Loc.Get("hud.drawer.pause", "Pause"), () => SetPaused(!_paused));
+            _toolsDrawer.gameObject.SetActive(false);
+
+            // The chrome that fades while cruising: the legacy status block and both control stacks, except the
+            // two quick-access buttons (horn and camera) the phase keeps at full opacity on purpose.
+            _fadingChrome.Clear();
+            if (_status != null) _fadingChrome.Add(ChromeGroup(_status.gameObject));
+            ChromeGroups(_leftStack);
+            ChromeGroups(_rightStack);
+        }
+
+        /// <summary>A context pill label, centred in its slot and invisible until its signal is relevant.</summary>
+        Text ContextPill(string name, string text, float y)
+        {
+            var pill = PrototypeUi.Label(_drivePanel, text,
+                new Vector2(.33f, y), new Vector2(.67f, y + .06f), UiFont(15));
+            pill.alignment = TextAnchor.MiddleCenter;
+            pill.raycastTarget = false;
+            var colour = pill.color;
+            colour.a = 0f;
+            pill.color = colour;
+            return pill;
+        }
+
+        /// <summary>One translucent micro-bar inside the telemetry strip (filled horizontally).</summary>
+        Image TelemetryBar(string name, Vector2 min, Vector2 max)
+        {
+            var rect = PrototypeUi.Rect(name, _telemetryPanel.transform, min, max);
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.42f, 0.78f, 0.36f, 0.95f);
+            image.raycastTarget = false;
+            image.type = Image.Type.Filled;
+            image.fillMethod = Image.FillMethod.Horizontal;
+            image.fillOrigin = 0;
+            image.fillAmount = 1f;
+            return image;
+        }
+
+        /// <summary>One thumb-sized slot in the tools drawer; tapping it runs the action and shuts the drawer.</summary>
+        void DrawerSlot(string id, string label, Action action)
+        {
+            var button = PrototypeUi.Button(_toolsDrawer, label, Vector2.zero, Vector2.one);
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            AccessibleControl.Apply(button, "hud.drawer." + id, _drivePanel.GetComponentInParent<Canvas>());
+            button.onClick.AddListener(() =>
+            {
+                _hudTouchedAt = Time.unscaledTime;
+                _toolsDrawerOpen = false;
+                if (_toolsDrawer != null) _toolsDrawer.gameObject.SetActive(false);
+                ApplyDynamicHudLayout();
+                action();
+            });
+            _drawerButtons.Add(button);
+        }
+
+        CanvasGroup ChromeGroup(GameObject target)
+        {
+            var group = target.GetComponent<CanvasGroup>();
+            return group != null ? group : target.AddComponent<CanvasGroup>();
+        }
+
+        void ChromeGroups(List<RectTransform> stack)
+        {
+            if (stack == null) return;
+            for (int i = 0; i < stack.Count; i++)
+            {
+                if (stack[i] == null) continue;
+                if (_cameraButton != null && stack[i] == _cameraButton.transform) continue;
+                if (_hornButton != null && stack[i] == _hornButton.transform) continue;
+                var group = ChromeGroup(stack[i].gameObject);
+                if (!_fadingChrome.Contains(group)) _fadingChrome.Add(group);
+            }
+        }
+
+        /// <summary>Expands or collapses the objective pill and re-places the HUD around the new height.</summary>
+        void ToggleObjectiveExpanded()
+        {
+            _hudTouchedAt = Time.unscaledTime;
+            _objectiveExpanded = !_objectiveExpanded;
+            ApplyDynamicHudLayout();
+            RefreshObjectiveText();
+        }
+
+        /// <summary>One tap on the telemetry strip flips the drivetrain between 2WD and AWD (the chip is the strip).</summary>
+        void ToggleDrivetrainChip()
+        {
+            _hudTouchedAt = Time.unscaledTime;
+            if (vehicle == null) return;
+            vehicle.ToggleAwd();
+            RefreshDrivetrainButtons();
+            RefreshDynamicHud();
+        }
+
+        /// <summary>Opens or closes the tools drawer. Opening it restores the chrome (DynamicHudRules).</summary>
+        void ToggleToolsDrawer()
+        {
+            _hudTouchedAt = Time.unscaledTime;
+            _toolsDrawerOpen = !_toolsDrawerOpen;
+            if (_toolsDrawer != null) _toolsDrawer.gameObject.SetActive(_toolsDrawerOpen);
+            ApplyDynamicHudLayout();
+        }
+
+        /// <summary>Places every Phase I1 element from the frame the rules computed.</summary>
+        void ApplyDynamicHudLayout()
+        {
+            if (_drivePanel == null || _hudFrame == null) return;
+            _dynamicFrame = DynamicHudRules.Layout(_hudFrame.Safe, _objectiveExpanded, _toolsDrawerOpen,
+                DynamicHudRules.PixelsPerDp(Screen.dpi));
+            _dynamicLaidOutExpanded = _objectiveExpanded;
+            _dynamicLaidOutDrawer = _toolsDrawerOpen;
+
+            PlaceAnchored(_objectivePanel != null ? _objectivePanel.rectTransform : null, _dynamicFrame.Objective);
+            PlaceAnchored(_objective != null ? _objective.rectTransform : null, _dynamicFrame.Objective);
+            PlaceAnchored(_climateBadge != null ? _climateBadge.rectTransform : null, _dynamicFrame.ClimateBadge);
+            PlaceAnchored(_sightingChip != null ? _sightingChip.rectTransform : null, _dynamicFrame.SightingChip);
+            PlaceAnchored(_telemetryPanel != null ? _telemetryPanel.rectTransform : null, _dynamicFrame.Telemetry);
+            PlaceAnchored(_toolsButton != null ? (RectTransform)_toolsButton.transform : null,
+                _dynamicFrame.ToolsButton);
+            PlaceAnchored(_toolsDrawer, _dynamicFrame.Drawer);
+            PlaceAnchored(_winchPill != null ? _winchPill.rectTransform : null, _dynamicFrame.WinchPill);
+            PlaceAnchored(_interactPill != null ? _interactPill.rectTransform : null, _dynamicFrame.InteractPill);
+            PlaceAnchored(_towPill != null ? _towPill.rectTransform : null, _dynamicFrame.TowPill);
+            PlaceAnchored(_fuelPill != null ? _fuelPill.rectTransform : null, _dynamicFrame.FuelPill);
+            PlaceAnchored(_conditionPill != null ? _conditionPill.rectTransform : null, _dynamicFrame.ConditionPill);
+
+            // The drawer's slots: two columns, top row first, a few pixels of breathing room per cell.
+            if (_toolsDrawer != null && _drawerButtons.Count > 0)
+            {
+                int rows = (_drawerButtons.Count + 1) / 2;
+                float rowHeight = 1f / rows;
+                for (int i = 0; i < _drawerButtons.Count; i++)
+                {
+                    var rt = (RectTransform)_drawerButtons[i].transform;
+                    int row = i / 2, column = i % 2;
+                    rt.anchorMin = new Vector2(column * 0.5f, 1f - (row + 1) * rowHeight);
+                    rt.anchorMax = new Vector2((column + 1) * 0.5f, 1f - row * rowHeight);
+                    rt.offsetMin = new Vector2(4f, 3f);
+                    rt.offsetMax = new Vector2(-4f, -3f);
+                }
+            }
+        }
+
+        /// <summary>Converts one safe-area rectangle into anchors on the drive panel (no font scaling here).</summary>
+        void PlaceAnchored(RectTransform target, HudRect box)
+        {
+            if (target == null || box.IsEmpty) return;
+            HudLayoutRules.ToAnchors(_hudFrame, box, out float minX, out float minY, out float maxX, out float maxY);
+            target.anchorMin = new Vector2(minX, minY);
+            target.anchorMax = new Vector2(maxX, maxY);
+            target.offsetMin = Vector2.zero;
+            target.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>
+        /// One frame of the dynamic HUD, at the HUD's own rate: read the context, step the rules, apply the
+        /// opacities. Unscaled time, so a pause cannot leave the HUD half faded, and zero allocations.
+        /// </summary>
+        void TickDynamicHud(float dt)
+        {
+            if (_drivePanel == null) return;
+            float speedKph = vehicle != null ? vehicle.SpeedKph : 0f;
+            bool winch = _eventButton != null && _eventButton.gameObject.activeSelf;
+            bool interact = _interactButton != null && _interactButton.gameObject.activeSelf &&
+                            _interactButton.interactable;
+            bool tow = _riskLabel != null && _riskLabel.gameObject.activeSelf;
+            bool lowFuel = _hud != null && _hud.FuelWarning;
+            bool lowCondition = vehicle != null && DynamicHudRules.IsLow(vehicle.EngineCondition01);
+            bool tapped = (Pointer.current != null && Pointer.current.press.wasPressedThisFrame) ||
+                          Time.unscaledTime - _hudTouchedAt < 0.25f;
+            bool alert = _toast != null && _toast.text.Length > 0;
+            Rect safe = Screen.safeArea;
+            var context = new HudContext(speedKph, winch, interact, tow, lowFuel, lowCondition, tow,
+                _toolsDrawerOpen, _objectiveExpanded, alert, tapped,
+                new HudRect(safe.xMin, safe.yMin, safe.xMax, safe.yMax));
+            _hudState = DynamicHudRules.Evaluate(context, _hudState, dt);
+
+            if (_objectiveExpanded != _dynamicLaidOutExpanded || _toolsDrawerOpen != _dynamicLaidOutDrawer)
+                ApplyDynamicHudLayout();
+
+            float chrome = _hudState.ChromeOpacity;
+            for (int i = 0; i < _fadingChrome.Count; i++)
+                if (_fadingChrome[i] != null) _fadingChrome[i].alpha = chrome;
+
+            SetAlpha(_objectivePanel, 0.62f * chrome);
+            SetAlpha(_toolsButton != null ? _toolsButton.targetGraphic as Image : null, chrome);
+            SetAlpha(_telemetryPanel, 0.58f);
+            SetAlpha(_speedLabel, 1f);
+            SetAlpha(_telemetryLine, 1f);
+            SetAlpha(_climateBadge, chrome);
+            SetAlpha(_fuelBar, 0.95f);
+            SetAlpha(_conditionBar, 0.95f);
+            SetAlpha(_winchPill, _hudState.WinchOpacity);
+            SetAlpha(_interactPill, _hudState.InteractOpacity);
+            SetAlpha(_towPill, _hudState.TowOpacity);
+            SetAlpha(_fuelPill, _hudState.LowFuelOpacity);
+            SetAlpha(_conditionPill, _hudState.LowConditionOpacity);
+            if (_toolsDrawer != null && _toolsDrawerOpen)
+                for (int i = 0; i < _drawerButtons.Count; i++)
+                    if (_drawerButtons[i] != null)
+                        SetAlpha(_drawerButtons[i].targetGraphic as Image, _hudState.DrawerOpacity);
+        }
+
+        /// <summary>Sets a graphic's alpha without touching its colour; null-safe and allocation-free.</summary>
+        static void SetAlpha(Graphic graphic, float alpha)
+        {
+            if (graphic == null) return;
+            var colour = graphic.color;
+            if (Mathf.Abs(colour.a - alpha) < 0.002f) return;
+            colour.a = alpha;
+            graphic.color = colour;
+        }
+
+        /// <summary>
+        /// The 10 Hz HUD refresh for the Phase I1 elements: speed, the drivetrain chip, the two micro-bars, the
+        /// climate badge and the objective line (which grows when the pill is expanded).
+        /// </summary>
+        void RefreshDynamicHud()
+        {
+            if (_drivePanel == null) return;
+            if (_speedLabel != null && vehicle != null)
+                _speedLabel.text = vehicle.SpeedKph.ToString("0") + " km/h";
+            if (_telemetryLine != null && vehicle != null)
+            {
+                var state = vehicle.Drivetrain;
+                string drivetrain = state.Awd
+                    ? Loc.Get("hud.drivetrain.awd.short", "AWD")
+                    : Loc.Get("hud.drivetrain.two.short", "2WD");
+                if (state.LowGear) drivetrain += " · " + Loc.Get("hud.drivetrain.low.short", "LOW");
+                string text = drivetrain + " · " + Loc.Get("hud.telemetry.fuel", "Fuel") + " " +
+                              Mathf.RoundToInt((_hud != null ? _hud.FuelFraction : 0f) * 100f) + "%";
+                if (_telemetryCache != text)
+                {
+                    _telemetryCache = text;
+                    _telemetryLine.text = text;
+                }
+            }
+            if (_fuelBar != null && _hud != null)
+            {
+                _fuelBar.fillAmount = _hud.FuelFraction;
+                DynamicHudRules.BarTint(_hud.FuelFraction, out float r, out float g, out float b);
+                _fuelBar.color = new Color(r, g, b, 0.95f);
+            }
+            if (_conditionBar != null && vehicle != null)
+            {
+                float condition = vehicle.EngineCondition01;
+                _conditionBar.fillAmount = condition;
+                DynamicHudRules.BarTint(condition, out float r, out float g, out float b);
+                _conditionBar.color = new Color(r, g, b, 0.95f);
+            }
+            if (_climateBadge != null)
+            {
+                string badge = string.Empty;
+                var climate = _visualFidelity != null ? _visualFidelity.ClimateNow : null;
+                if (climate.HasValue)
+                    badge = Mathf.RoundToInt(climate.Value.TemperatureCelsius) + "°C · " +
+                            WeatherLabel(climate.Value.DominantWeather);
+                if (_climateBadgeText != badge)
+                {
+                    _climateBadgeText = badge;
+                    _climateBadge.text = badge;
+                }
+            }
+            RefreshObjectiveText();
+        }
+
+        /// <summary>
+        /// The localized weather word for the climate badge. The keys are written as literals here rather than
+        /// behind a table so the localization gate can see them (validate_content.py scans `Loc.Get("…")`).
+        /// </summary>
+        static string WeatherLabel(WeatherState weather)
+        {
+            switch (weather)
+            {
+                case WeatherState.Overcast: return Loc.Get("climate.weather.overcast", "Overcast");
+                case WeatherState.Rain: return Loc.Get("climate.weather.rain", "Light rain");
+                case WeatherState.Storm: return Loc.Get("climate.weather.storm", "Storm");
+                case WeatherState.Fog: return Loc.Get("climate.weather.fog", "Fog");
+                case WeatherState.Snow: return Loc.Get("climate.weather.snow", "Snow");
+                case WeatherState.Wind: return Loc.Get("climate.weather.wind", "Windy");
+                default: return Loc.Get("climate.weather.clear", "Clear");
+            }
+        }
+
+        /// <summary>The tracked objective as one line, or the full contract detail when the pill is expanded.</summary>
+        void RefreshObjectiveText()
+        {
+            if (_objective == null || _hud == null) return;
+            string text = _objectiveExpanded
+                ? _hud.ObjectiveLine + "\n" + _hud.FuelLine + "\n" + _hud.CargoLine + "\n" + _hud.SalvageLine +
+                  "\n" + _hud.SaveLine
+                : _hud.ObjectiveLine;
+            if (_objective.text != text) _objective.text = text;
         }
 
         void BuildDriveUi()
@@ -1007,6 +1417,11 @@ namespace Wayfinder.Presentation
 
             _steerLeft = Hold("LEFT", new Vector2(.02f, .04f), new Vector2(.18f, .24f), value => _left = value);
             _steerRight = Hold("RIGHT", new Vector2(.20f, .04f), new Vector2(.36f, .24f), value => _right = value);
+
+            // Phase I1: the dynamic HUD — the collapsible objective pill, the climate micro-badge, the
+            // bottom-centre telemetry strip, the context pills and the thumb-reachable tools drawer. Built after
+            // the legacy controls so it sits above them, and placed by the same safe-area rules.
+            BuildDynamicHud();
 
             // KI-037 Part B: the HUD was authored against 16:9 with fixed anchors. Place every text box and both
             // control stacks from the safe-area rules instead, so a 20:9 phone with a notch cannot fold the status
@@ -2672,9 +3087,31 @@ namespace Wayfinder.Presentation
                 Loc.Format("settings.drivetrain.auto", "Auto drivetrain: {0}", OnOff(s.autoDrivetrain)),
                 () => _session.UpdateSettings(cfg => cfg.autoDrivetrain = !cfg.autoDrivetrain),
                 a11yId: "settings.drivetrain.auto");
+            // Phase I4: the climate pace. Calm ≈ 18 min a cycle, Dynamic ≈ 10, Dramatic ≈ 6; the setting is
+            // persisted as a string so a v2 save from before this phase still loads (as Dynamic).
+            Toggle(overlay, "climate", .03f, .05f, .48f, .12f,
+                Loc.Format("settings.climate", "Climate pace: {0}", ClimatePaceName(s.climatePace)),
+                () =>
+                {
+                    var next = DynamicClimateRules.Next(DynamicClimateRules.Parse(s.climatePace));
+                    _session.UpdateSettings(cfg => cfg.climatePace = DynamicClimateRules.ToSetting(next));
+                    if (_visualFidelity != null) _visualFidelity.SetClimatePace(next);
+                },
+                a11yId: "settings.climate");
 
             PrototypeUi.Button(overlay, Loc.Get("settings.back", "Back to Garage"), new Vector2(.76f, .05f), new Vector2(.97f, .12f))
                 .onClick.AddListener(ShowGarage);
+        }
+
+        /// <summary>The localized name of a climate pace (Phase I4), for the settings row.</summary>
+        static string ClimatePaceName(string pace)
+        {
+            switch (DynamicClimateRules.Parse(pace))
+            {
+                case ClimatePace.Calm: return Loc.Get("settings.climate.calm", "Calm");
+                case ClimatePace.Dramatic: return Loc.Get("settings.climate.dramatic", "Dramatic");
+                default: return Loc.Get("settings.climate.dynamic", "Dynamic");
+            }
         }
 
         /// <summary>

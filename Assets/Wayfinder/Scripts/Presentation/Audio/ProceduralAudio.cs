@@ -252,6 +252,35 @@ namespace Wayfinder.Presentation
             FromSamples("ambient_rain", RainSamples(seconds));
 
         /// <summary>
+        /// Phase I4: a distant thunder rumble. Brown-ish noise under a low pass, with a slow roll-off swell
+        /// and a sub-bass weight so it reads as a front a kilometre away rather than a door slamming. Not
+        /// looping: the climate view plays it once per flash, delayed by
+        /// <see cref="Wayfinder.World.DynamicClimateRules.ThunderDelayFor(float)"/>'s cousin for doubles.
+        /// </summary>
+        public static float[] ThunderSamples(float seconds = 2.4f)
+        {
+            int n = Mathf.RoundToInt(SampleRate * Mathf.Max(1.0f, seconds));
+            var data = NoiseBuffer(n, 7717u);
+            LowPass(data, 0.06f);      // kill everything above a few hundred Hz: distance eats the treble
+            LowPass(data, 0.05f);
+            // Envelope: a fast swell, a long rolling decay, and a second smaller roll at 60 % of the tail.
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / n;
+                float attack = Mathf.Clamp01(t / 0.06f);
+                float decay = Mathf.Exp(-3.2f * t);
+                float roll = 0.35f * Mathf.Exp(-6.5f * Mathf.Abs(t - 0.62f));
+                data[i] *= (attack * decay + roll) * 0.9f;
+            }
+            NormalisePeak(data, 0.42f);
+            return data;
+        }
+
+        /// <summary>Distant thunder as a one-shot clip.</summary>
+        public static AudioClip Thunder(float seconds = 2.4f) =>
+            FromSamples("climate_thunder", ThunderSamples(seconds));
+
+        /// <summary>
         /// Looping tyre bed for a slot: gravel crunches, mud squelches, sealed road is a smooth
         /// tread howl. These are the C1 placeholders for <c>tire_gravel</c>/<c>tire_mud</c>/<c>tire_asphalt</c>.
         /// </summary>

@@ -307,6 +307,20 @@ namespace Wayfinder.Presentation
         /// <summary>Avenue/forest scatter density at <paramref name="level"/> (1 = the LEVEL 0 layout).</summary>
         public static float ScatterDensity(int level) => Applied(level).ScatterDensityMultiplier;
 
+        /// <summary>
+        /// Phase I2: the grove density band at <paramref name="level"/> on this platform — 3.5× on a Moto G45,
+        /// 6× on a laptop, 1× below LEVEL 3. The avenue's street furniture keeps its own
+        /// <see cref="ScatterDensity"/> split; this is the forest itself (<see cref="ForestDensityRules"/>).
+        /// </summary>
+        public static float ForestDensity(int level) =>
+            ForestDensityRules.DensityMultiplier(VisualFidelity.ClampLevel(level),
+                Current == BuildPlatformProfile.DesktopLaptop);
+
+        /// <summary>Phase I2: how far from the camera that density band reaches, metres (65 mobile / 110 desktop).</summary>
+        public static float ForestNearRadius(int level) =>
+            ForestDensityRules.NearRadiusMeters(VisualFidelity.ClampLevel(level),
+                Current == BuildPlatformProfile.DesktopLaptop);
+
         /// <summary>Procedural ground map size at <paramref name="level"/>.</summary>
         public static int GroundTexturePixels(int level) => Applied(level).GroundTexturePixels;
 

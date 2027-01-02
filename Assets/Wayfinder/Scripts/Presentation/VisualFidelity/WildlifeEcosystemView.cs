@@ -61,6 +61,16 @@ namespace Wayfinder.Presentation
         public int FleeingCount => _land.FleeingCount;
         public int DartedFishCount => _fish.DartedCount;
         public int RippleCount => _fish.RippleCount;
+
+        /// <summary>
+        /// Phase I4: the climate's speed multiplier for land animals (1 = fair weather, 0.55 in a downpour).
+        /// Forwarded to the pool, which clamps it, so a storm slows the herd without freezing it.
+        /// </summary>
+        public float weatherPaceScale
+        {
+            get => _land.WeatherPaceScale;
+            set => _land.WeatherPaceScale = value;
+        }
         public string LastNote { get; private set; } = "ecosystem idle";
         public LandAnimalPool Land => _land;
         public FishSchoolPool FishShoal => _fish;

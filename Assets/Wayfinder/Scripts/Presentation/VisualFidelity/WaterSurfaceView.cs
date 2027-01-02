@@ -39,6 +39,8 @@ namespace Wayfinder.Presentation
         public int WaterBodies { get; private set; }
         public WaterWakeState Wake { get; private set; }
         public WorldBiome ActiveBiome { get; private set; } = WorldBiome.Forest;
+        /// <summary>Phase I4: wave chop from the wind (1 = the authored swell, 1.85 = a gale).</summary>
+        public float ChopScale { get; set; } = 1f;
         public string LastNote { get; private set; } = "water idle";
 
         Renderer[] _renderers = Array.Empty<Renderer>();
@@ -54,6 +56,8 @@ namespace Wayfinder.Presentation
         static readonly int DepthId = Shader.PropertyToID("_WayfinderWaterDepth");
         static readonly int ShoreFoamId = Shader.PropertyToID("_WayfinderShoreFoam");
         static readonly int WaterTimeId = Shader.PropertyToID("_WayfinderWaterTime");
+        /// <summary>Wind-driven wave amplitude multiplier read by <c>Wayfinder/Water</c> (Phase I4).</summary>
+        public static readonly int ChopId = Shader.PropertyToID("_WayfinderWaterChop");
 
         void Awake()
         {
@@ -161,6 +165,7 @@ namespace Wayfinder.Presentation
             Shader.SetGlobalFloat(DepthId, depth);
             Shader.SetGlobalFloat(ShoreFoamId, WaterSurfaceRules.ShoreFoam(depth, palette.FoamWidthMeters));
             Shader.SetGlobalFloat(WaterTimeId, _time);
+            Shader.SetGlobalFloat(ChopId, Mathf.Max(0.05f, ChopScale));
 
             if (_material != null)
             {
