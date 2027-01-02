@@ -82,6 +82,7 @@ namespace Wayfinder.Presentation
             {
                 case "asphalt_broken":
                 case "gravel":
+                case "rubber_tyre":
                     return SurfaceKind.Road;
                 case "granite_rock":
                 case "brick_wall":

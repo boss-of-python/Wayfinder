@@ -18,12 +18,18 @@ namespace Wayfinder.Presentation
         {
             r = Clamp01(r); g = Clamp01(g); b = Clamp01(b);
             float luma = .299f * r + .587f * g + .114f * b;
+            float chroma = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
+            // Warm yellow sand is tested before the brownish rule, which would otherwise claim it: sand has a green
+            // channel close to red (g >= 0.8r). Cargo browns have g well below that, so they still read as dirt.
+            if (r > .55f && g > .45f && b < .38f && g >= r * .8f) return "sand_dune";
+            // Near-black, near-neutral greys are vulcanised rubber: matte and non-metallic. The earlier bluish rule
+            // read these (tyres are faintly blue-grey) as painted metal, which has metalness 1.
+            if (chroma < .05f && luma < .15f) return "rubber_tyre";
             bool greenish = g > r * 1.08f && g > b * 1.08f;
             bool brownish = r > g * 1.12f && g >= b * .95f;
             bool bluish = b > r * 1.12f && b > g * 1.04f;
             if (greenish || brownish) return luma < .22f ? "mud_wetland" : "dirt_trail";
             if (bluish) return luma < .30f ? "painted_metal" : "concrete_paving";
-            if (r > .55f && g > .45f && b < .38f) return "sand_dune";
             if (luma < .18f) return "asphalt_broken";
             if (luma < .45f) return "granite_rock";
             if (luma < .70f) return "concrete_paving";

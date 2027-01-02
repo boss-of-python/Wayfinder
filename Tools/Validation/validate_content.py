@@ -712,8 +712,8 @@ def check_visual_materials():
     catalog field-for-field, so neither side can drift alone.
     """
     materials = load("visual_materials.json")
-    if not isinstance(materials, list) or len(materials) != 13:
-        err(f"visual_materials: expected 13 materials, found {len(materials) if isinstance(materials, list) else type(materials).__name__}")
+    if not isinstance(materials, list) or len(materials) != 14:
+        err(f"visual_materials: expected 14 materials, found {len(materials) if isinstance(materials, list) else type(materials).__name__}")
         return
     by_id = {}
     for m in materials:

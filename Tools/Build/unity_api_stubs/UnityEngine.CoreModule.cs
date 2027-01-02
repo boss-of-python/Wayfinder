@@ -192,6 +192,9 @@ namespace UnityEngine
         public Vector3 MultiplyVector(Vector3 v) => throw new NotImplementedException();
         public static Matrix4x4 identity => throw new NotImplementedException();
         public static Matrix4x4 TRS(Vector3 pos, Quaternion q, Vector3 s) => throw new NotImplementedException();
+        public static Matrix4x4 Translate(Vector3 v) => throw new NotImplementedException();
+        public static Matrix4x4 Rotate(Quaternion q) => throw new NotImplementedException();
+        public static Matrix4x4 operator *(Matrix4x4 lhs, Matrix4x4 rhs) => throw new NotImplementedException();
     }
 
     public class GameObject : Object

@@ -47,8 +47,25 @@ namespace Wayfinder.Tests
             Assert.AreEqual("mud_wetland", GreyboxPbrRules.IdForGreybox(.05f, .15f, .06f), "deep green reads as wetland mud");
             Assert.AreEqual("dirt_trail", GreyboxPbrRules.IdForGreybox(.62f, .49f, .28f), "cargo reads as dry earth");
             Assert.AreEqual("sand_dune", GreyboxPbrRules.IdForGreybox(.70f, .64f, .30f), "pale warm yellow reads as sand");
+            Assert.AreEqual("sand_dune", GreyboxPbrRules.IdForGreybox(.80f, .70f, .20f),
+                "strong warm yellow (.80,.70,.20) must reach sand, not the brownish dirt rule");
+            Assert.AreEqual("dirt_trail", GreyboxPbrRules.IdForGreybox(.62f, .49f, .28f), "cargo brown stays dirt, not sand");
+            Assert.AreEqual("dirt_trail", GreyboxPbrRules.IdForGreybox(.45f, .30f, .15f), "saddle brown stays dirt");
             Assert.AreEqual("painted_metal", GreyboxPbrRules.IdForGreybox(.10f, .15f, .35f), "dark blue reads as painted metal");
             Assert.AreEqual("snow_packed", GreyboxPbrRules.IdForGreybox(.95f, .95f, .95f), "near white reads as packed snow");
+        }
+
+        [Test]
+        public void DarkTyreGreyResolvesToMatteRubberNotMetal()
+        {
+            Assert.AreEqual("rubber_tyre", GreyboxPbrRules.IdForGreybox(.11f, .12f, .13f),
+                "tyre grey (.11,.12,.13) must be rubber, not painted metal");
+            Assert.AreEqual("rubber_tyre", GreyboxPbrRules.IdForGreybox(.10f, .11f, .12f), "wheel grey is rubber too");
+            var rubber = PbrCatalog.ById("rubber_tyre");
+            Assert.IsNotNull(rubber);
+            Assert.AreEqual(0f, rubber.MetalnessInput, 1e-6f, "rubber is non-metallic");
+            Assert.GreaterOrEqual(rubber.RoughnessDry, 0.6f, "rubber is matte");
+            Assert.AreNotEqual("painted_metal", GreyboxPbrRules.IdForGreybox(.11f, .12f, .13f));
         }
 
         [Test]

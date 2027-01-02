@@ -84,6 +84,17 @@ namespace Wayfinder.Presentation
         readonly FishSchoolPool _fish = new FishSchoolPool();
         readonly NoiseField _noise = new NoiseField();
         readonly Matrix4x4[] _chunk = new Matrix4x4[WildlifeEcosystemRules.MaxFish];
+        readonly Matrix4x4[] _shadowChunk = new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals];
+        // Scratch for the articulated pieces, the fish chain and the slope state: allocated once, refilled every frame.
+        readonly Matrix4x4[] _headChunk = new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals];
+        readonly Matrix4x4[] _tailChunk = new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals];
+        readonly Matrix4x4[][] _legChunks =
+        {
+            new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals], new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals],
+            new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals], new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals],
+        };
+        readonly Matrix4x4[][][] _fishSegChunks = AllocateFishChunks();
+        readonly Vector3[] _upNormals = new Vector3[WildlifeEcosystemRules.MaxLandAnimals];
         readonly SplashRipple[] _ripples = new SplashRipple[WildlifeEcosystemRules.MaxRipples];
         float _time;
         float _reseedIn = ReseedIntervalSeconds;
@@ -106,7 +117,11 @@ namespace Wayfinder.Presentation
         // Allocated in Awake, never in a field initializer: a MonoBehaviour field initializer runs inside the
         // constructor, where Unity refuses to create native objects (KI-056).
         Mesh[] _landMeshes;
-        Mesh[] _fishMeshes;
+        Mesh[] _headMeshes;
+        Mesh[] _tailMeshes;
+        Mesh[] _legMeshes;
+        LandRig[] _rigs;
+        Mesh[][] _fishSegMeshes;
         Material[] _landMaterials;
         Material[] _fishMaterials;
         Mesh _contactShadowMesh;
@@ -127,7 +142,11 @@ namespace Wayfinder.Presentation
             }
 
             _landMeshes = new Mesh[7];
-            _fishMeshes = new Mesh[3];
+            _headMeshes = new Mesh[7];
+            _tailMeshes = new Mesh[7];
+            _legMeshes = new Mesh[7];
+            _rigs = new LandRig[7];
+            _fishSegMeshes = new Mesh[3][];
             _landMaterials = new Material[7];
             _fishMaterials = new Material[3];
             BuildLandMeshes();
@@ -446,51 +465,127 @@ namespace Wayfinder.Presentation
 
         // --------------------------------------------------------------------------------------- species meshes
 
-        static Mesh BuildDeerMesh(string name, Coat coat, float scale, bool antlers)
+        /// <summary>
+        /// Phase J2: a land animal is five pieces, each its own instanced mesh: the torso (body), the neck-and-head
+        /// (pivot at the shoulder), the tail (pivot at the root) and four straight legs (each pivot at its hip). The
+        /// pivots are where the rig says the joint is, so the pose in <see cref="WildlifeLifelikeRules.PostureFor"/> bends
+        /// the real joints rather than sliding the whole silhouette.
+        /// </summary>
+        struct LandRig
         {
-            var b = new MeshBuilder();
-            AddTorso(b, 1.30f * scale, 0.30f * scale, 0.24f * scale, 0.30f * scale, 0.98f * scale, coat);
-            AddNeckAndHead(b,
-                new Vector3(0f, 0.98f * scale, 0.56f * scale),
-                new Vector3(0f, 1.28f * scale, 0.70f * scale),
-                new Vector3(0f, 1.26f * scale, 0.92f * scale),
-                coat, 0.075f * scale, 0.075f * scale);
-            AddEars(b, new Vector3(0f, 1.30f * scale, 0.70f * scale), 0.16f * scale, 0.13f * scale, coat);
-            if (antlers) AddAntlers(b, new Vector3(0f, 1.33f * scale, 0.70f * scale), scale, coat, curved: false);
-            else AddAntlers(b, new Vector3(0f, 1.32f * scale, 0.70f * scale), 0.55f * scale, coat, curved: true);
-            for (int i = 0; i < 4; i++)
-            {
-                float x = ((i & 1) == 0 ? -1f : 1f) * 0.13f * scale;
-                float z = ((i & 2) == 0 ? 0.40f : -0.42f) * scale;
-                AddLeg(b, x, z, 0.92f * scale, 0.55f * scale, 0f, coat, 0.048f * scale,
-                    bend: ((i & 2) == 0 ? 0.03f : -0.04f) * scale);
-            }
-            // White rump patch and a lifted tail.
-            AddTail(b, new Vector3(0f, 0.94f * scale, -0.62f * scale),
-                new Vector3(0f, 1.02f * scale, -0.78f * scale), 0.035f * scale, coat, brush: false);
-            return b.Build(name);
+            public Vector3 Shoulder;
+            public Vector3 TailRoot;
+            public Vector3 Hip0;
+            public Vector3 Hip1;
+            public Vector3 Hip2;
+            public Vector3 Hip3;
+            /// <summary>Fore-aft distance from the body centre to a hoof: how far a slope can sink a downhill foot.</summary>
+            public float FootReach;
+
+            public Vector3 HipFor(int leg) => leg == 0 ? Hip0 : (leg == 1 ? Hip1 : (leg == 2 ? Hip2 : Hip3));
         }
 
-        static Mesh BuildFoxMesh(string name, Coat coat, float scale)
+        /// <summary>One straight, tapering leg with its pivot at the origin and its hoof at -length.</summary>
+        static void AddStraightLeg(MeshBuilder b, float length, float thickness, Coat coat)
         {
-            var b = new MeshBuilder();
-            AddTorso(b, 0.92f * scale, 0.22f * scale, 0.17f * scale, 0.22f * scale, 0.46f * scale, coat);
-            AddNeckAndHead(b,
-                new Vector3(0f, 0.46f * scale, 0.40f * scale),
-                new Vector3(0f, 0.52f * scale, 0.50f * scale),
-                new Vector3(0f, 0.50f * scale, 0.70f * scale),
-                coat, 0.055f * scale, 0.055f * scale);
-            AddEars(b, new Vector3(0f, 0.55f * scale, 0.50f * scale), 0.12f * scale, 0.16f * scale, coat);
-            for (int i = 0; i < 4; i++)
+            var path = new[]
             {
-                float x = ((i & 1) == 0 ? -1f : 1f) * 0.09f * scale;
-                float z = ((i & 2) == 0 ? 0.28f : -0.30f) * scale;
-                AddLeg(b, x, z, 0.40f * scale, 0.22f * scale, 0f, coat, 0.032f * scale,
-                    bend: ((i & 2) == 0 ? 0.02f : -0.03f) * scale);
-            }
-            AddTail(b, new Vector3(0f, 0.44f * scale, -0.46f * scale),
-                new Vector3(0f, 0.52f * scale, -0.86f * scale), 0.05f * scale, coat, brush: true);
-            return b.Build(name);
+                new Vector3(0f, 0f, 0f),
+                new Vector3(0f, -length * 0.45f, 0f),
+                new Vector3(0f, -length * 0.80f, 0f),
+                new Vector3(0f, -length, 0f)
+            };
+            var radii = new[]
+            {
+                new Vector2(thickness * 1.25f, thickness * 1.25f),
+                new Vector2(thickness, thickness),
+                new Vector2(thickness * 0.72f, thickness * 0.72f),
+                new Vector2(thickness * 0.6f, thickness * 0.6f)
+            };
+            b.AddLoft(path, radii, coat.Back, coat.Belly, coat.Tip, sides: 6, tipRingFraction: 0.9f);
+        }
+
+        /// <summary>Deer and ibex: torso, head (pivot at the shoulder), tail and four legs as separate meshes.</summary>
+        void BuildDeerParts(LandAnimalKind kind, string name, Coat coat, float scale, bool antlers)
+        {
+            int k = (int)kind;
+            var shoulder = new Vector3(0f, 0.98f * scale, 0.56f * scale);
+            Vector3 Local(Vector3 p) => p - shoulder;
+
+            var body = new MeshBuilder();
+            AddTorso(body, 1.30f * scale, 0.30f * scale, 0.24f * scale, 0.30f * scale, 0.98f * scale, coat);
+            _landMeshes[k] = body.Build(name);
+
+            var head = new MeshBuilder();
+            AddNeckAndHead(head, Local(shoulder),
+                Local(new Vector3(0f, 1.28f * scale, 0.70f * scale)),
+                Local(new Vector3(0f, 1.26f * scale, 0.92f * scale)),
+                coat, 0.075f * scale, 0.075f * scale);
+            AddEars(head, Local(new Vector3(0f, 1.30f * scale, 0.70f * scale)), 0.16f * scale, 0.13f * scale, coat);
+            if (antlers)
+                AddAntlers(head, Local(new Vector3(0f, 1.33f * scale, 0.70f * scale)), scale, coat, curved: false);
+            else
+                AddAntlers(head, Local(new Vector3(0f, 1.32f * scale, 0.70f * scale)), 0.55f * scale, coat, curved: true);
+            _headMeshes[k] = head.Build(name + "Head");
+
+            var tail = new MeshBuilder();
+            AddTail(tail, Vector3.zero, new Vector3(0f, 0.08f * scale, -0.16f * scale), 0.035f * scale, coat, brush: false);
+            _tailMeshes[k] = tail.Build(name + "Tail");
+
+            var leg = new MeshBuilder();
+            AddStraightLeg(leg, 0.92f * scale, 0.048f * scale, coat);
+            _legMeshes[k] = leg.Build(name + "Leg");
+
+            // Hips follow the old layout: leg 0 front-left, 1 front-right, 2 back-left, 3 back-right.
+            _rigs[k] = new LandRig
+            {
+                Shoulder = shoulder,
+                TailRoot = new Vector3(0f, 0.94f * scale, -0.62f * scale),
+                Hip0 = new Vector3(-0.13f * scale, 0.92f * scale, 0.40f * scale),
+                Hip1 = new Vector3(0.13f * scale, 0.92f * scale, 0.40f * scale),
+                Hip2 = new Vector3(-0.13f * scale, 0.92f * scale, -0.42f * scale),
+                Hip3 = new Vector3(0.13f * scale, 0.92f * scale, -0.42f * scale),
+                FootReach = 0.42f * scale,
+            };
+        }
+
+        /// <summary>Fox, coyote and stray dog: the same five pieces at fox proportions.</summary>
+        void BuildFoxParts(LandAnimalKind kind, string name, Coat coat, float scale)
+        {
+            int k = (int)kind;
+            var shoulder = new Vector3(0f, 0.46f * scale, 0.40f * scale);
+            Vector3 Local(Vector3 p) => p - shoulder;
+
+            var body = new MeshBuilder();
+            AddTorso(body, 0.92f * scale, 0.22f * scale, 0.17f * scale, 0.22f * scale, 0.46f * scale, coat);
+            _landMeshes[k] = body.Build(name);
+
+            var head = new MeshBuilder();
+            AddNeckAndHead(head, Local(shoulder),
+                Local(new Vector3(0f, 0.52f * scale, 0.50f * scale)),
+                Local(new Vector3(0f, 0.50f * scale, 0.70f * scale)),
+                coat, 0.055f * scale, 0.055f * scale);
+            AddEars(head, Local(new Vector3(0f, 0.55f * scale, 0.50f * scale)), 0.12f * scale, 0.16f * scale, coat);
+            _headMeshes[k] = head.Build(name + "Head");
+
+            var tail = new MeshBuilder();
+            AddTail(tail, Vector3.zero, new Vector3(0f, 0.08f * scale, -0.40f * scale), 0.05f * scale, coat, brush: true);
+            _tailMeshes[k] = tail.Build(name + "Tail");
+
+            var leg = new MeshBuilder();
+            AddStraightLeg(leg, 0.40f * scale, 0.032f * scale, coat);
+            _legMeshes[k] = leg.Build(name + "Leg");
+
+            _rigs[k] = new LandRig
+            {
+                Shoulder = shoulder,
+                TailRoot = new Vector3(0f, 0.44f * scale, -0.46f * scale),
+                Hip0 = new Vector3(-0.09f * scale, 0.40f * scale, 0.28f * scale),
+                Hip1 = new Vector3(0.09f * scale, 0.40f * scale, 0.28f * scale),
+                Hip2 = new Vector3(-0.09f * scale, 0.40f * scale, -0.30f * scale),
+                Hip3 = new Vector3(0.09f * scale, 0.40f * scale, -0.30f * scale),
+                FootReach = 0.30f * scale,
+            };
         }
 
         static Mesh BuildHeronMesh(string name, Coat coat, float scale)
@@ -562,59 +657,112 @@ namespace Wayfinder.Presentation
             return b.Build(name);
         }
 
-        static Mesh BuildFishMesh(string name, Coat coat, float scale)
+        /// <summary>
+        /// Phase J2: the fish body is a chain of rigid segments, one instanced mesh per segment, so the travelling body wave
+        /// is rendered rather than only computed. Each segment's origin is its front joint; the draw chains them with the
+        /// bend <see cref="WildlifeLifelikeRules.FishSegmentBendRad"/> gives at each joint.
+        /// </summary>
+        const float FishHeadZ = 0.30f;
+        const float FishBodyLength = 0.58f;
+        static readonly float[] FishRingZ = { 0.30f, 0.16f, 0f, -0.16f, -0.28f };
+        static readonly float[] FishRingRx = { 0.018f, 0.055f, 0.065f, 0.036f, 0.018f };
+        static readonly float[] FishRingRy = { 0.016f, 0.048f, 0.058f, 0.034f, 0.02f };
+
+        /// <summary>Body radius at a position along the fish (body units, head +0.30 to tail -0.28), scaled by species.</summary>
+        static Vector2 FishRadiusAt(float zBody, float scale)
+        {
+            int last = FishRingZ.Length - 1;
+            if (zBody >= FishRingZ[0]) return new Vector2(FishRingRx[0] * scale, FishRingRy[0] * scale);
+            for (int i = 0; i < last; i++)
+            {
+                if (zBody <= FishRingZ[i] && zBody >= FishRingZ[i + 1])
+                {
+                    float t = (FishRingZ[i] - zBody) / (FishRingZ[i] - FishRingZ[i + 1]);
+                    return new Vector2(Mathf.Lerp(FishRingRx[i], FishRingRx[i + 1], t) * scale,
+                        Mathf.Lerp(FishRingRy[i], FishRingRy[i + 1], t) * scale);
+                }
+            }
+            return new Vector2(FishRingRx[last] * scale, FishRingRy[last] * scale);
+        }
+
+        static float FishScaleFor(int kind) => kind == (int)FishKind.WetlandCarp ? 1.25f : 1f;
+
+        /// <summary>One body segment: a short loft from its front joint (local z 0) to its back joint (local z -length).</summary>
+        static Mesh BuildFishSegmentMesh(string name, Coat coat, float scale, int seg, int segments)
         {
             var b = new MeshBuilder();
-            // Five rings: tapered snout, full gill, mid-body, narrowing peduncle, tail root.
-            var body = new[]
+            float lengthBody = FishBodyLength / segments;
+            float frontBody = FishHeadZ - seg * lengthBody;
+            float localFront = frontBody * scale;
+            float length = lengthBody * scale;
+            var path = new[]
             {
-                new Vector3(0f, 0f, 0.30f * scale),
-                new Vector3(0f, 0f, 0.16f * scale),
                 new Vector3(0f, 0f, 0f),
-                new Vector3(0f, 0f, -0.16f * scale),
-                new Vector3(0f, 0f, -0.28f * scale)
+                new Vector3(0f, 0f, -length * 0.5f),
+                new Vector3(0f, 0f, -length)
             };
-            var radii = new[]
-            {
-                new Vector2(0.018f * scale, 0.016f * scale),
-                new Vector2(0.055f * scale, 0.048f * scale),
-                new Vector2(0.065f * scale, 0.058f * scale),
-                new Vector2(0.036f * scale, 0.034f * scale),
-                new Vector2(0.018f * scale, 0.02f * scale)
-            };
-            b.AddLoft(body, radii, coat.Back, coat.Belly, coat.Back, sides: 8);
+            var radii = new Vector2[3];
+            for (int j = 0; j < 3; j++) radii[j] = FishRadiusAt(frontBody - lengthBody * (j * 0.5f), scale);
+            b.AddLoft(path, radii, coat.Back, coat.Belly, coat.Back, sides: 8);
 
-            // Swept dorsal fin.
-            b.AddTriangle(
-                new Vector3(0f, 0.05f * scale, 0.06f * scale),
-                new Vector3(0f, 0.13f * scale, -0.06f * scale),
-                new Vector3(0f, 0.045f * scale, -0.14f * scale), coat.Accent);
-            // Angled pectoral fins.
-            for (int side = -1; side <= 1; side += 2)
+            // Fins ride on the segment that carries them. Their absolute coordinates are converted to this segment's frame.
+            if (seg == 0)
+                for (int side = -1; side <= 1; side += 2)
+                    b.AddTriangle(
+                        new Vector3(side * 0.04f * scale, -0.01f * scale, 0.10f * scale - localFront),
+                        new Vector3(side * 0.12f * scale, -0.04f * scale, 0.02f * scale - localFront),
+                        new Vector3(side * 0.04f * scale, -0.02f * scale, 0.02f * scale - localFront), coat.Accent);
+            if (seg == 1)
                 b.AddTriangle(
-                    new Vector3(side * 0.04f * scale, -0.01f * scale, 0.10f * scale),
-                    new Vector3(side * 0.12f * scale, -0.04f * scale, 0.02f * scale),
-                    new Vector3(side * 0.04f * scale, -0.02f * scale, 0.02f * scale), coat.Accent);
-            // Forked caudal fin: two lobes with a notch between them.
-            b.AddTriangle(
-                new Vector3(0f, 0.015f * scale, -0.28f * scale),
-                new Vector3(0f, 0.12f * scale, -0.44f * scale),
-                new Vector3(0f, 0f, -0.38f * scale), coat.Accent);
-            b.AddTriangle(
-                new Vector3(0f, -0.015f * scale, -0.28f * scale),
-                new Vector3(0f, 0f, -0.38f * scale),
-                new Vector3(0f, -0.12f * scale, -0.44f * scale), coat.Accent);
+                    new Vector3(0f, 0.05f * scale, 0.06f * scale - localFront),
+                    new Vector3(0f, 0.13f * scale, -0.06f * scale - localFront),
+                    new Vector3(0f, 0.045f * scale, -0.14f * scale - localFront), coat.Accent);
+            if (seg == segments - 1)
+            {
+                b.AddTriangle(
+                    new Vector3(0f, 0.015f * scale, -0.28f * scale - localFront),
+                    new Vector3(0f, 0.12f * scale, -0.44f * scale - localFront),
+                    new Vector3(0f, 0f, -0.38f * scale - localFront), coat.Accent);
+                b.AddTriangle(
+                    new Vector3(0f, -0.015f * scale, -0.28f * scale - localFront),
+                    new Vector3(0f, 0f, -0.38f * scale - localFront),
+                    new Vector3(0f, -0.12f * scale, -0.44f * scale - localFront), coat.Accent);
+            }
             return b.Build(name);
+        }
+
+        static Mesh[] BuildFishSegments(string name, Coat coat, float scale)
+        {
+            int count = WildlifeLifelikeRules.FishSegmentCount;
+            var meshes = new Mesh[count];
+            for (int s = 0; s < count; s++)
+                meshes[s] = BuildFishSegmentMesh(name + "Seg" + s, coat, scale, s, count);
+            return meshes;
+        }
+
+        static Matrix4x4[][][] AllocateFishChunks()
+        {
+            int kinds = (int)FishKind.WetlandCarp + 1;
+            int segs = WildlifeLifelikeRules.FishSegmentCount;
+            var chunks = new Matrix4x4[kinds][][];
+            for (int k = 0; k < kinds; k++)
+            {
+                chunks[k] = new Matrix4x4[segs][];
+                for (int s = 0; s < segs; s++) chunks[k][s] = new Matrix4x4[WildlifeEcosystemRules.MaxFish];
+            }
+            return chunks;
         }
 
         void BuildLandMeshes()
         {
-            _landMeshes[(int)LandAnimalKind.Deer] = BuildDeerMesh("WayfinderDeer", DeerCoat, 1f, antlers: true);
-            _landMeshes[(int)LandAnimalKind.AlpineIbex] = BuildDeerMesh("WayfinderIbex", IbexCoat, 0.82f, antlers: false);
-            _landMeshes[(int)LandAnimalKind.RedFox] = BuildFoxMesh("WayfinderFox", FoxCoat, 1f);
-            _landMeshes[(int)LandAnimalKind.Coyote] = BuildFoxMesh("WayfinderCoyote", CoyoteCoat, 1.18f);
+            BuildDeerParts(LandAnimalKind.Deer, "WayfinderDeer", DeerCoat, 1f, antlers: true);
+            BuildDeerParts(LandAnimalKind.AlpineIbex, "WayfinderIbex", IbexCoat, 0.82f, antlers: false);
+            BuildFoxParts(LandAnimalKind.RedFox, "WayfinderFox", FoxCoat, 1f);
+            BuildFoxParts(LandAnimalKind.Coyote, "WayfinderCoyote", CoyoteCoat, 1.18f);
+            BuildFoxParts(LandAnimalKind.StrayDog, "WayfinderStrayDog", DogCoat, 1.05f);
+            // The heron keeps one rigid mesh: it has no articulated parts (no head pivot, no legs), so its
+            // _headMeshes/_tailMeshes/_legMeshes slots stay null and Draw takes the rigid path for it.
             _landMeshes[(int)LandAnimalKind.WadingHeron] = BuildHeronMesh("WayfinderHeron", HeronCoat, 1f);
-            _landMeshes[(int)LandAnimalKind.StrayDog] = BuildFoxMesh("WayfinderStrayDog", DogCoat, 1.05f);
 
             // The material colour is white: every coat is in the mesh's vertex colours, which the pinned
             // Wayfinder/InstancedLit multiplies in, so one material serves all six species with no extra cost.
@@ -625,8 +773,8 @@ namespace Wayfinder.Presentation
 
         void BuildFishMeshes()
         {
-            _fishMeshes[(int)FishKind.RiverTrout] = BuildFishMesh("WayfinderTrout", TroutCoat, 1f);
-            _fishMeshes[(int)FishKind.WetlandCarp] = BuildFishMesh("WayfinderCarp", CarpCoat, 1.25f);
+            _fishSegMeshes[(int)FishKind.RiverTrout] = BuildFishSegments("WayfinderTrout", TroutCoat, 1f);
+            _fishSegMeshes[(int)FishKind.WetlandCarp] = BuildFishSegments("WayfinderCarp", CarpCoat, 1.25f);
             var white = new Color(1f, 1f, 1f);
             _fishMaterials[(int)FishKind.RiverTrout] = BuildMaterial("WayfinderTroutMat", white, smoothness: 0.6f);
             _fishMaterials[(int)FishKind.WetlandCarp] = BuildMaterial("WayfinderCarpMat", white, smoothness: 0.5f);
@@ -858,65 +1006,119 @@ namespace Wayfinder.Presentation
         static float YawFor(float headingRad) => 90f - headingRad * Mathf.Rad2Deg;
 
         /// <summary>Draws the herd, the shoal, their contact shadows and the splash rings. One call per species.</summary>
+        /// <summary>Ground step for the analytic slope estimate, metres either side of the animal.</summary>
+        const float SlopeStepMeters = 0.5f;
+        /// <summary>How quickly the body eases onto the terrain normal, per second.</summary>
+        const float UpBlendRate = 6f;
+
         public void Draw(Camera camera)
         {
             if (!Active) return;
             var cam = camera != null ? camera : (cameraOverride != null ? cameraOverride : Camera.main);
             int drawn = 0;
             int shadows = 0;
+            float upBlend = Mathf.Clamp01(Time.deltaTime * UpBlendRate);
 
             for (int k = 1; k <= (int)LandAnimalKind.StrayDog; k++)
             {
                 var mesh = _landMeshes[k];
                 var material = _landMaterials[k];
                 if (mesh == null || material == null || !material.enableInstancing) continue;
+                bool parts = _headMeshes[k] != null && _tailMeshes[k] != null && _legMeshes[k] != null;
+                var rig = _rigs[k];
                 int count = 0;
                 for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
                 {
                     if (!_land.TryGet(i, out var animal) || (int)animal.Kind != k) continue;
                     if (count >= _chunk.Length) break;
                     float groundY = GroundYAt(i, animal.X, animal.Z);
-                    // Phase J: the body moves on the gait, not on hops. The bob and the nose-dip follow the stride
-                    // phase, the head's nibble and look-around lean the body, and resting lowers it into the grass.
                     var posture = WildlifeLifelikeRules.PostureFor(animal, _time, _land.Activity01);
                     float rest = Mathf.Clamp01(animal.Rest01);
                     float hop = posture.BodyBobMeters - 0.07f * rest;
-                    float pitch = posture.BodyPitchDeg + posture.HeadPitchDeg * 0.25f;
-                    float yaw = YawFor(animal.HeadingRad) + posture.HeadYawDeg * 0.3f;
-                    var position = new Vector3(animal.X, groundY + hop, animal.Z);
-                    var rotation = Quaternion.Euler(pitch, yaw, 0f);
-                    // The chest rises and falls with the breath; on the gait batch it is a scale on the body.
-                    _chunk[count++] = Matrix4x4.TRS(position, rotation, new Vector3(1f, posture.BreathScale, 1f));
+
+                    // Slope: the terrain normal from the analytic height field, which needs no physics query per frame.
+                    // The body eases toward that normal, so a slope tilts the animal smoothly instead of snapping.
+                    float dhdx = (_noise.BaseHeight(animal.X + SlopeStepMeters, animal.Z) -
+                                  _noise.BaseHeight(animal.X - SlopeStepMeters, animal.Z)) / (2f * SlopeStepMeters);
+                    float dhdz = (_noise.BaseHeight(animal.X, animal.Z + SlopeStepMeters) -
+                                  _noise.BaseHeight(animal.X, animal.Z - SlopeStepMeters)) / (2f * SlopeStepMeters);
+                    WildlifeLifelikeRules.SurfaceNormal(dhdx, dhdz, out float nx, out float ny, out float nz);
+                    var upPrev = _upNormals[i].sqrMagnitude < 0.5f ? Vector3.up : _upNormals[i];
+                    _upNormals[i] = Vector3.Lerp(upPrev, new Vector3(nx, ny, nz), upBlend).normalized;
+                    // The downhill feet would sink into a slope: lift the body by the bounded amount they need.
+                    float rise = WildlifeLifelikeRules.ContactRiseMeters(
+                        WildlifeLifelikeRules.SlopeMagnitude(dhdx, dhdz), rig.FootReach);
+                    var position = new Vector3(animal.X, groundY + hop + rise, animal.Z);
+                    var align = Quaternion.FromToRotation(Vector3.up, _upNormals[i]);
+                    // Body pitch is the gait's nose-dip; the head and tail turn on their own joints below.
+                    var rotation = align * Quaternion.Euler(posture.BodyPitchDeg, YawFor(animal.HeadingRad), 0f);
+                    // The chest rises and falls with the breath: a scale on the whole animal's body frame.
+                    var bodyMatrix = Matrix4x4.TRS(position, rotation, new Vector3(1f, posture.BreathScale, 1f));
+                    _chunk[count] = bodyMatrix;
+                    if (parts)
+                    {
+                        _headChunk[count] = bodyMatrix * Matrix4x4.TRS(rig.Shoulder,
+                            Quaternion.Euler(-posture.HeadPitchDeg, posture.HeadYawDeg, 0f), Vector3.one);
+                        _tailChunk[count] = bodyMatrix * Matrix4x4.TRS(rig.TailRoot,
+                            Quaternion.Euler(0f, posture.TailAngleDeg, 0f), Vector3.one);
+                        var gait = WildlifeLifelikeRules.GaitFor(animal.SpeedMps);
+                        for (int leg = 0; leg < 4; leg++)
+                        {
+                            float swing = WildlifeLifelikeRules.LegSwingDeg(gait, animal.StridePhase, leg);
+                            _legChunks[leg][count] = bodyMatrix * Matrix4x4.TRS(rig.HipFor(leg),
+                                Quaternion.Euler(swing, 0f, 0f), Vector3.one);
+                        }
+                    }
+                    count++;
                     if (shadows < _shadowChunk.Length)
                         _shadowChunk[shadows++] = Matrix4x4.TRS(
                             new Vector3(animal.X, groundY + ContactShadowLiftMeters, animal.Z),
-                            Quaternion.identity, Vector3.one * ContactShadowScale);
+                            align, Vector3.one * ContactShadowScale);
                 }
                 if (count <= 0) continue;
                 Graphics.DrawMeshInstanced(mesh, 0, material, _chunk, count, null, ShadowCastingMode.Off, false,
                     gameObject.layer, cam);
                 drawn += count;
+                if (parts)
+                {
+                    DrawPart(_headMeshes[k], material, _headChunk, count, cam);
+                    DrawPart(_tailMeshes[k], material, _tailChunk, count, cam);
+                    for (int leg = 0; leg < 4; leg++) DrawPart(_legMeshes[k], material, _legChunks[leg], count, cam);
+                }
             }
 
             for (int k = 1; k <= (int)FishKind.WetlandCarp; k++)
             {
-                var mesh = _fishMeshes[k];
+                var segments = _fishSegMeshes[k];
                 var material = _fishMaterials[k];
-                if (mesh == null || material == null || !material.enableInstancing) continue;
+                if (segments == null || material == null || !material.enableInstancing) continue;
+                float scale = FishScaleFor(k);
+                int segCount = WildlifeLifelikeRules.FishSegmentCount;
+                float segLength = FishBodyLength * scale / segCount;
+                var chunks = _fishSegChunks[k];
                 int count = 0;
                 for (int i = 0; i < WildlifeEcosystemRules.MaxFish; i++)
                 {
                     if (!_fish.TryGet(i, out var fish) || (int)fish.Kind != k) continue;
-                    if (count >= _chunk.Length) break;
-                    float roll = Mathf.Sin(fish.SwimPhase * Mathf.PI * 2f) * (6f + 10f * fish.Dart01);
+                    if (count >= WildlifeEcosystemRules.MaxFish) break;
                     var position = new Vector3(fish.X, fish.Y, fish.Z);
-                    var rotation = Quaternion.Euler(0f, YawFor(fish.HeadingRad), roll);
-                    float stretch = 1f + fish.Dart01 * 0.12f;
-                    _chunk[count++] = Matrix4x4.TRS(position, rotation, new Vector3(1f, 1f, stretch));
+                    var root = Matrix4x4.TRS(position, Quaternion.Euler(0f, YawFor(fish.HeadingRad), 0f),
+                        new Vector3(1f, 1f, 1f + fish.Dart01 * 0.12f));
+                    // Segment 0's origin is the snout; every later segment hangs off the joint behind the one before it.
+                    var m = root * Matrix4x4.Translate(new Vector3(0f, 0f, FishHeadZ * scale));
+                    for (int s = 0; s < segCount; s++)
+                    {
+                        chunks[s][count] = m;
+                        if (s >= segCount - 1) continue;
+                        float bendDeg = WildlifeLifelikeRules.FishSegmentBendRad(fish.SwimPhase, s + 1, segCount)
+                                        * Mathf.Rad2Deg;
+                        m = m * Matrix4x4.Translate(new Vector3(0f, 0f, -segLength)) *
+                            Matrix4x4.Rotate(Quaternion.Euler(0f, bendDeg, 0f));
+                    }
+                    count++;
                 }
                 if (count <= 0) continue;
-                Graphics.DrawMeshInstanced(mesh, 0, material, _chunk, count, null, ShadowCastingMode.Off, false,
-                    gameObject.layer, cam);
+                for (int s = 0; s < segCount; s++) DrawPart(segments[s], material, chunks[s], count, cam);
                 drawn += count;
             }
 
@@ -925,7 +1127,14 @@ namespace Wayfinder.Presentation
             LiveCount = drawn;
         }
 
-        readonly Matrix4x4[] _shadowChunk = new Matrix4x4[WildlifeEcosystemRules.MaxLandAnimals];
+        void DrawPart(Mesh mesh, Material material, Matrix4x4[] chunk, int count, Camera cam)
+        {
+            if (mesh == null || material == null || count <= 0) return;
+            Graphics.DrawMeshInstanced(mesh, 0, material, chunk, count, null, ShadowCastingMode.Off, false,
+                gameObject.layer, cam);
+        }
+
+
 
         void DrawContactShadows(Camera cam, int count)
         {
@@ -966,7 +1175,10 @@ namespace Wayfinder.Presentation
             DestroyAll(_landMaterials);
             DestroyAll(_fishMaterials);
             DestroyAll(_landMeshes);
-            DestroyAll(_fishMeshes);
+            DestroyAll(_headMeshes);
+            DestroyAll(_tailMeshes);
+            DestroyAll(_legMeshes);
+            DestroyAll(_fishSegMeshes);
             if (_contactShadowMaterial != null) Destroy(_contactShadowMaterial);
             if (_rippleMaterial != null) Destroy(_rippleMaterial);
             if (_contactShadowMesh != null) Destroy(_contactShadowMesh);
@@ -974,7 +1186,11 @@ namespace Wayfinder.Presentation
             _landMaterials = null;
             _fishMaterials = null;
             _landMeshes = null;
-            _fishMeshes = null;
+            _headMeshes = null;
+            _tailMeshes = null;
+            _legMeshes = null;
+            _rigs = null;
+            _fishSegMeshes = null;
             _contactShadowMaterial = null;
             _rippleMaterial = null;
             _contactShadowMesh = null;
@@ -988,6 +1204,16 @@ namespace Wayfinder.Presentation
             {
                 if (materials[i] != null) Destroy(materials[i]);
                 materials[i] = null;
+            }
+        }
+
+        static void DestroyAll(Mesh[][] groups)
+        {
+            if (groups == null) return;
+            for (int g = 0; g < groups.Length; g++)
+            {
+                DestroyAll(groups[g]);
+                groups[g] = null;
             }
         }
 

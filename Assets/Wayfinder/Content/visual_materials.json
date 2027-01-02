@@ -154,6 +154,20 @@
     "heroVehicleMaterial": false
   },
   {
+    "id": "rubber_tyre",
+    "name": "Vulcanised rubber (tyres)",
+    "featureSizeMeters": 0.05,
+    "tileWorldSizeMeters": 1.0,
+    "albedoLinear": [0.034, 0.034, 0.036],
+    "roughnessDry": 0.8,
+    "roughnessWet": 0.6,
+    "metalnessInput": 0.0,
+    "reliefMeters": 0.002,
+    "edgeWearStrength": 0.0,
+    "dirtAtBottomStrength": 0.0,
+    "heroVehicleMaterial": false
+  },
+  {
     "id": "ice_surface",
     "name": "Ice patches",
     "featureSizeMeters": 0.4,

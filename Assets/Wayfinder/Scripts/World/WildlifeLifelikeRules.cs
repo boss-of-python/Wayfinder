@@ -322,6 +322,81 @@ namespace Wayfinder.World
             steerZ = sepZ * BoidSeparationWeight + aZ * BoidAlignmentWeight + cZ * cohesion * BoidCohesionWeight;
         }
 
+        /// <summary>Fish body segments in the rendered chain (the body-wave mesh is built from this many rigid pieces).</summary>
+        public const int FishSegmentCount = 4;
+        /// <summary>Largest bend between two adjacent fish segments, radians.</summary>
+        public const float FishSegmentMaxBendRad = 0.7f;
+
+        /// <summary>
+        /// Bend of one fish segment relative to the one in front of it, radians. Segment 0 is the head and does not bend.
+        /// The bend is the slope of the travelling body wave between the two joints, so the chain follows the same
+        /// sinuous curve <see cref="FishBodyWave"/> describes.
+        /// </summary>
+        public static float FishSegmentBendRad(float swimPhase01, int segment, int segments)
+        {
+            if (segments <= 1 || segment <= 0 || segment >= segments) return 0f;
+            float t0 = (segment - 1) / (float)segments;
+            float t1 = segment / (float)segments;
+            float dw = FishBodyWave(swimPhase01, t1) - FishBodyWave(swimPhase01, t0);
+            float bend = (float)Math.Atan(dw * segments);
+            return MathUtil.Clamp(bend, -FishSegmentMaxBendRad, FishSegmentMaxBendRad);
+        }
+
+        /// <summary>Peak leg swing by gait, degrees. Standing still the legs do not swing.</summary>
+        public static float LegSwingAmplitudeDeg(WildlifeGait gait)
+        {
+            switch (gait)
+            {
+                case WildlifeGait.Walk: return 12f;
+                case WildlifeGait.Trot: return 24f;
+                case WildlifeGait.Gallop: return 38f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Swing of one leg, degrees, on the stride phase. Legs move in diagonal pairs: legs 0 and 3 (front-left and
+        /// back-right) swing together, legs 1 and 2 (front-right and back-left) swing half a stride out of step.
+        /// </summary>
+        public static float LegSwingDeg(WildlifeGait gait, float stridePhase01, int leg)
+        {
+            float amp = LegSwingAmplitudeDeg(gait);
+            if (amp <= 0f) return 0f;
+            float offset = (leg == 1 || leg == 2) ? 0.5f : 0f;
+            float phase = stridePhase01 + offset;
+            return amp * (float)Math.Sin((phase - Math.Floor(phase)) * Math.PI * 2.0);
+        }
+
+        /// <summary>
+        /// Slope magnitude of a height field from its two gradients: the steepness a body or a contact shadow must tilt
+        /// to match the ground.
+        /// </summary>
+        public static float SlopeMagnitude(float dhdx, float dhdz) =>
+            (float)Math.Sqrt(dhdx * dhdx + dhdz * dhdz);
+
+        /// <summary>
+        /// Unit surface normal of a height field y = h(x, z), from its gradients. Flat ground gives (0, 1, 0).
+        /// </summary>
+        public static void SurfaceNormal(float dhdx, float dhdz, out float nx, out float ny, out float nz)
+        {
+            float x = -dhdx, z = -dhdz, y = 1f;
+            float length = (float)Math.Sqrt(x * x + y * y + z * z);
+            nx = x / length;
+            ny = y / length;
+            nz = z / length;
+        }
+
+        /// <summary>
+        /// How far a body must be lifted so its downhill feet do not sink into a slope. A foot that sits
+        /// <paramref name="footOffsetMeters"/> from the centre sinks by about that distance times the slope; the lift is
+        /// bounded by the foot offset, so steep ground never floats the animal.
+        /// </summary>
+        public static float ContactRiseMeters(float slopeMagnitude, float footOffsetMeters)
+        {
+            float g = Math.Abs(slopeMagnitude);
+            return footOffsetMeters * g / (float)Math.Sqrt(1f + g * g);
+        }
+
         /// <summary>Turns <paramref name="heading"/> toward <paramref name="target"/> by at most <paramref name="radiansPerSecond"/>·dt.</summary>
         public static float TurnToward(float heading, float target, float dt, float radiansPerSecond)
         {

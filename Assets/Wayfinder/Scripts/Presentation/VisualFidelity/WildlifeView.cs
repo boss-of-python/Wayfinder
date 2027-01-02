@@ -53,6 +53,29 @@ namespace Wayfinder.Presentation
         readonly Matrix4x4[] _birdChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
         readonly Matrix4x4[] _flyChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
         readonly Matrix4x4[] _speciesChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
+        /// <summary>Last frame's altitude per bird slot, for the climb rate. NaN until a bird is first seen.</summary>
+        readonly float[] _previousAltitude = CreateNaNs(WildlifeFlock.MaxCapacity);
+
+        static float[] CreateNaNs(int count)
+        {
+            var values = new float[count];
+            for (int i = 0; i < count; i++) values[i] = float.NaN;
+            return values;
+        }
+
+        /// <summary>
+        /// Climb signal 0..1 for one bird: its vertical speed this frame over the flock's lift speed. Zero on the first
+        /// frame a bird is seen (no rate yet) and whenever it is descending or level.
+        /// </summary>
+        float ClimbFraction(int slot, float altitude)
+        {
+            float previous = _previousAltitude[slot];
+            _previousAltitude[slot] = altitude;
+            float dt = Time.deltaTime;
+            if (float.IsNaN(previous) || dt <= 0f) return 0f;
+            float rate = (altitude - previous) / dt;
+            return Mathf.Clamp01(rate / WildlifeFlock.LiftSpeedMetersPerSecond);
+        }
         Mesh _wingMesh;
         Mesh _quadMesh;
         Material _birdMaterial;
@@ -269,8 +292,11 @@ namespace Wayfinder.Presentation
         static float FlightBank(in WildlifeInstance instance)
         {
             if (instance.Perched) return 0f;
-            float direction = instance.AngularSpeed < 0f ? -1f : 1f;
-            return -12f * direction * (1f + Mathf.Clamp01(Mathf.Abs(instance.AngularSpeed) * 4f));
+            // Coordinated turn: the bird banks by the turn rate (AngularSpeed, rad/s) times its tangential speed
+            // (|ω|·R), through the gravity relation in WildlifeLifelikeRules.BankDegFor. The sign is kept from the
+            // earlier fallback so the wing-roll direction does not change.
+            float tangentialSpeed = Mathf.Abs(instance.AngularSpeed) * Mathf.Max(instance.RadiusMeters, 0f);
+            return -WildlifeLifelikeRules.BankDegFor(instance.AngularSpeed, tangentialSpeed);
         }
 
         Vector3 Centre()
@@ -370,7 +396,11 @@ namespace Wayfinder.Presentation
                     // climb signal) beats most of the cycle; one on a thermal beats little. The species glide bias
                     // shortens the duty further for the soaring hawk.
                     float glide = WildlifeEcosystemRules.GlideBiasFor((BirdSpecies)species);
-                    float duty = WildlifeLifelikeRules.FlapDutyFor(instance.Startle, instance.Startle) * (1f - glide);
+                    // The climb signal is the bird's measured climb rate: the altitude it gained since the last frame,
+                    // over the frame time, against the flock's lift speed. A bird on a thermal barely climbs and beats
+                    // little; one lifting off climbs fast and beats most of the cycle.
+                    float climb = ClimbFraction(i, instance.Y);
+                    float duty = WildlifeLifelikeRules.FlapDutyFor(climb, instance.Startle) * (1f - glide);
 
                     // I3.1: face where the bird is actually going. A circling bird's forward is the tangent of
                     // its orbit (d/dt of (cos, sin)), not the camera — and it banks into the turn, which is the

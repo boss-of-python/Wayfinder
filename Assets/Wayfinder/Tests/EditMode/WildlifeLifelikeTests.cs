@@ -497,6 +497,139 @@ namespace Wayfinder.Tests
             }
         }
 
+        // ------------------------------------------------------------------ articulated rig and slope
+
+        [Test]
+        public void FishSegmentsBendOnlyBehindTheHeadAndStayBounded()
+        {
+            for (float p = 0f; p < 1f; p += 0.05f)
+            {
+                Assert.AreEqual(0f, WildlifeLifelikeRules.FishSegmentBendRad(p, 0, 4), 1e-6f, "the head does not bend");
+                for (int seg = 1; seg < 4; seg++)
+                {
+                    float bend = WildlifeLifelikeRules.FishSegmentBendRad(p, seg, 4);
+                    Assert.LessOrEqual(Math.Abs(bend), WildlifeLifelikeRules.FishSegmentMaxBendRad + 1e-5f,
+                        "a segment bend never exceeds the limit");
+                }
+            }
+            // The chain is not rigid: over a cycle some segment bends in each direction.
+            float most = 0f, least = 0f;
+            for (float p = 0f; p < 1f; p += 0.02f)
+            {
+                float b = WildlifeLifelikeRules.FishSegmentBendRad(p, 2, 4);
+                if (b > most) most = b;
+                if (b < least) least = b;
+            }
+            Assert.Greater(most, 0.05f, "the body bends one way");
+            Assert.Less(least, -0.05f, "the body bends the other way");
+        }
+
+        [Test]
+        public void LegSwingFollowsGaitAndIsZeroWhenStanding()
+        {
+            Assert.AreEqual(0f, WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Idle, 0.3f, 0), 1e-6f, "idle legs hold still");
+            Assert.Less(WildlifeLifelikeRules.LegSwingAmplitudeDeg(WildlifeGait.Walk),
+                WildlifeLifelikeRules.LegSwingAmplitudeDeg(WildlifeGait.Trot), "a trot swings wider than a walk");
+            Assert.Less(WildlifeLifelikeRules.LegSwingAmplitudeDeg(WildlifeGait.Trot),
+                WildlifeLifelikeRules.LegSwingAmplitudeDeg(WildlifeGait.Gallop), "a gallop swings widest");
+        }
+
+        [Test]
+        public void DiagonalLegPairsSwingTogetherAndTheOtherPairHalfAStrideOut()
+        {
+            for (float p = 0f; p < 1f; p += 0.07f)
+            {
+                float a0 = WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Trot, p, 0);
+                float a3 = WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Trot, p, 3);
+                Assert.AreEqual(a0, a3, 1e-4f, "legs 0 and 3 are a diagonal pair");
+                float b1 = WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Trot, p, 1);
+                float b2 = WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Trot, p, 2);
+                Assert.AreEqual(b1, b2, 1e-4f, "legs 1 and 2 are the other diagonal pair");
+                float opposite = WildlifeLifelikeRules.LegSwingDeg(WildlifeGait.Trot, p + 0.5f, 0);
+                Assert.AreEqual(-opposite, a0, 1e-3f, "the two pairs are half a stride out of step");
+            }
+        }
+
+        [Test]
+        public void SurfaceNormalIsUpOnFlatGroundAndUnitOnAnySlope()
+        {
+            WildlifeLifelikeRules.SurfaceNormal(0f, 0f, out float fx, out float fy, out float fz);
+            Assert.AreEqual(0f, fx, 1e-6f);
+            Assert.AreEqual(1f, fy, 1e-6f);
+            Assert.AreEqual(0f, fz, 1e-6f);
+            WildlifeLifelikeRules.SurfaceNormal(0.6f, -0.9f, out float nx, out float ny, out float nz);
+            float length = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            Assert.AreEqual(1f, length, 1e-5f, "the normal is unit length");
+            Assert.Less(nx, 0f, "a rise in +x tilts the normal toward -x");
+            Assert.Greater(nz, 0f, "a fall in +z tilts the normal toward +z");
+        }
+
+        [Test]
+        public void SlopeMagnitudeIsTheGradientLengthAndContactRiseIsBounded()
+        {
+            Assert.AreEqual(5f, WildlifeLifelikeRules.SlopeMagnitude(3f, -4f), 1e-5f);
+            Assert.AreEqual(0f, WildlifeLifelikeRules.ContactRiseMeters(0f, 0.4f), 1e-6f, "flat ground lifts nothing");
+            float steep = WildlifeLifelikeRules.ContactRiseMeters(50f, 0.4f);
+            Assert.LessOrEqual(steep, 0.4f + 1e-5f, "steep ground never lifts a body by more than one foot offset");
+            Assert.Greater(steep, 0.39f, "a very steep slope lifts close to the full foot offset");
+            float gentle = WildlifeLifelikeRules.ContactRiseMeters(0.1f, 0.4f);
+            Assert.Less(gentle, steep, "a gentle slope lifts less than a steep one");
+        }
+
+        [Test]
+        public void GroundContactCodeReusesTheCachedProbeAndDerivesSlopeFromTheHeightField()
+        {
+            string eco = Source("Scripts/Presentation/VisualFidelity/WildlifeEcosystemView.cs");
+            Assert.IsTrue(eco.Contains("_noise.BaseHeight(animal.X + SlopeStepMeters"), "slope comes from the analytic field");
+            Assert.IsTrue(eco.Contains("WildlifeLifelikeRules.ContactRiseMeters"), "a downhill foot lifts the body");
+            Assert.IsTrue(eco.Contains("ContactShadowLiftMeters") && eco.Contains("align"),
+                "the contact shadow lies on the slope");
+            int draw = eco.IndexOf("public void Draw(Camera camera)", StringComparison.Ordinal);
+            int drawEnd = eco.IndexOf("void OnDestroy()", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(draw, 0, "Draw exists");
+            Assert.IsFalse(eco.Substring(draw, drawEnd - draw).Contains("Physics."),
+                "Draw issues no per-frame physics query: slope comes from the height field");
+        }
+
+        [Test]
+        public void EveryNewWildlifeMeshAndMaterialIsDestroyedInOnDestroy()
+        {
+            string eco = Source("Scripts/Presentation/VisualFidelity/WildlifeEcosystemView.cs");
+            int destroy = eco.IndexOf("void OnDestroy()", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(destroy, 0, "OnDestroy exists");
+            string tail = eco.Substring(destroy);
+            foreach (string field in new[] { "_landMeshes", "_headMeshes", "_tailMeshes", "_legMeshes", "_fishSegMeshes",
+                         "_landMaterials", "_fishMaterials" })
+                Assert.IsTrue(tail.Contains("DestroyAll(" + field + ")"), field + " is torn down");
+        }
+
+        [Test]
+        public void TheFishChainAndLimbsAreAllocatedOnceNotPerFrame()
+        {
+            string eco = Source("Scripts/Presentation/VisualFidelity/WildlifeEcosystemView.cs");
+            int draw = eco.IndexOf("public void Draw(Camera camera)", StringComparison.Ordinal);
+            int onDestroy = eco.IndexOf("void OnDestroy()", StringComparison.Ordinal);
+            string body = eco.Substring(draw, onDestroy - draw);
+            Assert.IsFalse(body.Contains("new Matrix4x4[") || body.Contains("new Mesh") || body.Contains("new Vector3["),
+                "Draw allocates no arrays or meshes");
+            Assert.IsFalse(body.Contains("new LandPosture") || body.Contains("new LandAnimal"),
+                "Draw creates no rule structs on the heap");
+        }
+
+        [Test]
+        public void BirdsFlapOnTheirMeasuredClimbAndBankByTheCoordinatedTurnRule()
+        {
+            string birds = Source("Scripts/Presentation/VisualFidelity/WildlifeView.cs");
+            Assert.IsTrue(birds.Contains("ClimbFraction(i, instance.Y)"),
+                "the flap duty reads the measured climb rate, not the startle value twice");
+            Assert.IsFalse(birds.Contains("FlapDutyFor(instance.Startle, instance.Startle)"),
+                "the old startle-for-both placeholder is gone");
+            Assert.IsTrue(birds.Contains("WildlifeLifelikeRules.BankDegFor("), "the bank comes from the turn rate");
+            // Behaviour: a bird climbing at the lift speed beats more of the cycle than one gliding level.
+            Assert.Greater(WildlifeLifelikeRules.FlapDutyFor(1f, 0f), WildlifeLifelikeRules.FlapDutyFor(0f, 0f));
+            Assert.AreEqual(0f, WildlifeLifelikeRules.BankDegFor(0f, 10f), 1e-6f, "a bird not turning stays level");
+        }
+
         // ------------------------------------------------------------------ presentation wiring
 
         [Test]

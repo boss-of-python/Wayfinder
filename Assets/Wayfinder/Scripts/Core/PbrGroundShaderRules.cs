@@ -21,7 +21,7 @@ namespace Wayfinder.Core
         /// <summary>Surfaces that must NOT take the ground shader (walls, props, paint).</summary>
         public static readonly string[] NeverGroundSurfaceIds =
         {
-            "brick_wall", "concrete_paving", "painted_metal", "glass_dark", "vehicle_paint_hero",
+            "brick_wall", "concrete_paving", "painted_metal", "glass_dark", "vehicle_paint_hero", "rubber_tyre",
         };
 
         public static bool IsGroundSurface(string materialId) => Contains(GroundSurfaceIds, materialId);

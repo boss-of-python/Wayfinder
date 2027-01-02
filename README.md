@@ -245,7 +245,7 @@ The campaign, saves/UI integration and streaming stay partial, as listed in
 `Docs/IMPLEMENTATION_STATUS.md`.)
 
 See **[Unity handoff and one-command smoke pipeline](Docs/UNITY_HANDOFF.md)** for
-Windows/macOS/Linux instructions and the latest headless checks: 405 C# tests, 12 assemblies
+Windows/macOS/Linux instructions and the latest headless checks: 977 C# tests, 12 assemblies
 type-checked and the Python build/pipeline suites green (7/7 gates via
 `python3 Tools/Build/run_all_checks.py`). On a computer with an installed/licensed editor:
 
@@ -280,7 +280,7 @@ python3 Tools/Build/pin_toolchain.py --editor-version 6000.3.<patch>f1
 # 3. Open this folder in Unity → menu Tools → Wayfinder → Setup Project
 #    then play: Title → slot "New" → VerticalSlice (greybox campaign slice)
 # 4. Run headless checks any time (no Unity needed):
-python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 405 EditMode NUnit tests
+python3 Tools/Build/headless_cs.py all           # real C# 9 compile + 977 EditMode NUnit tests
 python3 Tools/Validation/validate_content.py
 python3 Tools/Validation/formula_checks.py
 python3 Tools/Balance/economy_sim.py

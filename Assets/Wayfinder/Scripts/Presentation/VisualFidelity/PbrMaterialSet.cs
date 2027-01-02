@@ -100,6 +100,9 @@ namespace Wayfinder.Presentation
                 new LinearRgb(0.32f, 0.26f, 0.18f), 0.95f, 0.70f, 0f, 0.005f),
             new PbrMaterialDefinition("snow_packed", "Packed snow", 0.40f, 2.0f,
                 new LinearRgb(0.55f, 0.57f, 0.60f), 0.70f, 0.35f, 0f, 0.004f),
+            // Vulcanised rubber: matte and non-metallic. Greybox tyres and wheels resolve here (see GreyboxPbrRules).
+            new PbrMaterialDefinition("rubber_tyre", "Vulcanised rubber (tyres)", 0.05f, 1.0f,
+                new LinearRgb(0.034f, 0.034f, 0.036f), 0.80f, 0.60f, 0f, 0.002f),
             new PbrMaterialDefinition("ice_surface", "Ice patches", 0.40f, 2.0f,
                 new LinearRgb(0.14f, 0.18f, 0.20f), 0.18f, 0.12f, 0f, 0.001f),
             // Hero material (prompt 3: "[my car] gets the most detail").

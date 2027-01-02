@@ -497,7 +497,7 @@ namespace Wayfinder.Tests
             StringAssert.Contains("PlatformRealismProfile.FishSchoolCap", view);
             StringAssert.Contains("void OnDestroy()", view);
             StringAssert.Contains("DestroyAll(_landMeshes)", view);
-            StringAssert.Contains("DestroyAll(_fishMeshes)", view);
+            StringAssert.Contains("DestroyAll(_fishSegMeshes)", view);
             StringAssert.Contains("DestroyAll(_landMaterials)", view);
             StringAssert.Contains("DestroyAll(_fishMaterials)", view);
             // No colliders, no NavMesh, no skinned meshes, and never DestroyImmediate. The tokens are the API
@@ -789,7 +789,7 @@ namespace Wayfinder.Tests
                      {
                          "void AddLoft(", "void AddTriangle(", "void AddQuad(", "void AddTorso(", "void AddLeg(",
                          "void AddNeckAndHead(", "void AddEars(", "void AddAntlers(", "void AddTail(",
-                         "BuildDeerMesh", "BuildFoxMesh", "BuildHeronMesh", "BuildFishMesh"
+                         "BuildDeerParts", "BuildFoxParts", "BuildHeronMesh", "BuildFishSegments", "BuildFishSegmentMesh"
                      })
                 StringAssert.Contains(part, view, "the sculpted build must keep " + part);
             StringAssert.DoesNotContain("AddBox", view, "a box reads as a box at any distance");
