@@ -137,6 +137,20 @@ namespace Wayfinder.Persistence
         public string id;
         public string state;
         public List<int> objectiveCounters = new List<int>();
+
+        // ---- DEF-AUDIT 11/13: field contracts are chosen once and remembered -------------------------
+        /// <summary>
+        /// The concrete sockets this contract was pinned to when it was accepted. Repeatable job targets are
+        /// derived from the hub you accepted them in and from how many jobs you have finished, both of which
+        /// change mid-job — re-deriving them made a job's remaining targets move (and its count shrink) while the
+        /// player was driving. Empty for a contract accepted before this field existed, which falls back to the
+        /// derivation, and for authored contracts whose target list is fixed.
+        /// </summary>
+        public List<string> targets = new List<string>();
+        /// <summary>Targets already satisfied. Without this a reload reset every surveyed target (DEF-AUDIT 11).</summary>
+        public List<string> completedTargets = new List<string>();
+        /// <summary>A heavy impact voids the GentleDelivery careful bonus; the flag has to survive a reload.</summary>
+        public bool damaged;
     }
 
     [Serializable]

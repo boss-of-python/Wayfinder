@@ -36,6 +36,8 @@ namespace Wayfinder.Campaign
         readonly SortedSet<string> _equippedCosmetics = new SortedSet<string>(StringComparer.Ordinal);
         readonly Dictionary<string, HashSet<string>> _contractProgress = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         readonly HashSet<string> _damagedGentleContracts = new HashSet<string>(StringComparer.Ordinal);
+        // DEF-AUDIT 13: the sockets a contract was pinned to at acceptance, so a job's targets never move.
+        readonly Dictionary<string, List<string>> _contractTargets = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
         public SettingsFile Settings { get; private set; } = new SettingsFile();
         public bool CampaignCompleted { get; internal set; }
@@ -260,10 +262,14 @@ namespace Wayfinder.Campaign
         public void NotifyHeavyImpact()
         {
             if (!Expedition.IsActive) return;
+            bool marked = false;
             foreach (var id in Contracts.AcceptedIds)
                 if (Content.Contracts.TryGetValue(id, out var def) &&
                     string.Equals(def.Pattern, "GentleDelivery", StringComparison.Ordinal))
-                    _damagedGentleContracts.Add(id);
+                    marked |= _damagedGentleContracts.Add(id);
+            // DEF-AUDIT 11: the flag was only ever in memory, so a reload forgot the damage and the careful
+            // bonus was paid anyway. Marking the session dirty lets the autosave carry it to the save file.
+            if (marked) _autosave.MarkDirty();
         }
 
         /// <summary> Resolves concrete target socket IDs for an authored or repeatable contract. </summary>
@@ -271,6 +277,9 @@ namespace Wayfinder.Campaign
         {
             if (!Content.Contracts.TryGetValue(contractId ?? string.Empty, out var def))
                 return Array.Empty<string>();
+            // DEF-AUDIT 13: once a contract is accepted its targets are fixed, whatever the hub, the jobs
+            // finished since, or a reload have to say about it.
+            if (_contractTargets.TryGetValue(contractId, out var pinned) && pinned.Count > 0) return pinned;
             if (def.Targets.Count > 0) return def.Targets;
 
             string biome = Content.Garages.TryGetValue(Expedition.LastGarageId, out var g) ? g.Biome : "forest";
@@ -287,6 +296,56 @@ namespace Wayfinder.Campaign
             for (int i = 0; i < count; i++)
                 resolved.Add(sockets[(seedOffset + i) % sockets.Count]);
             return resolved;
+        }
+
+        /// <summary>
+        /// Pins a contract's targets the first time it is accepted (DEF-AUDIT 13). Authored contracts already carry
+        /// a fixed list, so only the derived (repeatable job) case needs the pin.
+        /// </summary>
+        internal void PinContractTargets(string contractId)
+        {
+            if (string.IsNullOrEmpty(contractId) || _contractTargets.ContainsKey(contractId)) return;
+            var resolved = ContractTargetsFor(contractId);
+            if (resolved.Count > 0)
+                _contractTargets[contractId] = new List<string>(resolved);
+        }
+
+        /// <summary>Drops the pin once a contract leaves the accepted set (completion, abandonment, load).</summary>
+        void UnpinContractTargets(string contractId)
+        {
+            _contractTargets.Remove(contractId ?? string.Empty);
+            _contractProgress.Remove(contractId ?? string.Empty);
+            _damagedGentleContracts.Remove(contractId ?? string.Empty);
+        }
+
+        /// <summary>Restores pinned targets, per-contract progress and the gentle-damage flags (DEF-AUDIT 11/13).</summary>
+        internal void RestoreContractFieldState(IEnumerable<ActiveContractDto> contracts)
+        {
+            _contractTargets.Clear();
+            _contractProgress.Clear();
+            _damagedGentleContracts.Clear();
+            if (contracts == null) return;
+            foreach (var c in contracts)
+            {
+                if (c == null || string.IsNullOrEmpty(c.id)) continue;
+                if (c.targets != null && c.targets.Count > 0)
+                    _contractTargets[c.id] = new List<string>(c.targets);
+                var done = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var target in c.completedTargets ?? new List<string>())
+                    if (!string.IsNullOrEmpty(target)) done.Add(target);
+                if (done.Count > 0) _contractProgress[c.id] = done;
+                if (c.damaged) _damagedGentleContracts.Add(c.id);
+            }
+        }
+
+        /// <summary>What the save layer needs to persist about one accepted contract's field state.</summary>
+        internal void CaptureContractFieldState(ActiveContractDto dto)
+        {
+            if (dto == null || string.IsNullOrEmpty(dto.id)) return;
+            if (_contractTargets.TryGetValue(dto.id, out var targets)) dto.targets = new List<string>(targets);
+            if (_contractProgress.TryGetValue(dto.id, out var done)) dto.completedTargets = new List<string>(done);
+            dto.damaged = _damagedGentleContracts.Contains(dto.id);
+            if (dto.completedTargets != null) dto.completedTargets.Sort(StringComparer.Ordinal);
         }
 
         public bool IsContractTargetDone(string contractId, string targetId) =>
@@ -313,11 +372,17 @@ namespace Wayfinder.Campaign
 
             if (!_contractProgress.TryGetValue(contractId, out var done))
                 _contractProgress[contractId] = done = new HashSet<string>(StringComparer.Ordinal);
-            if (!done.Add(targetId))
+            if (done.Contains(targetId))
                 return CommandResult.Fail(FailureReason.AlreadyApplied, $"'{targetId}' already completed");
 
-            if (done.Count < targets.Count)
+            // DEF-AUDIT 12: the final target used to be recorded *before* the critical section that saves it, so
+            // a failed save left the contract one target short of complete in memory and "already completed" to
+            // the retry — a stuck job. A non-final target needs no save, so it is recorded straight away; the
+            // final one is recorded inside the critical section, where a failure rolls it back with everything
+            // else.
+            if (done.Count + 1 < targets.Count)
             {
+                done.Add(targetId);
                 Notice(CampaignNoticeKind.ObjectiveUpdated, $"{contractId}: {done.Count}/{targets.Count}", done.Count, contractId);
                 _autosave.MarkDirty();
                 return CommandResult.Ok();
@@ -329,6 +394,11 @@ namespace Wayfinder.Campaign
 
             return RunCritical(() =>
             {
+                if (!_contractProgress.TryGetValue(contractId, out var progress))
+                    _contractProgress[contractId] = progress = new HashSet<string>(StringComparer.Ordinal);
+                if (!progress.Add(targetId))
+                    return CommandResult.Fail(FailureReason.AlreadyApplied, $"'{targetId}' already completed");
+
                 if (!def.OneTime)
                 {
                     int repReward = ContractService.RepeatableReward(routeMeters);
@@ -340,7 +410,7 @@ namespace Wayfinder.Campaign
                     foreach (var cid in Contracts.AcceptedIds)
                         if (!string.Equals(cid, def.Id, StringComparison.Ordinal)) remainingAccepted.Add(cid);
                     Contracts.Restore(remainingAccepted, Contracts.CompletedIds);
-                    _contractProgress.Remove(contractId);
+                    UnpinContractTargets(contractId);
                     Notice(CampaignNoticeKind.ContractCompleted, $"Job complete: +{repReward} Salvage pending", repReward, contractId);
                     return CommandResult.Ok();
                 }
@@ -355,8 +425,7 @@ namespace Wayfinder.Campaign
                     Economy.Escrow(GentleDeliveryCarefulBonusSalvage);
                     total += GentleDeliveryCarefulBonusSalvage;
                 }
-                _contractProgress.Remove(contractId);
-                _damagedGentleContracts.Remove(contractId);
+                UnpinContractTargets(contractId);
                 Notice(CampaignNoticeKind.ContractCompleted, $"Contract complete: +{total} Salvage pending", total, contractId);
                 return CommandResult.Ok();
             });

@@ -88,6 +88,9 @@ namespace Wayfinder.Campaign
             {
                 var result = Transactions.Execute(new AcceptContract(NextTransactionId(), new ContentId(contractId)));
                 if (!result.Success) return result;
+                // DEF-AUDIT 13: fix this contract's sockets now. They were re-derived on every query from the
+                // current hub and the repeatable completion count, both of which change while the job is open.
+                PinContractTargets(contractId);
                 Notice(CampaignNoticeKind.ContractAccepted, $"Contract accepted: {contractId}", 0, contractId);
                 _autosave.MarkDirty();
                 return result;
@@ -104,6 +107,15 @@ namespace Wayfinder.Campaign
                 return CommandResult.Fail(FailureReason.WrongState, "no expedition and no garage session");
             if (string.IsNullOrEmpty(contractId) || !Content.Contracts.TryGetValue(contractId, out var def))
                 return CommandResult.Fail(FailureReason.InvalidTarget, $"unknown contract '{contractId}'");
+            // DEF-AUDIT 20: this entry point paid a contract out without looking at its targets, so any accepted
+            // contract could be completed by calling it. Field completion goes through InteractContractTarget,
+            // which records the targets; a contract with targets must have all of them done before it pays.
+            var outstanding = 0;
+            foreach (var targetId in ContractTargetsFor(contractId))
+                if (!IsContractTargetDone(contractId, targetId)) outstanding++;
+            if (outstanding > 0)
+                return CommandResult.Fail(FailureReason.WrongState,
+                    $"contract '{contractId}' still has {outstanding} unfinished target(s)");
             int reward = string.Equals(def.Pattern, "Repeatable", StringComparison.Ordinal)
                 ? ContractService.RepeatableReward(validatedRouteLengthMeters)
                 : def.RewardSalvage;

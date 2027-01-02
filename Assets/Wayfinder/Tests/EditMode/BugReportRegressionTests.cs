@@ -196,8 +196,15 @@ namespace Wayfinder.Tests
                 CampaignTestKit.Ok(session.AcceptContract(id), "accept " + id);
                 Assert.IsTrue(session.Contracts.IsAccepted(id));
 
-                int expected = session.Content.Contracts[id].RewardSalvage;
-                CampaignTestKit.Ok(session.CompleteContract(id), "complete " + id);
+                // DEF-AUDIT 20: a contract only pays once its targets are recorded, so drive the real field
+                // path (depart, then interact with each socket) instead of calling CompleteContract directly.
+                CampaignTestKit.Ok(session.Depart(), "depart");
+                var def = session.Content.Contracts[id];
+                int expected = def.RewardSalvage;
+                foreach (var target in session.ContractTargetsFor(id))
+                    CampaignTestKit.Ok(session.InteractContractTarget(id, target), "target " + target);
+                if (string.Equals(def.Pattern, "GentleDelivery", StringComparison.Ordinal))
+                    expected += CampaignSession.GentleDeliveryCarefulBonusSalvage;
                 Assert.AreEqual(expected, session.Economy.EscrowedSalvage,
                     "the reward is escrowed, not granted to the wallet (§9.3)");
                 Assert.AreEqual(0, session.Economy.BankedSalvage);
@@ -223,7 +230,9 @@ namespace Wayfinder.Tests
 
                 string id = session.AvailableContracts()[0].Id;
                 CampaignTestKit.Ok(session.AcceptContract(id), "accept");
-                CampaignTestKit.Ok(session.CompleteContract(id), "complete");
+                CampaignTestKit.Ok(session.Depart(), "depart");
+                foreach (var target in session.ContractTargetsFor(id))
+                    CampaignTestKit.Ok(session.InteractContractTarget(id, target), "target " + target);
 
                 Assert.AreEqual(2, events.Count, "accept and complete each raise exactly one event");
                 Assert.IsInstanceOf<ContractAccepted>(events[0]);

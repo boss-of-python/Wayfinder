@@ -80,7 +80,12 @@ namespace Wayfinder.Campaign
             p.activeMissions.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
 
             foreach (var id in s.Contracts.AcceptedIds)
-                p.acceptedContracts.Add(new ActiveContractDto { id = id, state = "Accepted" });
+            {
+                var dto = new ActiveContractDto { id = id, state = "Accepted" };
+                // DEF-AUDIT 11/13: pinned targets, per-target progress and the gentle-damage flag.
+                s.CaptureContractFieldState(dto);
+                p.acceptedContracts.Add(dto);
+            }
 
             p.world = new WorldStateDto
             {
@@ -218,6 +223,9 @@ namespace Wayfinder.Campaign
             foreach (var c in p.acceptedContracts ?? new List<ActiveContractDto>())
                 if (c != null) acceptedContracts.Add(c.id);
             s.Contracts.Restore(acceptedContracts, p.completedContractIds);
+            // DEF-AUDIT 11/13: restore the field state *after* the accepted set, so a pin only exists for a
+            // contract that is really accepted.
+            s.RestoreContractFieldState(p.acceptedContracts);
 
             s.TutorialFlags.Clear();
             foreach (var f in p.tutorialFlags ?? new List<string>())
