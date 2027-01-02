@@ -1,0 +1,149 @@
+# One tap, and the eight LEVEL 2+ ground slots get real 1K CC0.1 Poly Haven textures.
+#
+# WHY THIS IS A SEPARATE, MANUAL WORKFLOW
+#   The development sandbox this repository is usually worked in has no route to api.polyhaven.com or
+#   dl.polyhaven.org (both TLS endpoints are blocked), and the repository refuses to ship a texture whose
+#   licence, size and SHA-256 were not verified against a real download. A GitHub-hosted runner *does* have
+#   that route. So this workflow is the one-tap path: Actions -> "Fetch CC0 Ground Textures" -> Run workflow.
+#
+# WHAT IT DOES
+#   1. asks the live Poly Haven API for the catalogue and matches one CC0 asset per ground surface
+#      (keyword scoring, no hardcoded asset ids);
+#   2. reads the exact 1K `Diffuse` and `nor_gl` (OpenGL +Y) URLs — never `nor_dx`, never >1024 px;
+#   3. downloads, pins the SHA-256 of every file into Tools/Art/cc0_texture_sources.json, installs the
+#      verified files into Assets/Wayfinder/Resources/Textures/Ground/ and upserts Docs/ASSET_MANIFEST.csv;
+#   4. re-verifies with the ground-texture gate, the asset manifest check and content validation;
+#   5. commits the result on `m5/polyhaven-1k-textures` and opens a PR, so a human still reviews what lands.
+#
+# `on: workflow_dispatch` ONLY. Nothing here runs on a push: a texture fetch is a deliberate act, and a
+# scheduled fetch would silently change the look of the game.
+
+name: Fetch CC0 Ground Textures
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Plan only: match and print, download nothing"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cc0-ground-textures
+  cancel-in-progress: false
+
+env:
+  BRANCH: m5/polyhaven-1k-textures
+
+jobs:
+  fetch:
+    name: Match, fetch, pin and open the texture PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check the API is reachable before doing anything
+        run: |
+          curl -sS --max-time 20 -H 'User-Agent: Wayfinder-CC0-Texture-Populator/1.0' \
+            -o /tmp/assets.json -w 'assets: HTTP %{http_code}, %{size_download} bytes\n' \
+            'https://api.polyhaven.com/assets?t=textures'
+          python3 - <<'PY'
+          import json
+          with open('/tmp/assets.json') as handle:
+              assets = json.load(handle)
+          print(f'{len(assets)} texture assets listed by the live catalogue')
+          PY
+
+      - name: Plan the eight ground slots (no download)
+        run: python3 Tools/Art/populate_polyhaven_1k.py --plan-only
+
+      - name: Fetch, pin the hashes, install and verify
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: python3 Tools/Art/populate_polyhaven_1k.py --apply
+
+      - name: Prove the result with the repository's own gates
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          python3 Tools/Build/check_ground_textures.py --verbose
+          python3 Tools/Art/import_cc0_assets.py --check-manifest
+          python3 Tools/Art/fetch_cc0_textures.py --verify
+          python3 Tools/Validation/validate_content.py
+          python3 Tools/Build/release_readiness.py --write
+          python3 Tools/Build/release_readiness.py --check
+
+      - name: Show what changed
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          git status --porcelain | head -40
+
+      - name: Commit the verified textures on the texture branch
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          changed=$(git status --porcelain | grep -v '^?? ThirdParty_Staging/' | grep -v '^?? Logs/' || true)
+          if [ -z "$changed" ]; then
+            echo "Nothing to commit: the texture set is already installed and verified."
+            exit 0
+          fi
+          git config user.name "wayfinder-texture-bot"
+          git config user.email "texture-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add Assets/Wayfinder/Resources/Textures/Ground Tools/Art/cc0_texture_sources.json \
+                  Docs/ASSET_MANIFEST.csv Docs/RELEASE_READINESS.md
+          git status --porcelain | head -40
+          git commit -m "M5: real 1K CC0.1 Poly Haven ground textures (8 surfaces, hashes pinned)
+
+          Sources matched from the live api.polyhaven.com catalogue by
+          Tools/Art/populate_polyhaven_1k.py; every file is 1K (<= 1024 px),
+          CC0 1.0, nor_gl (OpenGL +Y), SHA-256 pinned in
+          Tools/Art/cc0_texture_sources.json and recorded in
+          Docs/ASSET_MANIFEST.csv. LEVEL 0-1 stay untextured by design
+          (GroundTextureRules.ShouldBindRealTextures)."
+          git push --force origin "$BRANCH"
+
+      - name: Open the pull request
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if gh pr list --head "$BRANCH" --state open --json number -q '.[0].number' | grep -q .; then
+            echo "A pull request for $BRANCH is already open."
+            exit 0
+          fi
+          cp Docs/PULL_REQUEST_TEMPLATES/polyhaven-ground-textures.md /tmp/body.md
+          printf '\n\n---\n\nAutomated by run %s.\n' \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> /tmp/body.md
+          gh pr create --base main --head "$BRANCH" \
+            --title "M5: real 1K CC0.1 Poly Haven ground textures" \
+            --body-file /tmp/body.md
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### CC0 ground texture fetch"
+            echo ""
+            echo "* dry run: \`${{ github.event.inputs.dry_run }}\`"
+            echo "* branch: \`$BRANCH\`"
+            echo ""
+            echo '```'
+            git status --porcelain | head -30 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

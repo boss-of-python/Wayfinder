@@ -343,6 +343,37 @@ Signing credentials stay outside the repository (§23.2). Store publication is o
 | `Tools → Wayfinder → Bake World (Greybox)` | Deterministic heightfield → 24×24 chunk bake → seam report → `Logs/world_bake_report.json` |
 | `Tools → Wayfinder → Run EditMode Tests` | Convenience wrapper around Test Runner |
 
+## 5a. Ground textures: one tap, on a runner that can reach Poly Haven (**VERIFIED offline; fetch itself unrun**)
+
+The eight LEVEL 2+ ground surfaces (`asphalt_broken`, `dirt_trail`, `gravel`, `granite_rock`, `mud_wetland`,
+`sand_dune`, `snow_packed`, `ice_surface`) ship **untextured on purpose**: `GroundTextureRules` refuses to bind
+a texture it could not verify. A development sandbox usually cannot reach `api.polyhaven.com` or
+`dl.polyhaven.org` at all (both TLS endpoints are blocked), so the conversion happens on a runner that can:
+
+1. Actions → **Fetch CC0 Ground Textures** → *Run workflow* (`.github/workflows/Fetch-CC0-Textures.yaml`).
+   Leave `dry_run` on `false` for the real fetch; set it to `true` to only print the match plan.
+2. The job matches one CC0 asset per surface from the live catalogue (keyword scoring, no hardcoded ids),
+   takes the 1K `Diffuse` and `nor_gl` maps, refuses `nor_dx` and anything above 1024 px, downloads, pins each
+   SHA-256 into `Tools/Art/cc0_texture_sources.json`, installs into
+   `Assets/Wayfinder/Resources/Textures/Ground/`, upserts `Docs/ASSET_MANIFEST.csv`, then re-runs
+   `check_ground_textures.py`, `import_cc0_assets.py --check-manifest`, `fetch_cc0_textures.py --verify` and
+   `validate_content.py`.
+3. It commits to `m5/polyhaven-1k-textures` and opens a PR. Nothing lands on `main` unreviewed.
+
+Locally, without a network:
+
+```bash
+# Print the plan from a saved catalogue (writes nothing, opens no socket):
+python3 Tools/Art/populate_polyhaven_1k.py --dry-run-fixture /tmp/polyhaven-catalogue.json
+# What the ground gate thinks of the tree right now:
+python3 Tools/Build/check_ground_textures.py --verbose
+```
+
+Offline, `--plan-only`/`--apply` fail with a hint pointing at the workflow — that is the expected result on a
+blocked machine, and it is why no texture file in this repository carries a hash that was not produced by a real
+download. **LEVEL 0 and LEVEL 1 stay untextured by design** (`GroundTextureRules.FirstLevelThatMayBind = 2`, read through `ShouldBindRealTextures`),
+so the baseline look that the mobile budget and the parity captures rely on does not move.
+
 ## 6. Airplane-mode / offline audit (device, **UNVERIFIED**)
 
 After any successful install: enable airplane mode, force-stop the app, relaunch, start a new expedition, play 10 minutes, background/foreground during banking, force-stop mid-drive, relaunch and confirm the last valid save revision loads with no currency duplication (SAVE-01/MOBILE-01). No network permission must be requested at install or runtime.

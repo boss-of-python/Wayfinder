@@ -2401,3 +2401,38 @@ bakes without the phone's memory profile.
 The **run** half stays open: nobody has unzipped that folder and double-clicked `Wayfinder.exe`, so no
 desktop frame, no desktop HUD and no Desktop Ultra comparison exists. Nothing in this repository claims
 otherwise.
+
+## 2026-12-27 (36) — Phase H5: the zero-warning pass, and the one tap that gets the ground its textures
+
+Two warnings were standing in a repository whose gates all printed `PASSED`, and both were real:
+
+* **`validate_content.py`: 3 warnings for `hud.camera.chase|cinematic|hood`.** The three strings were shipped and
+  translated, but the HUD label went through `CameraModeRules.ChaseLabelKey` and friends, and the validator proves a
+  key is used by scanning for literal `Loc.Get("key")` calls. Three shipped, translated strings therefore looked
+  unused. `VerticalSliceDriver.CameraLabel` now spells the three literals out, and the English fallbacks repeat the
+  table verbatim — which also put the keys back under `TheEnglishTableSaysExactlyWhatTheCodeFallsBackTo`, a test that
+  had silently had nothing to check for them. `ZeroWarningCleanupTests` pins the literals to the rule constants, so a
+  rename cannot quietly turn the HUD English-only.
+* **`warning CS0108` at `WorldStreamer.cs:537`.** A private `static void DestroyObject(UnityEngine.Object)` shadowed
+  the inherited `Object.DestroyObject`, so every real Unity compile complained. Renamed to `ReleaseUnityObject`
+  (call site updated); the behaviour — `Destroy` in play mode, `DestroyImmediate` in the editor — is unchanged, and
+  `WorldStreamerDoesNotShadowObjectDestroyObject` keeps it that way.
+
+`validate_content.py` now reports **`0 error(s), 0 warning(s)`**, `headless_cs.py compile` reports
+**0 errors, 0 warnings**, and `headless_cs.py test` is **712/712**; the Python suite is **270/270**; `run_all_checks.py`
+is **9/9 in 224.0 s**. No gameplay, physics, budget or gate behaviour changed.
+
+**Ground textures.** The eight LEVEL 2+ surfaces were still untextured because the sandbox cannot reach
+`api.polyhaven.com`/`dl.polyhaven.org` (both TLS endpoints are closed — verified again this session, `http=000`), and this
+repository does not ship a hash it did not obtain from a real download. So the conversion is now one tap:
+`.github/workflows/Fetch-CC0-Textures.yaml` (manual only) runs `Tools/Art/populate_polyhaven_1k.py`, which matches one
+CC0 asset per surface from the **live** catalogue, keeps only 1K `Diffuse` + `nor_gl` (never `nor_dx`, never above
+1024 px), downloads, pins each SHA-256 into `Tools/Art/cc0_texture_sources.json`, installs into
+`Assets/Wayfinder/Resources/Textures/Ground/`, upserts `Docs/ASSET_MANIFEST.csv`, re-runs four gates and opens a PR on
+`m5/polyhaven-1k-textures`. `Tools/Art/cc0_texture_sources.json` is still `"entries": []` — nothing here claims a
+texture exists until that job has run. **LEVEL 0–1 remain untextured by design**, so the baseline look is unchanged.
+
+`Docs/KNOWN_ISSUES.md` was re-audited in the same pass: KI-006, KI-012, KI-027, KI-029, KI-033, KI-036, KI-039, KI-041,
+KI-046 and KI-048 had all been fixed but were still filed as open, and the compilation halves of KI-057, KI-073 and
+KI-074 were closed by run `53169317955`. Every runtime half — look, feel, frame rate, audio — stays
+`Open (Owner / Device Gate)`, and the two stale `Build.yaml` references now name the live `Build-Dual.yaml`.

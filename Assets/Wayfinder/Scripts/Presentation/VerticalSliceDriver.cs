@@ -277,13 +277,20 @@ namespace Wayfinder.Presentation
                 _cameraButton.GetComponentInChildren<Text>().text = CameraLabel(mode);
         }
 
+        /// <summary>
+        /// The camera toggle's label. The keys are written as literals on purpose: the content validator
+        /// proves a localized key is used by scanning for literal <c>Loc.Get("key")</c> calls, so routing
+        /// through <see cref="CameraModeRules.ChaseLabelKey"/> and friends made three shipped strings look
+        /// unused. <c>CameraLabelMatchesTheRuleConstants</c> pins the literals to those constants so the two
+        /// cannot drift.
+        /// </summary>
         static string CameraLabel(CameraMode mode)
         {
             switch (mode)
             {
-                case CameraMode.CloseCinematic: return Loc.Get(CameraModeRules.CinematicLabelKey, "Cinematic");
-                case CameraMode.HoodBonnet: return Loc.Get(CameraModeRules.HoodLabelKey, "Hood");
-                default: return Loc.Get(CameraModeRules.ChaseLabelKey, "Chase");
+                case CameraMode.CloseCinematic: return Loc.Get("hud.camera.cinematic", "Camera: cinematic");
+                case CameraMode.HoodBonnet: return Loc.Get("hud.camera.hood", "Camera: hood");
+                default: return Loc.Get("hud.camera.chase", "Camera: chase");
             }
         }
 

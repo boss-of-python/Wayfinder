@@ -24,6 +24,7 @@ REPO = TOOLS.parent.parent
 WORKFLOWS = REPO / ".github" / "workflows"
 
 BUILD_YAML = WORKFLOWS / "Build-Dual.yaml"
+TEXTURE_YAML = WORKFLOWS / "Fetch-CC0-Textures.yaml"
 PR_WORKFLOW = WORKFLOWS / "android-cloud-build.yml"
 
 
@@ -390,6 +391,70 @@ class BuildWorkflowTests(unittest.TestCase):
                       "the stub must mirror the real signature, not a guess (KI-076)")
         self.assertIn("public static void SetScriptingDefineSymbols(Build.NamedBuildTarget target, string defines)",
                       stub)
+
+
+class TextureFetchWorkflowTests(unittest.TestCase):
+    """The Poly Haven fetcher is a manual, one-tap workflow — never a push trigger."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.document = load(TEXTURE_YAML)
+        cls.jobs = cls.document.get("jobs") or {}
+        cls.steps = [step for job in cls.jobs.values() for step in _steps(job)]
+
+    def test_it_is_manual_only(self):
+        triggers = self.document.get("on", self.document.get(True)) or {}
+        self.assertIn("workflow_dispatch", triggers)
+        self.assertNotIn("push", triggers,
+                         "a texture fetch must never run on a push: it would change the look of the game silently")
+        self.assertNotIn("schedule", triggers)
+        inputs = (triggers.get("workflow_dispatch") or {}).get("inputs") or {}
+        self.assertIn("dry_run", inputs)
+
+    def test_it_has_the_permissions_a_pull_request_needs(self):
+        permissions = self.document.get("permissions") or {}
+        self.assertEqual("write", permissions.get("contents"))
+        self.assertEqual("write", permissions.get("pull-requests"))
+
+    def test_it_runs_the_documented_pipeline_in_order(self):
+        runs = "\n".join(str(step.get("run") or "") for step in self.steps if isinstance(step, dict))
+        ordered = [
+            "populate_polyhaven_1k.py --plan-only",
+            "populate_polyhaven_1k.py --apply",
+            "check_ground_textures.py",
+            "import_cc0_assets.py --check-manifest",
+            "fetch_cc0_textures.py --verify",
+            "validate_content.py",
+            "release_readiness.py --write",
+            "release_readiness.py --check",
+        ]
+        positions = [runs.find(command) for command in ordered]
+        self.assertTrue(all(position >= 0 for position in positions), f"missing step in {ordered}")
+        self.assertEqual(sorted(positions), positions, "the pipeline must run in this order")
+
+    def test_it_commits_on_its_own_branch_and_opens_a_pr(self):
+        runs = "\n".join(str(step.get("run") or "") for step in self.steps if isinstance(step, dict))
+        env = "\n".join(str(step.get("env") or "") for step in self.steps if isinstance(step, dict))
+        self.assertIn("m5/polyhaven-1k-textures", TEXTURE_YAML.read_text(encoding="utf-8"),
+                      "the fetch commits to its own branch, never to main")
+        self.assertIn('git push --force origin "$BRANCH"', runs)
+        self.assertIn("gh pr create", runs)
+        self.assertIn("GH_TOKEN", env)
+        self.assertIn("Docs/PULL_REQUEST_TEMPLATES/polyhaven-ground-textures.md", runs)
+        self.assertIn("--body-file", runs)
+        self.assertIn("Tools/Art/cc0_texture_sources.json", runs,
+                      "the pinned hashes must be committed with the textures")
+        self.assertNotIn("ThirdParty_Staging", runs.split("git add", 1)[1].split("\n", 1)[0],
+                         "the staging folder is never committed")
+
+    def test_the_dry_run_skips_every_write(self):
+        for step in self.steps:
+            if not isinstance(step, dict):
+                continue
+            run = str(step.get("run") or "")
+            if "populate_polyhaven_1k.py --apply" in run or "gh pr create" in run or "git push" in run:
+                self.assertIn("dry_run", str(step.get("if") or ""),
+                              f"'{step.get('name')}' writes and must be skipped by a dry run")
 
 
 if __name__ == "__main__":
