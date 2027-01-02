@@ -1872,6 +1872,9 @@ namespace Wayfinder.Presentation
             bool show = !_paused && _overlay == null && _mapView == null && _session.Expedition.IsActive;
             _compass.SetVisible(show);
             _compass.SetHighContrast(_session.Settings.highContrast);
+            // Phase I6: the accessibility switch reaches the frosted UI too. Pages are rebuilt on every change, so
+            // setting it here is enough; nothing is re-laid-out mid-frame.
+            UiTheme.HighContrast = _session.Settings.highContrast;
         }
 
         /// <summary>Edge warnings for fuel, water and chassis damage (§F2).</summary>

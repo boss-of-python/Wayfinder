@@ -15,28 +15,40 @@ namespace Wayfinder.Presentation
     /// </summary>
     public static class UiTheme
     {
+        /// <summary>
+        /// The player's high-contrast switch (§3.5). Set once from the save by <c>ApplySettingsToUi</c>; every panel,
+        /// label and compass mark built afterwards picks it up, which is why a page rebuild is all it takes to apply it.
+        /// </summary>
+        public static bool HighContrast { get; set; }
+
         /// <summary>A role colour at full strength.</summary>
         public static Color Of(UiTone tone)
         {
-            UiThemeRules.Tone(tone, out float r, out float g, out float b);
+            UiThemeRules.Tone(tone, HighContrast, out float r, out float g, out float b);
             return new Color(r, g, b, 1f);
         }
 
         /// <summary>A role colour, dimmed for secondary or disabled copy.</summary>
         public static Color Of(UiTone tone, bool enabled)
         {
-            UiThemeRules.Tone(tone, out float r, out float g, out float b);
+            UiThemeRules.Tone(tone, HighContrast, out float r, out float g, out float b);
             return new Color(r, g, b, UiThemeRules.AlphaFor(tone, enabled));
         }
 
-        /// <summary>The panel fill: one colour, one alpha, everywhere.</summary>
+        /// <summary>The panel fill: one colour, one alpha, everywhere — near-opaque under high contrast.</summary>
         public static Color Panel(bool modal = false) =>
             new Color(UiThemeRules.PanelR, UiThemeRules.PanelG, UiThemeRules.PanelB,
-                UiThemeRules.PanelAlphaFor(modal));
+                UiThemeRules.PanelAlphaFor(modal, HighContrast));
 
         /// <summary>The hairline that catches the light along a panel's top edge.</summary>
-        public static Color Hairline =>
-            new Color(UiThemeRules.InkR, UiThemeRules.InkG, UiThemeRules.InkB, UiThemeRules.HairlineAlpha);
+        public static Color Hairline
+        {
+            get
+            {
+                UiThemeRules.Tone(UiTone.Ink, HighContrast, out float r, out float g, out float b);
+                return new Color(r, g, b, UiThemeRules.HairlineAlphaFor(HighContrast));
+            }
+        }
 
         /// <summary>A frosted card filling <paramref name="rect"/>, with its hairline. Returns the panel image.</summary>
         public static Image Frost(RectTransform rect, bool modal = false)

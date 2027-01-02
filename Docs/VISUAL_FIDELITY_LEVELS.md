@@ -328,3 +328,8 @@ go to zero, and only when the rain is above 0.35 or the wind above 7.5 m/s.
   columns (2.5 % gap, ≥ 30 % minimum column) and a footer band (12 %), inset 3.5 % from the safe area. Actions are laid
   out at most three at a time and never below 48 dp. The desktop hint strip is pinned below the HUD floor (0.26) and is
   proved against the live HUD layout in tests, not against remembered fractions.
+
+- **High contrast (Settings → High contrast) is part of the theme, not a special case.** The whole UI reads the same
+  palette with a high-contrast variant: panel alpha 0.96, white ink, amber #FFC04D, lifted sage/clay and a 0.28 hairline.
+  Contrast is scored over a backdrop ladder (shade 0.02, mid 0.60, snow 0.90) at its worst, so a card over snow is measured
+  rather than assumed. The default palette's clay line falls to 2.9:1 over snow; the high-contrast one holds 4.9:1.

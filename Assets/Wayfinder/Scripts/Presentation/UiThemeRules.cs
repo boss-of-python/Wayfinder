@@ -41,6 +41,34 @@ namespace Wayfinder.Presentation
         public const float ModalPanelAlpha = 0.92f;
         /// <summary>Hairline border drawn over a panel edge, 12 % ink.</summary>
         public const float HairlineAlpha = 0.12f;
+        /// <summary>A high-contrast page is nearly opaque: the world behind it may never bleed into the text.</summary>
+        public const float HighContrastPanelAlpha = 0.96f;
+        /// <summary>The high-contrast hairline is more than twice as strong, so a card edge is unmistakable.</summary>
+        public const float HighContrastHairlineAlpha = 0.28f;
+        /// <summary>High-contrast body ink is pure white.</summary>
+        public const float HighContrastInkR = 1f;
+        /// <summary>High-contrast body ink, green channel.</summary>
+        public const float HighContrastInkG = 1f;
+        /// <summary>High-contrast body ink, blue channel.</summary>
+        public const float HighContrastInkB = 1f;
+        /// <summary>High-contrast accent: a brighter amber (#FFC04D) that survives a bright screen outdoors.</summary>
+        public const float HighContrastAccentR = 1f;
+        /// <summary>High-contrast accent, green channel.</summary>
+        public const float HighContrastAccentG = 0.753f;
+        /// <summary>High-contrast accent, blue channel.</summary>
+        public const float HighContrastAccentB = 0.302f;
+        /// <summary>High-contrast sage, lifted so "good news" is still legible at a glance.</summary>
+        public const float HighContrastPositiveR = 0.65f;
+        /// <summary>High-contrast sage, green channel.</summary>
+        public const float HighContrastPositiveG = 0.88f;
+        /// <summary>High-contrast sage, blue channel.</summary>
+        public const float HighContrastPositiveB = 0.68f;
+        /// <summary>High-contrast caution, lifted from clay toward a clear warning orange.</summary>
+        public const float HighContrastCautionR = 1f;
+        /// <summary>High-contrast caution, green channel.</summary>
+        public const float HighContrastCautionG = 0.55f;
+        /// <summary>High-contrast caution, blue channel.</summary>
+        public const float HighContrastCautionB = 0.42f;
 
         /// <summary>r of the amber accent, #E6A23C.</summary>
         public const float AccentR = 0.902f;
@@ -87,8 +115,29 @@ namespace Wayfinder.Presentation
         public const float CornerRadiusDp = 14f;
 
         /// <summary>The accent, good, caution and ink triples, by role.</summary>
-        public static void Tone(UiTone tone, out float r, out float g, out float b)
+        public static void Tone(UiTone tone, out float r, out float g, out float b) =>
+            Tone(tone, highContrast: false, out r, out g, out b);
+
+        /// <summary>
+        /// The same roles for a high-contrast page: pure white ink, a brighter amber and lifted sage/clay, so the one
+        /// accessibility switch the player can flip in Settings (§3.5) reaches the frosted UI and not just the HUD.
+        /// </summary>
+        public static void Tone(UiTone tone, bool highContrast, out float r, out float g, out float b)
         {
+            if (highContrast)
+            {
+                switch (tone)
+                {
+                    case UiTone.Accent:
+                        r = HighContrastAccentR; g = HighContrastAccentG; b = HighContrastAccentB; return;
+                    case UiTone.Positive:
+                        r = HighContrastPositiveR; g = HighContrastPositiveG; b = HighContrastPositiveB; return;
+                    case UiTone.Caution:
+                        r = HighContrastCautionR; g = HighContrastCautionG; b = HighContrastCautionB; return;
+                    default:
+                        r = HighContrastInkR; g = HighContrastInkG; b = HighContrastInkB; return;
+                }
+            }
             switch (tone)
             {
                 case UiTone.Accent: Accent(out r, out g, out b); return;
@@ -169,7 +218,12 @@ namespace Wayfinder.Presentation
         public static float PressedLift(bool down) => down ? PressLift : 1f;
 
         /// <summary>Panel alpha for a surface: a modal is more opaque than a card floating over the world.</summary>
-        public static float PanelAlphaFor(bool modal) => modal ? ModalPanelAlpha : PanelAlpha;
+        public static float PanelAlphaFor(bool modal, bool highContrast = false) =>
+            highContrast ? HighContrastPanelAlpha : (modal ? ModalPanelAlpha : PanelAlpha);
+
+        /// <summary>Hairline alpha for a page: stronger in high contrast so the card edges stay visible.</summary>
+        public static float HairlineAlphaFor(bool highContrast) =>
+            highContrast ? HighContrastHairlineAlpha : HairlineAlpha;
 
         /// <summary>
         /// The desktop hint strip. One line, because the whole point of hiding the thumb pads is to leave the
@@ -224,9 +278,12 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>Hex form of a role, for the contrast audit in the accessibility tests.</summary>
-        public static string Hex(UiTone tone)
+        public static string Hex(UiTone tone) => Hex(tone, highContrast: false);
+
+        /// <summary>Hex form of a role in either palette.</summary>
+        public static string Hex(UiTone tone, bool highContrast)
         {
-            Tone(tone, out float r, out float g, out float b);
+            Tone(tone, highContrast, out float r, out float g, out float b);
             int red = (int)Math.Round(Clamp01(r) * 255f, MidpointRounding.AwayFromZero);
             int green = (int)Math.Round(Clamp01(g) * 255f, MidpointRounding.AwayFromZero);
             int blue = (int)Math.Round(Clamp01(b) * 255f, MidpointRounding.AwayFromZero);
@@ -239,19 +296,53 @@ namespace Wayfinder.Presentation
         /// Relative luminance of a role over the frosted panel — WCAG maths, so the UI can prove its body copy is
         /// readable without a device in hand.
         /// </summary>
-        public static float ContrastAgainstPanel(UiTone tone)
+        public static float ContrastAgainstPanel(UiTone tone) => ContrastAgainstPanel(tone, highContrast: false);
+
+        /// <summary>The same measurement for either palette.</summary>
+        public static float ContrastAgainstPanel(UiTone tone, bool highContrast) =>
+            ContrastAgainstBackdrop(tone, highContrast, ShadeBackdropLuminance);
+
+        /// <summary>Luminance of a dark backdrop (shade, forest floor) a frosted card may float over.</summary>
+        public const float ShadeBackdropLuminance = 0.02f;
+        /// <summary>Luminance of a mid backdrop (overcast sky, wet rock).</summary>
+        public const float MidBackdropLuminance = 0.60f;
+        /// <summary>Luminance of a bright backdrop (snow, noon sky) — the case a translucent panel must survive.</summary>
+        public const float BrightBackdropLuminance = 0.90f;
+
+        /// <summary>
+        /// WCAG contrast of a role against the panel **composited over a backdrop of the given luminance**. This is
+        /// why the panel has an alpha at all: the same card over shade and over snow are different backgrounds, and
+        /// the honest number is the worse of the two.
+        /// </summary>
+        public static float ContrastAgainstBackdrop(UiTone tone, bool highContrast, float backdropLuminance)
         {
-            Tone(tone, out float r, out float g, out float b);
+            Tone(tone, highContrast, out float r, out float g, out float b);
             float fg = Luminance(r, g, b);
-            // The panel is translucent, so contrast is measured against the darker of "over the sky" and
-            // "over the ground": the panel colour itself, composited at its alpha.
-            float panelR = PanelR * PanelAlpha + 0.02f * (1f - PanelAlpha);
-            float panelG = PanelG * PanelAlpha + 0.02f * (1f - PanelAlpha);
-            float panelB = PanelB * PanelAlpha + 0.02f * (1f - PanelAlpha);
+            float alpha = PanelAlphaFor(modal: false, highContrast);
+            backdropLuminance = Clamp01(backdropLuminance);
+            float panelR = PanelR * alpha + backdropLuminance * (1f - alpha);
+            float panelG = PanelG * alpha + backdropLuminance * (1f - alpha);
+            float panelB = PanelB * alpha + backdropLuminance * (1f - alpha);
             float bg = Luminance(panelR, panelG, panelB);
             float lighter = fg > bg ? fg : bg;
             float darker = fg > bg ? bg : fg;
             return (lighter + 0.05f) / (darker + 0.05f);
+        }
+
+        /// <summary>
+        /// The worst contrast a role can meet across the authored backdrop ladder (shade, mid, snow). A page is only
+        /// readable if it is readable on the brightest thing it can float over.
+        /// </summary>
+        public static float WorstContrast(UiTone tone, bool highContrast)
+        {
+            float worst = float.MaxValue;
+            float shade = ContrastAgainstBackdrop(tone, highContrast, ShadeBackdropLuminance);
+            float mid = ContrastAgainstBackdrop(tone, highContrast, MidBackdropLuminance);
+            float bright = ContrastAgainstBackdrop(tone, highContrast, BrightBackdropLuminance);
+            if (shade < worst) worst = shade;
+            if (mid < worst) worst = mid;
+            if (bright < worst) worst = bright;
+            return worst;
         }
 
         static float Luminance(float r, float g, float b) =>
