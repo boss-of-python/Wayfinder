@@ -183,6 +183,19 @@ namespace Wayfinder.Presentation
         /// <summary>The atmosphere the sky view last applied, or null when the dome is not active.</summary>
         public SkyAtmosphere CurrentSky => _skyView != null && _skyView.Active ? _skyView.LastAtmosphere : null;
 
+        /// <summary>
+        /// The biome under the camera (Phase I5). Used by the views that dress a region differently — a highland
+        /// verge carries cairns, a wetland one carries driftwood — without any of them holding world state.
+        /// </summary>
+        public Wayfinder.World.WorldBiome CurrentBiome
+        {
+            get
+            {
+                var anchor = _cam != null ? _cam.transform.position : transform.position;
+                return Wayfinder.World.WorldHydrology.NearestBiome(anchor.x, anchor.z);
+            }
+        }
+
         void Awake()
         {
             _cam = cameraOverride != null ? cameraOverride : GetComponent<Camera>();
@@ -1089,6 +1102,65 @@ namespace Wayfinder.Presentation
             _windStrength = windy ? (profile.Has(VisualFeature.WeatherAndMotion) ? 1f : 0.55f) : 0f;
             Shader.SetGlobalFloat("_WayfinderWindStrength", _windStrength);
             if (_windStrength > 0f) Shader.SetGlobalFloat("_WayfinderWindTime", Time.unscaledTime);
+
+            // Phase I5: the ground detail every LEVEL 3+ terrain shader reads. Strictly off below LEVEL 3, so the
+            // LEVEL 0-2 parity contract holds by construction rather than by remembering to check.
+            bool groundDetail = Wayfinder.World.TerrainSurfaceRules.ActiveAtLevel(RequestedLevel);
+            Shader.SetGlobalFloat("_WayfinderGroundMacro", groundDetail ? 1f : 0f);
+            Shader.SetGlobalColor("_WayfinderRockColor", RockTone);
+            if (!groundDetail)
+            {
+                Shader.SetGlobalFloat("_WayfinderCloudShadow", 0f);
+                Shader.SetGlobalVector("_WayfinderCloudShadowOffset", Vector4.zero);
+            }
+
+            // The default wind vector, replaced by the climate the moment it is active (DynamicClimateView owns
+            // it from LEVEL 5). A calm, steady breeze along +X so a LEVEL 3-4 forest still breathes.
+            bool foliageWind = Wayfinder.World.FoliageWindRules.ActiveAtLevel(RequestedLevel);
+            if (foliageWind && (_climateView == null || !_climateView.Active))
+            {
+                Wayfinder.World.FoliageWindRules.WindPacked(foliageWind ? 4f : 0f, 0f, Time.unscaledTime,
+                    out float windX, out float windY, out float windPhase, out float windSway);
+                Shader.SetGlobalVector("_WayfinderWindVec", new Vector4(windX, windY, windPhase, windSway));
+            }
+            else if (!foliageWind)
+            {
+                Shader.SetGlobalVector("_WayfinderWindVec", Vector4.zero);
+            }
+
+            // Backlit foliage: the sun's elevation (from the sky ladder when it is running, otherwise a midday
+            // default) and the cloud cover decide how much light comes through the needles.
+            var sky = CurrentSky;
+            float elevation = sky != null ? sky.SunElevationDeg : 30f;
+            float cloudCover = _climateView != null && _climateView.Active ? _climateView.Snapshot.CloudCover01 : 0.2f;
+            float backlit = foliageWind
+                ? Wayfinder.World.FoliageWindRules.BacklitWeight(elevation, cloudCover, -1f)
+                : 0f;
+            Shader.SetGlobalFloat("_WayfinderFoliageBacklit", backlit);
+            Shader.SetGlobalColor("_WayfinderFoliageGlowColor", FoliageGlow);
+        }
+
+        /// <summary>The authored granite tone steep ground blends toward (Phase I5).</summary>
+        static readonly Color RockTone = new Color(0.44f, 0.43f, 0.40f, 1f);
+        /// <summary>The warm light a backlit canopy transmits at golden hour (Phase I5).</summary>
+        static readonly Color FoliageGlow = new Color(1f, 0.74f, 0.42f, 1f);
+
+        /// <summary>
+        /// Phase I5: how visible a headlight beam is in the air it crosses. Rain, snow and mist scatter light, so
+        /// the cone brightens in bad weather and fades to nothing in daylight — the difference between a beam you
+        /// can see in a downpour and one that looks switched off.
+        /// </summary>
+        void UpdateBeamScatter()
+        {
+            if (coneView == null) return;
+            var climate = ClimateNow;
+            var sky = CurrentSky;
+            bool night = sky != null ? sky.IsNight : false;
+            float precipitation = climate.HasValue ? climate.Value.PrecipitationIntensity01 : 0f;
+            float fog = climate.HasValue ? climate.Value.FogDensity01 : 0f;
+            float gain = VehicleEffectsRules.BeamScatterGain(precipitation, fog, night);
+            // The authored LEVEL 7 cone already carries BeamBaseGain; normalise so a dry clear night is unchanged.
+            coneView.scatterGain = Mathf.Clamp(gain / Mathf.Max(0.001f, VehicleEffectsRules.BeamBaseGain), 0f, 2.5f);
         }
 
         float _windStrength;
@@ -1100,6 +1172,7 @@ namespace Wayfinder.Presentation
         {
             UpdateVehicleSpeed();
             StepPuddles();
+            UpdateBeamScatter();
             if (!freezeWeatherForCapture)
             {
                 _weatherTime += Time.deltaTime;

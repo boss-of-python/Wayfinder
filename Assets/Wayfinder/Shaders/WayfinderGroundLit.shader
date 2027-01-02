@@ -75,6 +75,46 @@ Shader "Wayfinder/GroundLit"
         float _WayfinderPuddleFill;
         float _WayfinderRippleIntensity;
 
+        // Phase I5: anti-tiling macro variation, slope rock blending and drifting cloud shadows. Every one of
+        // these is exactly zero at LEVEL 0-2 (the driver publishes 0 there), so the baseline ground is untouched.
+        //   _WayfinderGroundMacro        : 0..1 strength of the two-octave world-space variation
+        //   _WayfinderCloudShadow        : 0..1 strength of the moving shade the clouds cast
+        //   _WayfinderCloudShadowOffset  : xy = world-cell offset, advanced by wind direction × speed
+        //   _WayfinderRockColor          : authored granite tone the steep faces blend toward
+        float _WayfinderGroundMacro;
+        float _WayfinderCloudShadow;
+        float4 _WayfinderCloudShadowOffset;
+        float4 _WayfinderRockColor;
+
+        // Two-octave value noise on a hashed lattice, world XZ. Same construction (and same constants) as
+        // TerrainSurfaceRules.ValueNoise, so the headless tests describe what the GPU actually does here.
+        float WayfinderHash21(float2 p)
+        {
+            p = frac(p * float2(127.1, 311.7));
+            p += dot(p, p + 34.23);
+            return frac(p.x * p.y);
+        }
+
+        float WayfinderValueNoise(float2 p)
+        {
+            float2 i = floor(p);
+            float2 f = frac(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            float a = WayfinderHash21(i);
+            float b = WayfinderHash21(i + float2(1.0, 0.0));
+            float c = WayfinderHash21(i + float2(0.0, 1.0));
+            float d = WayfinderHash21(i + float2(1.0, 1.0));
+            return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+        }
+
+        // -1..1 macro variation: a 37 m swell broken up by an 11.3 m octave, so no tile period survives.
+        float WayfinderMacro(float2 worldXZ)
+        {
+            float coarse = WayfinderValueNoise(worldXZ / 37.0) * 2.0 - 1.0;
+            float fine = WayfinderValueNoise(worldXZ / 11.3 + float2(17.3, -9.1)) * 2.0 - 1.0;
+            return clamp(coarse * 0.68 + fine * 0.32, -1.0, 1.0);
+        }
+
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
         TEXTURE2D(_BumpMap);
@@ -148,6 +188,19 @@ Shader "Wayfinder/GroundLit"
             float poolWet = saturate(max(wetness, puddleMask));
 
             half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+
+            // --- Phase I5: break the tile up before anything is lit ------------------------------------
+            float normalY = saturate(normalize(input.normalWS).y);
+            float rockWeight = 1.0 - smoothstep(0.55, 0.72, normalY);
+            float macro = WayfinderMacro(input.positionWS.xz) * saturate(_WayfinderGroundMacro);
+            albedo.rgb *= 1.0 + 0.18 * macro;
+            // Soil moisture leans the hue: damp, shaded ground into the greens, dry ground into the ochres.
+            albedo.rgb *= 1.0 + float3(-0.06, 0.02, 0.05) * (macro * saturate(_WayfinderGroundMacro));
+            // Steep faces show the granite under the turf, blended over the same soft band the rules assert.
+            half3 rockTint = _WayfinderRockColor.a > 0.001 ? _WayfinderRockColor.rgb : albedo.rgb;
+            albedo.rgb = lerp(albedo.rgb, albedo.rgb * 0.55 + rockTint * 0.65, rockWeight * 0.75);
+            // Porous soil darkens more than stone does when it soaks (TerrainSurfaceRules.WetAlbedoMultiplier).
+            albedo.rgb *= lerp(1.0 - 0.42 * poolWet, 1.0 - 0.15 * poolWet, rockWeight);
             albedo.rgb *= lerp(1.0, darken, poolWet);
 
             half occlusion = 1.0;
@@ -187,6 +240,19 @@ Shader "Wayfinder/GroundLit"
             Light mainLight = GetMainLight(shadowCoord);
             half attenuation = mainLight.distanceAttenuation * mainLight.shadowAttenuation;
             half3 lighting = mainLight.color * attenuation * saturate(dot(normalWS, mainLight.direction));
+
+            // --- Phase I5: drifting cloud shade ------------------------------------------------------
+            // Two overlapping cells dragged by the wind, smoothed so a patch has a soft edge, and applied only
+            // to the sun term (a shadow cannot darken the ambient sky that fills it).
+            float cloud = 0.0;
+            if (_WayfinderCloudShadow > 0.001)
+            {
+                float2 shadowUV = input.positionWS.xz / 46.0 + _WayfinderCloudShadowOffset.xy;
+                float a = WayfinderValueNoise(shadowUV);
+                float b = WayfinderValueNoise(shadowUV * 1.7 + float2(5.3, -2.9));
+                cloud = smoothstep(0.42, 0.78, a * 0.65 + b * 0.35) * saturate(_WayfinderCloudShadow);
+            }
+            lighting *= 1.0 - cloud;
 
             uint pixelLightCount = GetAdditionalLightsCount();
             for (uint lightIndex = 0u; lightIndex < pixelLightCount; ++lightIndex)

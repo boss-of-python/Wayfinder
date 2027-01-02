@@ -15,13 +15,21 @@ where the network exists — a GitHub Actions runner, or the owner's machine:
 WHAT IT DOES
 ------------
 1. asks the live Poly Haven catalogue for models only (`https://api.polyhaven.com/assets?t=models`, where the
-   catalogue marks a model `"type": 2` — 0 is an HDRI and 1 is a texture, and both are refused here);
+   catalogue marks a model `"type": 2` — 0 is an HDRI and 1 is a texture, and both are refused here). The live
+   catalogue carries **no per-asset `"license"` field**: Poly Haven is CC0 1.0 site-wide, so an absent field is
+   accepted and the evidence recorded is the site licence itself (`https://polyhaven.com/license`). A field that
+   *is* present and says anything other than CC0 is still a refusal — a future catalogue that starts labelling
+   assets must not be able to slip a restricted model past this gate;
 2. scores every model against the nature slots the forest actually wants (granite boulder, mossy log, tree
    stump, lichen rock, driftwood, fern clump), using the catalogue's own `categories`/`tags` vocabulary —
    no asset ids are hardcoded;
-3. reads `files/<id>` **only for the winners**, and picks the lowest useful LOD: a `.glb` at 1k (Poly Haven
-   publishes 1k/2k/4k/8k texture sets for the same mesh), falling back to `.gltf`/`.obj` when the asset has no
-   GLB. Anything above the mobile cap is refused with a reason, not silently truncated;
+3. reads `files/<id>` **only for the winners**, and picks the lowest useful LOD. The live document is shaped
+   `{"glb": {"1k": {"glb": {"url", "size"}}}, "gltf": {"1k": {"gltf": {"url", "include": {".bin": {...}}}}},
+   "blend": …, "mtlx": …}`: a **self-contained `.glb`** is preferred precisely because the `.gltf` variant is
+   only usable together with the companion files in its `include` map, and `import_cc0_assets.py` reads one
+   file per asset. When an asset has no GLB the plan reports the `.gltf` + its includes so a human can see why
+   it was skipped rather than being told "no model". Anything above the mobile cap is refused with a reason,
+   not silently truncated;
 4. refuses a non-CC0 licence, a missing licence field, a model that is not a model, and any download that
    declares more than `MAX_TRIANGLES` triangles — the same honesty rule the texture fetcher follows;
 5. downloads each winner into `ThirdParty_Staging/`, pins its SHA-256, and writes the `Tools/Art/cc0_import_map.json`
@@ -62,6 +70,9 @@ STAGING = os.path.join(ROOT, "ThirdParty_Staging", "polyhaven_models")
 ASSETS_URL = "https://api.polyhaven.com/assets?t=models"
 FILES_URL = "https://api.polyhaven.com/files/{asset_id}"
 ALLOWED_LICENSE = "CC0 1.0"
+# Poly Haven states CC0 1.0 for the whole site; the live `/assets` response has no per-asset licence field.
+LICENSE_EVIDENCE_URL = "https://polyhaven.com/license"
+CC0_TOKENS = ("cc0", "cc0 1.0", "cc0-1.0", "public domain", "cc-zero")
 USER_AGENT = "Wayfinder-CC0-Model-Populator/1.0 (+https://github.com/boss-of-python/Wayfinder)"
 
 # The mobile cap: a 1024 px texture set and a low-poly mesh are what a Moto G45 can carry for scenery.
@@ -183,6 +194,44 @@ def is_model(asset):
     return str(declared or "").strip().lower() in ("model", "2")
 
 
+def declared_license(asset):
+    """The licence the catalogue states for one asset, or '' when it states none.
+
+    The live Poly Haven catalogue omits the field entirely (the site is CC0 1.0 and the licence page is the
+    evidence). Accepting an absent field is therefore correct; accepting a *present* field that says anything
+    else is not.
+    """
+    for key in ("license", "licence", "license_name"):
+        value = (asset or {}).get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def license_is_acceptable(asset):
+    """(ok, reason). Absent field = site-wide CC0; a present field must say CC0."""
+    declared = declared_license(asset)
+    if not declared:
+        return True, "site-wide CC0 1.0 (" + LICENSE_EVIDENCE_URL + ")"
+    lowered = declared.lower()
+    if any(token in lowered for token in CC0_TOKENS):
+        return True, declared
+    return False, declared
+
+
+def asset_triangles(asset):
+    """The declared polygon count. The live catalogue calls it `polycount`; older mirrors use tri_count."""
+    for key in ("polycount", "tri_count", "triangles", "triangle_count"):
+        value = (asset or {}).get(key)
+        try:
+            count = int(value)
+        except (TypeError, ValueError):
+            continue
+        if count > 0:
+            return count
+    return 0
+
+
 def score_asset(asset_id, asset, keywords):
     """Higher is better; 0 means 'not this slot'. Deterministic: ties break on the asset id."""
     if not is_model(asset):
@@ -265,7 +314,18 @@ def pick_model_file(files_doc, lod_order=LOD_ORDER):
             if not url.lower().split("?")[0].endswith("." + extension):
                 continue
             size = int((candidate or {}).get("size") or 0)
-            return {"url": url, "extension": extension, "lod": lod, "size": size}
+            # A `.gltf` is only half a download: the live API lists the binary buffer and its textures in an
+            # `include` map. Record them so the plan is honest about what "supported" means.
+            includes = []
+            include_map = (candidate or {}).get("include")
+            if extension == "gltf" and isinstance(include_map, dict):
+                for name in sorted(include_map):
+                    include = include_map[name]
+                    include_url = str((include or {}).get("url") or "")
+                    if include_url:
+                        includes.append({"name": name, "url": include_url,
+                                         "size": int((include or {}).get("size") or 0)})
+            return {"url": url, "extension": extension, "lod": lod, "size": size, "include": includes}
     return None
 
 
@@ -295,9 +355,9 @@ def build_entries(documents, slots=None):
         if pick.get("reused"):
             refused.append(f"{slot}: reuses {pick['assetId']} (the catalogue offers nothing else for it)")
 
-        declared = str((pick["asset"] or {}).get("license") or "").strip()
-        if declared not in ("CC0", ALLOWED_LICENSE):
-            refused.append(f"{slot}: {pick['assetId']} is licensed '{declared or 'unknown'}', not CC0 1.0")
+        acceptable, licence_reason = license_is_acceptable(pick["asset"])
+        if not acceptable:
+            refused.append(f"{slot}: {pick['assetId']} states the licence '{licence_reason}', not CC0 1.0")
             continue
 
         files_doc = files.get(pick["assetId"])
@@ -309,10 +369,17 @@ def build_entries(documents, slots=None):
         if chosen is None:
             refused.append(f"{slot}: {pick['assetId']} has no .glb/.gltf/.obj download")
             continue
+        if chosen["extension"] != "glb":
+            # `import_cc0_assets.py` normalises one file per asset; a `.gltf` needs its `include` buffers and
+            # textures staged beside it, so it is reported rather than half-imported.
+            include_names = ", ".join(item["name"] for item in chosen["include"]) or "no includes listed"
+            refused.append(f"{slot}: {pick['assetId']} has no self-contained .glb "
+                           f"({chosen['extension']} {chosen['lod']} with {include_names})")
+            continue
 
-        triangles = int((pick["asset"] or {}).get("tri_count") or (pick["asset"] or {}).get("triangles") or 0)
+        triangles = asset_triangles(pick["asset"])
         if triangles > MAX_TRIANGLES:
-            refused.append(f"{slot}: {pick['assetId']} declares {triangles} triangles "
+            refused.append(f"{slot}: {pick['assetId']} declares {triangles} polygons "
                            f"(above the {MAX_TRIANGLES} mobile cap)")
             continue
 
@@ -326,7 +393,9 @@ def build_entries(documents, slots=None):
             "packName": f"Poly Haven · {name} (CC0 1.0)",
             "author": _author_text(pick["asset"]),
             "license": ALLOWED_LICENSE,
+            "licenseEvidence": LICENSE_EVIDENCE_URL,
             "polyhavenAsset": pick["assetId"],
+            "polycount": triangles,
             "lod": chosen["lod"],
             "sourceBytes": chosen["size"],
             "maxTrianglesLod0": MAX_TRIANGLES,

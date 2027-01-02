@@ -22,6 +22,23 @@ namespace Wayfinder.Presentation
 
         public RectTransform zone;
         public Image fill;
+        /// <summary>Phase I5: the pad's own backdrop, lifted while a thumb is on the glass.</summary>
+        public Image backdrop;
+
+        float _press;
+        Color _backdropTint;
+        bool _backdropCaptured;
+
+        void Awake()
+        {
+            if (backdrop != null) CaptureBackdrop();
+        }
+
+        void CaptureBackdrop()
+        {
+            _backdropTint = backdrop.color;
+            _backdropCaptured = true;
+        }
 
         float _dragStartX;
         bool _dragging;
@@ -35,6 +52,20 @@ namespace Wayfinder.Presentation
         {
             _dragging = true;
             _dragStartX = eventData.position.x;
+        }
+
+        /// <summary>One 180 ms fade per touch: the zone brightens under the thumb, then settles back.</summary>
+        void PressFeedback()
+        {
+            float target = _dragging ? 1f : 0f;
+            if (_press == target) return;
+            _press = UiThemeRules.FadeAlpha(_press, target, Time.unscaledDeltaTime);
+            if (Mathf.Abs(_press - target) < 0.002f) _press = target;
+            if (backdrop == null) return;
+            if (!_backdropCaptured) CaptureBackdrop();
+            float lift = Mathf.Lerp(1f, UiThemeRules.PressedLift(true), _press);
+            backdrop.color = new Color(Mathf.Clamp01(_backdropTint.r * lift), Mathf.Clamp01(_backdropTint.g * lift),
+                Mathf.Clamp01(_backdropTint.b * lift), _backdropTint.a);
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -54,6 +85,7 @@ namespace Wayfinder.Presentation
 
         void Update()
         {
+            PressFeedback();
             if (_dragging) return;
             if (Mathf.Abs(_steering) > 0.001f)
             {

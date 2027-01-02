@@ -36,6 +36,23 @@ namespace Wayfinder.Presentation
             return rect;
         }
 
+        /// <summary>
+        /// A frosted card (Phase I5): <c>rgba(15,19,24,0.78)</c> with a hairline along its top edge. Every screen
+        /// — title, slots, map, garage, journal, settings, tutorial — mounts its content on one of these.
+        /// </summary>
+        public static RectTransform Panel(Transform parent, string name, Vector2 min, Vector2 max, bool modal = false)
+        {
+            var rect = Rect(name, parent, min, max);
+            UiTheme.Frost(rect, modal);
+            var hairline = Rect("Hairline", rect, new Vector2(0f, 1f), new Vector2(1f, 1f));
+            hairline.offsetMin = new Vector2(0f, -1f);
+            hairline.offsetMax = Vector2.zero;
+            var edge = hairline.gameObject.AddComponent<Image>();
+            edge.color = UiTheme.Hairline;
+            edge.raycastTarget = false;
+            return rect;
+        }
+
         public static Text Label(Transform parent, string value, Vector2 min, Vector2 max, int size = 24)
         {
             var text = Rect("Label", parent, min, max).gameObject.AddComponent<Text>();
@@ -43,8 +60,15 @@ namespace Wayfinder.Presentation
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = size;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.white;
-            text.raycastTarget = false;
+            UiTheme.StyleText(text);
+            return text;
+        }
+
+        /// <summary>A label in a role colour, so a status line can be amber, sage or clay without a new path.</summary>
+        public static Text Label(Transform parent, string value, Vector2 min, Vector2 max, int size, UiTone tone)
+        {
+            var text = Label(parent, value, min, max, size);
+            UiTheme.StyleText(text, tone);
             return text;
         }
 
@@ -52,10 +76,11 @@ namespace Wayfinder.Presentation
         {
             var rect = Rect(label, parent, min, max);
             var image = rect.gameObject.AddComponent<Image>();
-            image.color = new Color(0.10f, 0.20f, 0.22f, 0.95f);
+            image.color = UiTheme.Panel();
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
-            Label(rect, label, Vector2.zero, Vector2.one);
+            UiTheme.StyleButton(button);
+            UiTheme.StyleText(Label(rect, label, Vector2.zero, Vector2.one));
             return button;
         }
     }

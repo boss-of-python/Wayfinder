@@ -93,6 +93,10 @@ namespace Wayfinder.Presentation
         static readonly int StarVisibilityId = Shader.PropertyToID("_WayfinderStarVisibility");
         static readonly int MieGlowId = Shader.PropertyToID("_WayfinderMieGlow");
         static readonly int ExposureId = Shader.PropertyToID("_WayfinderSkyExposure");
+        static readonly int FogZenithId = Shader.PropertyToID("_WayfinderFogZenithColor");
+        static readonly int FogHorizonId = Shader.PropertyToID("_WayfinderFogHorizonColor");
+        static readonly int FogSunId = Shader.PropertyToID("_WayfinderFogSunColor");
+        static readonly int FogSunDirectionId = Shader.PropertyToID("_WayfinderFogSunDirection");
 
         void Awake()
         {
@@ -221,6 +225,15 @@ namespace Wayfinder.Presentation
             Shader.SetGlobalFloat(StarVisibilityId, sky.StarVisibility);
             Shader.SetGlobalVector(SunDirectionId, new Vector4(
                 sky.SunDirection.X, sky.SunDirection.Y, sky.SunDirection.Z, sky.SunDirection.Y));
+
+            // Phase I5: aerial perspective. The height fog blends toward the horizon's own tone plus a warm
+            // forward-scatter term toward the sun, so a distant ridge is peach at dawn, blue-grey at noon and
+            // indigo at night instead of one flat grey wash.
+            Shader.SetGlobalColor(FogZenithId, ToColor(sky.ZenithColor));
+            Shader.SetGlobalColor(FogHorizonId, ToColor(sky.HorizonColor));
+            Shader.SetGlobalColor(FogSunId, ToColor(sky.SunDiscColor));
+            Shader.SetGlobalVector(FogSunDirectionId, new Vector4(
+                sky.SunDirection.X, sky.SunDirection.Y, sky.SunDirection.Z, 0f));
 
             RefreshEnvironmentIfDue(sky, deltaSeconds);
         }

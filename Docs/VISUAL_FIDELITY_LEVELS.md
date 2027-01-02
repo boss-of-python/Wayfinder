@@ -287,3 +287,30 @@ then `python3 Tools/Validation/rgba_to_png.py <dir> --scale 2`
   editor run happened in this batch, so **no LEVEL screenshot, frame rate,
   or on-device visual claim exists yet** (KI-050). The first editor session
   should run the evidence protocol above and attach the pair.
+
+## Phase I5 + J1 additions (2026-12-27) — the shader contract at LEVEL 3+ and 5+
+
+Every global below is written from exactly one place and read by exactly one shader; none of them exists below
+the LEVEL named, and all of them are skipped on `BatteryLow`.
+
+| Global | Written by | Read by | LEVEL |
+|---|---|---|---|
+| `_WayfinderGroundMacro` | `VisualFidelityDriver.ApplyWind` | `Wayfinder/GroundLit` (anti-tiling macro noise) | 3+ |
+| `_WayfinderRockColor` | `VisualFidelityDriver.ApplyWind` (from biome) | `Wayfinder/GroundLit` (slope→granite blend, `normalY` 0.72→0.55) | 3+ |
+| `_WayfinderCloudShadow`, `_WayfinderCloudShadowOffset` | `DynamicClimateView.Publish` | `Wayfinder/GroundLit` (sun term only — never the sky) | 5+ |
+| `_WayfinderWindVec` | `DynamicClimateView.Publish` / `ApplyWind` fallback | `Wayfinder/InstancedLit` (world-space sway, xy dir·speed, z gust, w sway/m) | 3+ |
+| `_WayfinderFoliageBacklit`, `_WayfinderFoliageGlowColor` | `VisualFidelityDriver.ApplyWind` | `Wayfinder/InstancedLit` (foliage rim only; bark/rock/coat stay matte) | 5+ |
+| `_WayfinderFogZenithColor`, `HorizonColor`, `SunColor`, `SunDirection` | `AtmosphericSkyView` | `WayfinderHeightFog.hlsl` → `WayfinderFogColorAt()` (Rayleigh aerial perspective) | 3+ |
+| `_WayfinderSkyZenith` | `WaterSurfaceView` | `Wayfinder/Water` (Schlick Fresnel, F0 0.02, three-ring wake) | 5+ |
+| *(fish splash rings)* | `WildlifeEcosystemView` draws them as instanced transparent quads, not shader globals | — | 5+ |
+
+**Legacy path preserved.** The LEVEL 2–4 instanced shader path keeps its vertex-colour `any(input.color.rgb)` guard and
+its object-space wind; the world-space sway and the backlit rim only compile into the LEVEL 5+ branch, so a LEVEL 0/1
+frame is byte-for-byte the frame it was before this pass.
+
+**Other gates added this pass.** Roadside props (marker posts, cairns, deadwood) start at LEVEL 3, 34 m apart on a phone
+and 22 m on a desktop, 9–15 m off the centreline and never inside the 8 m corridor. Biome thinning of the grove
+(wetlands 0.85, highlands 0.72 with 1.6× boulders, city 0.35) is density only, never geometry. Exhaust condensation
+needs both LEVEL 5+ and a climate temperature below **5 °C**; headlight beam scatter needs LEVEL 7+ and wet or misty
+air. Wildlife weather harmony is allowed to *reduce* the flock to 35 % in a storm but never to zero — only fireflies
+go to zero, and only when the rain is above 0.35 or the wind above 7.5 m/s.

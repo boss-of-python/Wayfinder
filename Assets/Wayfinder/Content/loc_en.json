@@ -261,5 +261,6 @@
   "hud.drawer.journal": "Journal",
   "hud.drawer.map": "Map",
   "hud.drawer.settings": "Settings",
-  "hud.drawer.pause": "Pause"
+  "hud.drawer.pause": "Pause",
+  "hud.hints.desktop": "WASD drive · Space handbrake · C camera · M map · Esc pause"
 }

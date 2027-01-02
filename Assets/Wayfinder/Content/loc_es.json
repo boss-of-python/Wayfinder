@@ -261,5 +261,6 @@
   "hud.drawer.journal": "Diario",
   "hud.drawer.map": "Mapa",
   "hud.drawer.settings": "Ajustes",
-  "hud.drawer.pause": "Pausa"
+  "hud.drawer.pause": "Pausa",
+  "hud.hints.desktop": "WASD para conducir · Espacio freno de mano · C cámara · M mapa · Esc pausa"
 }

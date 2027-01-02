@@ -144,15 +144,34 @@ namespace Wayfinder.Presentation
             return WorldHydrology.NearestBiome(position.x, position.z);
         }
 
+        static readonly int WindVecId = Shader.PropertyToID("_WayfinderWindVec");
+        static readonly int CloudShadowId = Shader.PropertyToID("_WayfinderCloudShadow");
+        static readonly int CloudShadowOffsetId = Shader.PropertyToID("_WayfinderCloudShadowOffset");
+
         /// <summary>Hands the snapshot to everything that reacts to weather. Never allocates.</summary>
         void Publish()
         {
             var snapshot = Snapshot;
 
+            // Phase I5: the cloud shade the terrain reads. The strength is authored by TerrainSurfaceRules (a
+            // clear sky casts none), and the offset is dragged across the world by the same wind the rain leans
+            // in — one SetGlobal each, no per-frame allocation.
+            Wayfinder.World.TerrainSurfaceRules.CloudShadowOffset(_seconds, snapshot.WindSpeedMps,
+                snapshot.WindDirectionRad, out float shadowX, out float shadowZ);
+            Shader.SetGlobalFloat(CloudShadowId,
+                Wayfinder.World.TerrainSurfaceRules.CloudShadowStrength(snapshot.CloudCover01,
+                    snapshot.PrecipitationIntensity01));
+            Shader.SetGlobalVector(CloudShadowOffsetId, new Vector4(shadowX, shadowZ, 0f, 0f));
+
             if (skyView != null) skyView.ApplyClimate(snapshot);
             if (weatherView != null)
                 weatherView.ApplyClimate(snapshot, Biome, freezeForCapture);
             if (waterView != null) waterView.ChopScale = 1f + 0.85f * Mathf.Clamp01(snapshot.WindSpeedMps / 12f);
+            // The foliage sway reads the climate's own wind, so a storm leans the trees in the same direction the
+            // rain is travelling. LEVEL < 5 leaves the driver's own calm vector in place.
+            Wayfinder.World.FoliageWindRules.WindPacked(snapshot.WindSpeedMps, snapshot.WindDirectionRad,
+                _seconds, out float windX, out float windY, out float windPhase, out float windSway);
+            Shader.SetGlobalVector(WindVecId, new Vector4(windX, windY, windPhase, windSway));
             if (wildlifeView != null) wildlifeView.activityScale = _birdActivity;
             if (ecosystemView != null) ecosystemView.weatherPaceScale = _animalPace;
             if (ambientAudio != null)

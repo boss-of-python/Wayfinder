@@ -2628,3 +2628,72 @@ model fetcher: type filter, licence refusal, LOD ladder, triangle cap, import-ma
 `release_readiness --write` then `--check` OK, `run_all_checks.py` **9 / 9 in 230.7 s**. Still no Moto G45, still no
 Windows x64 run: the HUD fade on real glass, the look of the groves and the material sheen, and the climate audio balance
 stay `Open (Owner / Device Gate)`.
+
+## 2026-12-27 (41) — Phases I5 + J1: ultra-realism shaders, a dressed verge, and a frosted-glass UI
+
+One pass over six workstreams, all of them gated the same way as everything before: LEVEL 0 and LEVEL 1 are
+pixel-identical by construction, the heavy effects start at LEVEL 3+ (macros, verges, wind) and LEVEL 5+ (scatter,
+condensation, ecosystem weather), and `BatteryLow` keeps every new view dark.
+
+**J1 — the model fetcher was fetching a schema that no longer exists (WS1).** `Fetch-CC0-Models` run `53263488774`
+died in step 4 because `Tools/Art/populate_polyhaven_models.py` insisted on a per-asset `"license"` string that the live
+`/assets?t=models` response does not carry: Poly Haven states CC0.0 **site-wide** (`https://polyhaven.com/license`) and
+the asset object simply has no licence field. The fetcher now treats a missing `"license"` as the site-wide promise,
+still refuses any licence string that is *present* and not CC0, records `licenseEvidence` (the site-wide URL) per
+manifest row, reads the real schema (`"type": 2` for models, `polycount` instead of a flat `tri_count`, per-LOD files
+nested under `gltf.<lod>.gltf` with their `.bin` companions listed in `include`), prefers a self-contained GLB and
+refuses an asset whose only option is a stripped `.gltf` — naming the `include` files it would have needed — rather than
+booking a broken manifest row. The workflow's compare-URL fallback is untouched, and `test_polyhaven_models.py` grew a
+`LiveApiSchemaTests` fixture set built from a captured live response: **21 / 21**.
+
+**The shaders (WS2).** `WayfinderGroundLit` gained anti-tiling macro variation (a two-octave value noise keyed by world
+position, ±hue and ±moisture), a slope→granite blend that starts at `normalY` 0.72 and is fully rock by 0.55, wetness
+that darkens soil far more than it darkens rock (stone is already dark), and a drifting `_WayfinderCloudShadow` that
+multiplies **only** the sun term, so a cloud crossing the valley does not dim the sky. `WayfinderInstancedLit` bends in
+world space from `_WayfinderWindVec` (xy = direction × speed, z = gust phase, w = sway per metre) with a height weight
+computed from the instance's own vertical extent, and adds a backlit rim on foliage only — bark, rock and the rig's
+clear-coat stay matte, and the legacy vertex-colour guard (`any(input.color.rgb)`) is preserved on the LEVEL 2–4 path.
+`WayfinderHeightFog.hlsl` now carries Rayleigh aerial perspective as four published globals (`_WayfinderFogZenithColor`,
+`HorizonColor`, `SunColor`, `SunDirection`) and `WayfinderFogColorAt()`, so the fog reddens toward a low sun instead of
+tinting the whole scene grey. `WayfinderWater` gained Schlick Fresnel (**F0 0.02**) reflecting the published sky zenith
+and horizon, a third fine chop train, and a three-ring wake. Publishers: `DynamicClimateView` (cloud shadow, its drift
+offset, wind vector), `VisualFidelityDriver.ApplyWind` (macro noise, rock tone, backlit weight, wind fallback) plus a new
+`UpdateBeamScatter()`, `AtmosphericSkyView` (fog colours from the same sky it draws — the two can no longer disagree) and
+`WaterSurfaceView` (sky zenith). Every new global is written from one place and read by one shader.
+
+**The rig (WS3).** `VehicleGroundShadow` is now aligned to the ground normal (`LookRotation(up, forward)`) at 0.62
+alpha, so the contact patch lies on a slope instead of floating. `VehicleEffectsRules` reads the climate temperature:
+below **5 °C** the exhaust condenses (`IsCondensing`, `CondensationWeight` ramping in over the first 3 °C) and
+`VolumetricConeView` scales its cone by `BeamScatterGain` — the headlight beam gets brighter in rain, snow and mist,
+which is what actually happens to light in a downpour. The level gates are unchanged: condensation at LEVEL 5+, scatter
+at LEVEL 7+.
+
+**The verge (WS4).** `World/RoadsidePropRules` (new, engine-free) plants marker posts, cairns and mossy deadwood at
+LEVEL 3+: one prop every **34 m** on a phone and **22 m** on a desktop, **9–15 m** off the centreline (outside the 8 m
+corridor, inside the verge), sunk **0.15–0.30 m**, tinted ±8 %, deterministic from the canonical seed, and never on a
+reserved pad. Kind is decided by biome — a highland pass is cairn country, a city verge is marked, not stacked with
+stones. `ForestSceneryView` draws the plan as three extra instanced batches and adds no collider, so the story cannot
+change how the rig drives. `ForestGrovePlanner.Plan` takes an optional biome and thins the authored grove by it —
+forest 1.0, wetlands 0.85, highlands 0.72 with **1.6×** boulders, city 0.35 — defaulting to the forest so every old
+caller plants exactly what it planted before. `WildlifeFlock` gained weather harmony: `ShelterScale` empties the sky
+gradually in rain or gale (floor 0.35, never zero) and fireflies are simply not out above 0.35 precipitation or 7.5 m/s,
+so a thunderstorm can no longer be full of glowing insects. `WildlifeView` applies it every frame from the same
+`ClimateNow` snapshot the rain reads (the herd in `WildlifeEcosystemView` keeps its Phase I4 response — it slows and
+keeps to cover rather than disappearing).
+
+**The UI (WS5).** `Presentation/UiThemeRules` (new, engine-free) is the design system: one panel (`rgba(15,19,24,0.78)`,
+0.92 for a modal), one accent (**#E6A23C**), sage for good, clay for caution, **180 ms** for every transition, a 96 %
+press with a 1.35× fill lift, 48 dp touch targets and one desktop hint line. `UiTheme` is the Unity face; `PrototypeUi`
+now builds frosted cards with a hairline, `TitleFlowHost` mounts the title and the three save slots on them, every
+overlay (pause, map, garage, journal, settings, tutorial, summary) is one frosted sheet, and the compass ribbon speaks
+the same palette — the objective is the one amber mark, a lit relay is sage. `TouchHoldButton` and `VirtualWheelSteerPad`
+fade their own feedback over the same beat and restore on the same frame the finger lifts (never a latched look).
+Desktop builds hide the thumb pads, as before, and now fill the vacated band with a quiet `hud.hints.desktop` line
+(`WASD drive · Space handbrake · C camera · M map · Esc pause`) that hides on a pause or a modal. Contrast is measured,
+not eyeballed: ink **16.0:1**, accent **8.7:1**, sage **8.2:1**, clay **5.4:1** against the composited panel.
+
+**Verification.** Headless **847 / 847** (45 new: 7 roadside, 5 biome audit, 5 ecosystem weather, 8 terrain surface,
+7 foliage wind, 13 theme), `test_polyhaven_models.py` **21 / 21**, `unity_type_check` OK, `monobehaviour_lifecycle_check`
+OK, `validate_content` 0 / 0, `release_readiness` OK, `run_all_checks.py` 9 / 9. Nothing on this list has been seen on a
+Moto G45 or the i5 laptop: the macro noise, the backlit foliage, the beam scatter in rain, the verge props and the
+contrast of the frosted panels on real glass all stay `Open (Owner / Device Gate)`.

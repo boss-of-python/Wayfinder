@@ -137,6 +137,38 @@ namespace Wayfinder.World
         public const float ShrubRingFraction = 0.55f;
 
         /// <summary>Density multiplier at a LEVEL on a platform, with the LEVEL gate applied.</summary>
+        /// <summary>How much of the authored grove a wetland carries: wet ground grows fast, but thinly.</summary>
+        public const float WetlandsDensityScale = 0.85f;
+        /// <summary>A highland pass is rock and scree with trees in the gullies — thinner, and more boulders.</summary>
+        public const float HighlandsDensityScale = 0.72f;
+        /// <summary>A city keeps street trees; it is not a wood.</summary>
+        public const float CityDensityScale = 0.35f;
+        /// <summary>Highlands carry this many times the authored boulders (a scree field, not a lawn).</summary>
+        public const float HighlandsBoulderBias = 1.6f;
+        /// <summary>Wetlands carry fewer boulders: silt and reeds, not rock.</summary>
+        public const float WetlandsBoulderBias = 0.6f;
+
+        /// <summary>
+        /// Phase I5 biome density audit: the same grove plan, told what region it is planting. A forest is the
+        /// authored count; every other biome is a fraction of it, so turning a corner into the highlands thins the
+        /// canopy instead of looking like the forest was copy-pasted onto a mountain.
+        /// </summary>
+        public static float BiomeDensityScale(WorldBiome biome)
+        {
+            if (biome == WorldBiome.Highlands) return HighlandsDensityScale;
+            if (biome == WorldBiome.Wetlands) return WetlandsDensityScale;
+            if (biome == WorldBiome.City) return CityDensityScale;
+            return 1f;
+        }
+
+        /// <summary>The boulder multiplier for a biome (rock in the hills, silt in the marsh).</summary>
+        public static float BiomeBoulderBias(WorldBiome biome)
+        {
+            if (biome == WorldBiome.Highlands) return HighlandsBoulderBias;
+            if (biome == WorldBiome.Wetlands) return WetlandsBoulderBias;
+            return 1f;
+        }
+
         public static float DensityMultiplier(int level, bool desktop)
         {
             if (level < MinimumLevel) return 1f;
@@ -259,12 +291,16 @@ namespace Wayfinder.World
             IReadOnlyList<GroveKeepout> keepouts = null,
             Func<float, float, float> sampleHeightY = null,
             Func<float, float, float> sampleSlopeDegrees = null,
-            int groveCount = 12)
+            int groveCount = 12,
+            WorldBiome biome = WorldBiome.Forest)
         {
             var plan = new List<ForestInstance>(Math.Max(1, groveCount) * 16);
             if (maxX - minX < 24f || maxZ - minZ < 24f || groveCount <= 0) return plan;
 
-            float density = ForestDensityRules.DensityMultiplier(level, desktop);
+            // Phase I5: the biome thins the authored grove, and in the hills it trades trees for boulders.
+            float density = ForestDensityRules.DensityMultiplier(level, desktop)
+                            * ForestDensityRules.BiomeDensityScale(biome);
+            float boulderBias = ForestDensityRules.BiomeBoulderBias(biome);
             float margin = 12f;
             ulong groveSeed = seed ^ 0x47524F56UL;   // "GROV"
 
@@ -283,7 +319,7 @@ namespace Wayfinder.World
                 int shrubs = Math.Max(1, (int)Math.Round(ForestDensityRules.BaseGroveSize * density * 0.55f));
                 int ground = Math.Max(2, (int)Math.Round(ForestDensityRules.BaseGroveSize * density * 0.90f));
                 int logs = 1 + (int)Math.Round(density * 0.5f);
-                int boulders = 1 + (int)Math.Round(density * 0.35f);
+                int boulders = Math.Max(1, (int)Math.Round(density * 0.35f * boulderBias));
 
                 AddLayer(ForestLayer.Canopy, canopy, 0f, radius * ForestDensityRules.ShrubRingFraction);
                 AddLayer(ForestLayer.Sapling, saplings, radius * ForestDensityRules.ShrubRingFraction, radius);

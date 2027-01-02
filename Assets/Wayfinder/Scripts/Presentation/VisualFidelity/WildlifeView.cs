@@ -306,6 +306,11 @@ namespace Wayfinder.Presentation
                 }
             }
 
+            // Phase I5: ecosystem-climate harmony. The flock follows the weather the driver already publishes, so a
+            // squall empties the sky as it arrives, and fireflies only glow on a calm, humid night.
+            var climate = driver != null ? driver.ClimateNow : null;
+            _flock.ApplyWeather(climate.HasValue ? climate.Value.PrecipitationIntensity01 : 0f,
+                climate.HasValue ? climate.Value.WindSpeedMps : 0f);
             _flock.Step(freezeForCapture ? 0f : dt, centre.x, centre.z, _hornRequested);
             _hornRequested = false;
         }

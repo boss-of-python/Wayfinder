@@ -56,6 +56,17 @@ namespace Wayfinder.Presentation
         Vector4[][] _groveMidTint;
         Vector4[][] _groveGroundTint;
         int _groveInstances;
+        Matrix4x4[][] _roadsidePosts;
+        Matrix4x4[][] _roadsideCairns;
+        Matrix4x4[][] _roadsideDeadwood;
+        Vector4[][] _roadsidePostTint;
+        Vector4[][] _roadsideCairnTint;
+        Vector4[][] _roadsideDeadwoodTint;
+        int _roadsideInstances;
+        /// <summary>Phase I5: shoulder detail (marker posts, cairns, deadwood) is drawn only at LEVEL 3+.</summary>
+        public bool drawRoadsideProps = true;
+        /// <summary>Instances the roadside dressing contributed (0 below LEVEL 3).</summary>
+        public int RoadsideInstanceCount => _roadsideInstances;
         bool _warnedGroveInstancing;
         /// <summary>True when the captain's platform split actually gave us groves at this LEVEL.</summary>
         public bool GrovesActive => _groveInstances > 0;
@@ -135,6 +146,7 @@ namespace Wayfinder.Presentation
             _groundDetail = Batch(detailMatrices);
             _treeline = Batch(treelineMatrices);
             BuildGroves(routes, keepouts);
+            BuildRoadsideProps(routes, keepouts);
 
             var catalog = StreamingMeshRuntime.LoadDefaultCatalog();
             _pineMesh = StreamingMeshRuntime.LoadMeshById("env.tree.forest_pine", catalog);
@@ -173,7 +185,8 @@ namespace Wayfinder.Presentation
             var plan = ForestGrovePlanner.Plan(areaMin.x, areaMin.y, areaMax.x, areaMax.y, seed, level,
                 PlatformRealismProfile.Current == BuildPlatformProfile.DesktopLaptop, clear, pads,
                 sampleGroundHeight ? (System.Func<float, float, float>)GroundHeightAt : null,
-                sampleSlopeDegrees: null, groveCount: groveCount);
+                sampleSlopeDegrees: null, groveCount: groveCount,
+                biome: driver != null ? driver.CurrentBiome : WorldBiome.Forest);
 
             var canopy = new List<Matrix4x4>(plan.Count);
             var mid = new List<Matrix4x4>(plan.Count);
@@ -221,6 +234,89 @@ namespace Wayfinder.Presentation
             _groveMidTint = BatchTints(midTint);
             _groveGroundTint = BatchTints(groundTint);
             _groveInstances = canopy.Count + mid.Count + ground.Count;
+        }
+
+        /// <summary>
+        /// Phase I5: the roadside story. <see cref="RoadsidePropRules"/> decides where the marker posts, cairns and
+        /// mossy deadwood go (9–15 m off the centreline, so the 8 m corridor stays clear; 0.15–0.30 m sunk; ±8 %
+        /// tints); this method turns the plan into three instanced batches. Nothing here adds a collider, so a verge
+        /// full of timber cannot change how the rig drives over it.
+        /// </summary>
+        void BuildRoadsideProps(List<ForestSceneryRoute> routes, List<ForestSceneryKeepout> keepouts)
+        {
+            _roadsideInstances = 0;
+            if (!drawRoadsideProps) return;
+            int level = driver != null ? driver.EffectiveLevel : VisualFidelity.MinLevel;
+            if (level < RoadsidePropRules.MinimumLevel) return;
+
+            var clear = new List<GroveClearRoute>(routes.Count);
+            for (int i = 0; i < routes.Count; i++)
+            {
+                var route = routes[i];
+                clear.Add(new GroveClearRoute(route.StartX, route.StartZ, route.EndX, route.EndZ,
+                    Mathf.Max(ForestDensityRules.RoadClearanceMeters, route.ClearanceMeters)));
+            }
+            var pads = new List<GroveKeepout>(keepouts.Count);
+            for (int i = 0; i < keepouts.Count; i++)
+                pads.Add(new GroveKeepout(keepouts[i].X, keepouts[i].Z, keepouts[i].RadiusMeters));
+
+            var biome = driver != null ? driver.CurrentBiome : World.WorldBiome.Forest;
+            var plan = RoadsidePropRules.Plan(clear, pads, biome,
+                PlatformRealismProfile.Current == BuildPlatformProfile.DesktopLaptop, seed, level);
+            if (plan.Count == 0) return;
+
+            var posts = new List<Matrix4x4>(plan.Count);
+            var cairns = new List<Matrix4x4>(plan.Count);
+            var deadwood = new List<Matrix4x4>(plan.Count);
+            var postTint = new List<Vector4>(plan.Count);
+            var cairnTint = new List<Vector4>(plan.Count);
+            var deadwoodTint = new List<Vector4>(plan.Count);
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var prop = plan[i];
+                float y = sampleGroundHeight ? GroundHeightAt(prop.X, prop.Z) : 0f;
+                var tint = new Vector4(prop.TintR, prop.TintG, prop.TintB, 1f);
+                switch (prop.Kind)
+                {
+                    case RoadsidePropKind.TrailPost:
+                    {
+                        // A weathered post: 2 m of 18 cm timber standing in the verge, leaning a few degrees.
+                        var rotation = Quaternion.Euler(prop.Scale * 2.1f, prop.YawDegrees, prop.Scale * 1.4f);
+                        var position = new Vector3(prop.X, y + 1.0f - prop.SinkMeters, prop.Z);
+                        posts.Add(Matrix4x4.TRS(position, rotation,
+                            new Vector3(0.18f * prop.Scale, 2.0f * prop.Scale, 0.18f * prop.Scale)));
+                        postTint.Add(tint);
+                        break;
+                    }
+                    case RoadsidePropKind.Cairn:
+                    {
+                        var rotation = Quaternion.Euler(0f, prop.YawDegrees, 0f);
+                        var position = new Vector3(prop.X, y + 0.30f - prop.SinkMeters, prop.Z);
+                        cairns.Add(Matrix4x4.TRS(position, rotation,
+                            new Vector3(0.75f * prop.Scale, 0.62f * prop.Scale, 0.75f * prop.Scale)));
+                        cairnTint.Add(tint);
+                        break;
+                    }
+                    default:
+                    {
+                        // Deadwood lies where it fell, half off the verge, tipped over on its side.
+                        var rotation = Quaternion.Euler(90f, prop.YawDegrees, 0f);
+                        var position = new Vector3(prop.X, y + 0.22f * prop.Scale - prop.SinkMeters, prop.Z);
+                        deadwood.Add(Matrix4x4.TRS(position, rotation,
+                            new Vector3(0.26f * prop.Scale, 3.0f * prop.Scale, 0.26f * prop.Scale)));
+                        deadwoodTint.Add(tint);
+                        break;
+                    }
+                }
+            }
+
+            _roadsidePosts = Batch(posts);
+            _roadsideCairns = Batch(cairns);
+            _roadsideDeadwood = Batch(deadwood);
+            _roadsidePostTint = BatchTints(postTint);
+            _roadsideCairnTint = BatchTints(cairnTint);
+            _roadsideDeadwoodTint = BatchTints(deadwoodTint);
+            _roadsideInstances = posts.Count + cairns.Count + deadwood.Count;
         }
 
         static Vector4[][] BatchTints(List<Vector4> tints)
@@ -284,6 +380,13 @@ namespace Wayfinder.Presentation
             DrawTinted(_pineMesh, groveMat, _groveCanopy, _groveCanopyTint, camera, InstanceLayer.Grove);
             DrawTinted(_logMesh, groveMat, _groveMid, _groveMidTint, camera, InstanceLayer.Grove);
             DrawTinted(_logMesh, groveMat, _groveGround, _groveGroundTint, camera, InstanceLayer.Grove);
+
+            // Phase I5: the roadside verges. Same material and tint path as the groves, three extra draws at most.
+            var roadsideMat = groundDetailMaterial != null ? groundDetailMaterial : groveMat;
+            DrawTinted(_logMesh, roadsideMat, _roadsidePosts, _roadsidePostTint, camera, InstanceLayer.Grove);
+            DrawTinted(_boulderMesh, boulderMaterial != null ? boulderMaterial : roadsideMat, _roadsideCairns,
+                _roadsideCairnTint, camera, InstanceLayer.Grove);
+            DrawTinted(_logMesh, roadsideMat, _roadsideDeadwood, _roadsideDeadwoodTint, camera, InstanceLayer.Grove);
         }
 
         enum InstanceLayer { Pine, Boulder, GroundDetail, Treeline, Grove }

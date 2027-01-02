@@ -74,6 +74,16 @@ Shader "Wayfinder/InstancedLit"
         float _WayfinderWindStrength;
         float _WayfinderWindTime;
 
+        // Phase I5: the same wind, expressed as the climate knows it. xy = direction × speed (m/s), z = flutter
+        // phase (radians, gust envelope folded in), w = sway per metre of height. Published by
+        // VisualFidelityDriver from FoliageWindRules.WindPacked; all zero at LEVEL 0-2.
+        float4 _WayfinderWindVec;
+        // Warm rim a canopy carries when the sun is low and behind it (FoliageWindRules.BacklitWeight).
+        float _WayfinderFoliageBacklit;
+        float4 _WayfinderFoliageGlowColor;
+        // Published by AtmosphericSkyView; the backlit rim needs to know where the sun is.
+        float4 _WayfinderSunDirection;
+
         struct Attributes
         {
             float4 positionOS : POSITION;
@@ -106,16 +116,33 @@ Shader "Wayfinder/InstancedLit"
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
             float3 positionOS = input.positionOS.xyz;
-            if (_WayfinderWindStrength > 0.0001)
+            float3 positionWS = TransformObjectToWorld(positionOS);
+
+            // Phase I5 wind: height-weighted, in world space, along the climate's own wind direction. The base of
+            // a trunk (y <= 0) never moves, which is what keeps a swaying canopy planted in the ground.
+            float swayPerMeter = _WayfinderWindVec.w;
+            if (swayPerMeter <= 0.0001)
+                swayPerMeter = _WayfinderWindStrength * 0.045;   // legacy LEVEL 2-4 path, unchanged
+            if (swayPerMeter > 0.0001)
             {
-                // Height above the object's origin, so a base vertex never leaves the ground.
-                float sway = max(0.0, positionOS.y) * _WayfinderWindStrength;
-                float phase = _WayfinderWindTime + positionOS.x * 0.35 + positionOS.z * 0.27;
-                positionOS.x += sin(phase) * sway * 0.06;
-                positionOS.z += cos(phase * 0.83) * sway * 0.045;
+                float sway = max(0.0, positionOS.y) * swayPerMeter;
+                float phase = _WayfinderWindVec.z > 0.0
+                    ? _WayfinderWindVec.z + positionWS.x * 0.35 + positionWS.z * 0.27
+                    : _WayfinderWindTime + positionOS.x * 0.35 + positionOS.z * 0.27;
+                float2 windDir = _WayfinderWindVec.x * _WayfinderWindVec.x + _WayfinderWindVec.y * _WayfinderWindVec.y
+                    > 0.0001 ? normalize(_WayfinderWindVec.xy) : float2(0.83, 0.55);
+                // Two frequencies: a slow lean plus a faster flutter, so a gust reads as a gust and not a metronome.
+                float bend = sin(phase) + 0.45 * sin(phase * 1.73 + 1.1) + 0.18 * sin(phase * 3.11 + 2.7);
+                float3 offset = float3(windDir.x, 0.0, windDir.y) * (sway * bend);
+                // A little vertical squash as the crown leans, so it bends rather than shears.
+                offset.y = -abs(bend) * sway * 0.18;
+                positionWS += offset;
             }
 
-            VertexPositionInputs positions = GetVertexPositionInputs(positionOS);
+            VertexPositionInputs positions;
+            positions.positionWS = positionWS;
+            positions.positionCS = TransformWorldToHClip(positionWS);
+            positions.positionVS = TransformWorldToView(positionWS);
             VertexNormalInputs normals = GetVertexNormalInputs(input.normalOS, input.tangentOS);
 
             output.positionCS = positions.positionCS;
@@ -168,6 +195,23 @@ Shader "Wayfinder/InstancedLit"
 
             half3 specular = lerp(half3(0.04, 0.04, 0.04), albedo.rgb, _Metallic);
             half3 color = albedo.rgb * (lighting + ambient) + specular * lighting * _Smoothness;
+
+            // Phase I5: backlit foliage. When the sun is low and behind the canopy, a little of its light comes
+            // *through* the leaves instead of bouncing off them — the warm rim that makes a pine at golden hour
+            // read as needles rather than a cone. _WayfinderFoliageBacklit is the authored weight
+            // (FoliageWindRules.BacklitWeight) and is exactly zero with the sun high, in front, or down.
+            if (_WayfinderFoliageBacklit > 0.001)
+            {
+                float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - input.positionWS);
+                float3 sunDir = normalize(_WayfinderSunDirection.xyz + float3(0.0, 1e-4, 0.0));
+                // Only faces turned away from the viewer transmit, which is what a thin leaf does.
+                float through = saturate(dot(-viewDir, sunDir));
+                float rim = pow(saturate(dot(viewDir, -sunDir)), 2.0) * through;
+                half3 glow = _WayfinderFoliageGlowColor.a > 0.001
+                    ? _WayfinderFoliageGlowColor.rgb
+                    : half3(1.0, 0.72, 0.38);
+                color += albedo.rgb * glow * (rim * _WayfinderFoliageBacklit);
+            }
             #ifdef _EMISSION
                 // HDR emissive (prompt 7: windows ~2, lamps ~10, tail lights ~6).
                 // Tinted per instance so a lit window is not a flat white block.

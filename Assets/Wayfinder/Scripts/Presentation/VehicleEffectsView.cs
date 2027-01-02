@@ -191,6 +191,17 @@ namespace Wayfinder.Presentation
             float speed = controller != null ? Mathf.Abs(controller.SpeedKph) : 0f;
             var sky = driver != null ? driver.CurrentSky : null;
             bool cold = sky != null && (sky.Weather == WeatherState.Snow || sky.Biome == World.WorldBiome.Highlands);
+            // Phase I5: the living climate knows the air temperature, so condensation follows it exactly instead
+            // of switching on at a biome boundary.
+            float temperature = 0f;
+            bool hasTemperature = false;
+            var climate = driver != null ? driver.ClimateNow : null;
+            if (climate.HasValue)
+            {
+                temperature = climate.Value.TemperatureCelsius;
+                hasTemperature = true;
+                cold = VehicleEffectsRules.IsCondensing(temperature, true, cold);
+            }
             return new ExhaustInput
             {
                 Throttle = throttle,
@@ -199,6 +210,8 @@ namespace Wayfinder.Presentation
                 SpeedKph = speed,
                 EngineOn = controller == null || controller.EngineOn,
                 ColdClimate = cold,
+                TemperatureCelsius = temperature,
+                HasTemperature = hasTemperature,
                 TimeSeconds = _time
             };
         }
