@@ -287,6 +287,17 @@ namespace Wayfinder.Presentation
         /// <summary>Wildlife cap at <paramref name="level"/>; the biome's own count still decides the real number.</summary>
         public static int WildlifeCap(int level) => Applied(level).MaxWildlife;
 
+        /// <summary>
+        /// Land-animal cap at <paramref name="level"/> (Phase I3): 0 below LEVEL 5, 8 on a phone, 16 on a desktop,
+        /// so the ecosystem doubles with the rest of the platform split without touching gameplay.
+        /// </summary>
+        public static int LandAnimalCap(int level) =>
+            World.WildlifeEcosystemRules.LandAnimalCap(Applied(level).Level, Current == BuildPlatformProfile.DesktopLaptop);
+
+        /// <summary>Fish-school cap at <paramref name="level"/> (Phase I3): 0 below LEVEL 5, 14 mobile, 28 desktop.</summary>
+        public static int FishSchoolCap(int level) =>
+            World.WildlifeEcosystemRules.FishCap(Applied(level).Level, Current == BuildPlatformProfile.DesktopLaptop);
+
         /// <summary>Exhaust-puff cap at <paramref name="level"/>.</summary>
         public static int ExhaustCap(int level) => Applied(level).MaxExhaustPuffs;
 

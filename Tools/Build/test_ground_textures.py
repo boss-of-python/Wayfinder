@@ -267,12 +267,26 @@ class TextureFetchHelperTests(unittest.TestCase):
             handle.write(b"tampered")
         self.assertTrue(fetcher.verify("mud_wetland_albedo", entry, destination, manifest))
 
-    def test_the_repository_source_list_is_empty_and_g_honest(self):
-        self.assertEqual([], fetcher.load_sources(), "no CC0 pack may be claimed before it is downloaded")
+    def test_the_repository_source_list_is_honest_about_what_it_pins(self):
+        """The list is either empty or fully pinned — never a half-claim.
+
+        It shipped empty until Phase M5's one-tap fetch ran for real (run 53243147966 fixed, then PR #88 merged the
+        verified set). What has to hold either way: every entry is a CC0 1.0 file at an https URL, carries a
+        64-character SHA-256 of a byte stream somebody actually downloaded, names a real ground slot, and the
+        manifest on disk agrees with it.
+        """
+        entries = fetcher.load_sources()
         with open(fetcher.SOURCES, "r", encoding="utf-8") as handle:
             data = json.load(handle)
         self.assertIn("_schema", data)
-        self.assertEqual([], data["entries"])
+        self.assertEqual(entries, data["entries"])
+        known_slots = set(gate.known_slots(gate.ground_material_ids()))
+        for entry in entries:
+            fetcher.validate(entry)                 # licence, URL scheme, extension, hash shape
+            self.assertIn(entry["slot"], known_slots, entry["slot"] + " is not a ground slot")
+            self.assertTrue(entry["url"].startswith("https://"), entry["url"])
+            self.assertEqual("CC0 1.0", entry["license"])
+            self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
 
     def test_the_gate_suite_runs_the_texture_check(self):
         with open(os.path.join(ROOT, "Tools", "Build", "run_all_checks.py"), "r", encoding="utf-8") as handle:
@@ -432,11 +446,14 @@ class PolyHavenPlannerTests(unittest.TestCase):
         for entry in data["entries"]:
             fetcher.validate(entry)
 
-    def test_unpopulated_slots_stay_honest(self):
-        # The shipped list is still empty: nothing claims a texture that was never downloaded.
+    def test_the_planner_writes_the_shape_the_fetcher_reads(self):
+        # Whatever the shipped list now contains (empty, or the verified set PR #88 merged), every entry in it must
+        # pass the fetcher's own validator — the planner is not allowed to write a claim the fetch step would refuse.
         with open(populate.SOURCES, "r", encoding="utf-8") as handle:
             shipped = json.load(handle)
-        self.assertEqual([], shipped.get("entries", []))
+        for entry in shipped.get("entries", []):
+            fetcher.validate(entry)
+            self.assertEqual("CC0 1.0", entry["license"])
 
 
 # ------------------------------------------------------------------------- the live api.polyhaven.com schema

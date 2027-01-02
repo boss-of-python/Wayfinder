@@ -147,13 +147,36 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void TheResourcesFolderShipsAReadmeAndNothingElse()
+        public void EveryShippedGroundMapIsAVerifiedCc0File()
         {
+            // Until Phase M5 the folder was README-only and this test asserted that. The verified 1K CC0 set now
+            // ships (PR #88, fetched by Tools/Art/populate_polyhaven_1k.py), so the rule it protects moved: every
+            // file here must be a real ground slot's map, and every one must have a manifest row that records the
+            // CC0 licence and a pinned SHA-256. `check_ground_textures.py` enforces the same thing plus pixels.
             string folder = Path.Combine(RepoRoot, "Assets", "Wayfinder", "Resources", "Textures", "Ground");
             Assert.IsTrue(Directory.Exists(folder), "Resources/Textures/Ground must exist");
             var files = Directory.GetFiles(folder);
-            Assert.AreEqual(1, files.Length, "only README.txt ships until a verified CC0 set is installed");
-            Assert.AreEqual("README.txt", Path.GetFileName(files[0]));
+            Assert.IsTrue(files.Length >= 1, "the folder must at least carry its README");
+
+            var slots = new HashSet<string>(GroundTextureRules.AllSlots);
+            string manifest = File.ReadAllText(Path.Combine(RepoRoot, "Docs", "ASSET_MANIFEST.csv"));
+            foreach (string file in files)
+            {
+                string name = Path.GetFileName(file);
+                if (name == "README.txt") continue;
+                string extension = Path.GetExtension(name).ToLowerInvariant();
+                Assert.Contains(extension, new[] { ".jpg", ".jpeg", ".png", ".tga" },
+                    name + " is not an image a ground slot can use");
+                string slot = Path.GetFileNameWithoutExtension(name);
+                Assert.IsTrue(slots.Contains(slot), name + " is not one of the ground slots");
+
+                string row = null;
+                foreach (string line in manifest.Split('\n'))
+                    if (line.StartsWith("tex." + slot + ",", System.StringComparison.Ordinal)) row = line;
+                Assert.IsNotNull(row, "no 'tex." + slot + "' row in Docs/ASSET_MANIFEST.csv");
+                StringAssert.Contains("CC0 1.0", row, slot + " is not recorded as CC0 1.0");
+                Assert.IsTrue(Regex.IsMatch(row, "[0-9a-f]{64}"), slot + " records no pinned SHA-256");
+            }
         }
     }
 }

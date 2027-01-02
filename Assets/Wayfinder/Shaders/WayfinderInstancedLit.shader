@@ -80,6 +80,9 @@ Shader "Wayfinder/InstancedLit"
             float3 normalOS   : NORMAL;
             float4 tangentOS  : TANGENT;
             float2 uv         : TEXCOORD0;
+            // Phase I3: per-vertex coat colours. A mesh with no colour channel reads as white here (the guard in
+            // the fragment says so), so every existing scatter batch is untouched by this.
+            half4 color       : COLOR;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -90,6 +93,7 @@ Shader "Wayfinder/InstancedLit"
             float3 positionWS : TEXCOORD1;
             float3 normalWS   : TEXCOORD2;
             float4 tangentWS  : TEXCOORD3;
+            half4 color       : TEXCOORD4;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -119,6 +123,7 @@ Shader "Wayfinder/InstancedLit"
             output.normalWS = normals.normalWS;
             output.tangentWS = float4(normals.tangentWS, input.tangentOS.w * GetOddNegativeScale());
             output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+            output.color = input.color;
             return output;
         }
 
@@ -133,6 +138,10 @@ Shader "Wayfinder/InstancedLit"
 
             half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
             albedo.rgb *= tintRgb;
+            // Per-vertex coat colour (I3 wildlife). `any(...)` guards meshes that carry no colour channel: an
+            // unset channel reads black on some backends, and black animals would be worse than flat ones.
+            half3 vertexTint = any(input.color.rgb) ? input.color.rgb : half3(1.0, 1.0, 1.0);
+            albedo.rgb *= vertexTint;
 
             half occlusion = lerp(1.0, SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, input.uv).r,
                 _OcclusionStrength);

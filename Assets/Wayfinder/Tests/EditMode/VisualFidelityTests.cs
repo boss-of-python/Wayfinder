@@ -594,11 +594,12 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void NoGroundTextureShipsUntilAVerifiedCc0SetExists_C2()
+        public void EveryGroundTextureThatShipsHasACc0ProvenanceRow_C2()
         {
-            // The folder is README-only on purpose: the nine ground slots are filled by the generated
-            // maps above, and check_ground_textures.py fails the build if anything lands here that is
-            // not a legal, correctly named, <=1024px CC0 file.
+            // The nine ground slots are filled by the generated maps above, and the LEVEL 2+ slots may now be
+            // filled by the verified 1K CC0 set (PR #88). What this pins is the rule that survived that change:
+            // a file may only sit in this folder if Docs/ASSET_MANIFEST.csv records it as CC0 1.0 with its
+            // source URL and a pinned hash — `check_ground_textures.py` fails the build otherwise.
             string folder = Path.GetFullPath(Path.Combine(CampaignTestKit.ContentDir, "..", "Resources", "Textures", "Ground"));
             Assert.IsTrue(Directory.Exists(folder), "missing " + folder);
             var images = Directory.GetFiles(folder)
@@ -606,8 +607,20 @@ namespace Wayfinder.Tests
                             || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
                             || f.EndsWith(".tga", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            Assert.IsEmpty(images,
-                "a ground texture was dropped in without a CC0 provenance row: " + string.Join(", ", images));
+            if (images.Length == 0) return;
+            string manifest = File.ReadAllText(Path.GetFullPath(Path.Combine(
+                CampaignTestKit.ContentDir, "..", "..", "..", "Docs", "ASSET_MANIFEST.csv")));
+            foreach (string image in images)
+            {
+                string slot = Path.GetFileNameWithoutExtension(image);
+                string row = null;
+                foreach (string line in manifest.Split('\n'))
+                    if (line.StartsWith("tex." + slot + ",", StringComparison.Ordinal)) row = line;
+                Assert.IsNotNull(row, Path.GetFileName(image) + " ships without a 'tex." + slot + "' provenance row");
+                StringAssert.Contains("CC0 1.0", row);
+                Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(row, "[0-9a-f]{64}"),
+                    Path.GetFileName(image) + " records no pinned SHA-256");
+            }
         }
 
         [Test]

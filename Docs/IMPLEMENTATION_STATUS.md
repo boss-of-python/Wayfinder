@@ -2480,3 +2480,90 @@ download URL") and none once the https URL is in the row.
 `run_all_checks.py` is 9/9 in 283.7 s with **0 errors, 0 warnings**; the Python suite is 282 / 282. No texture is
 claimed to exist yet: `Tools/Art/cc0_texture_sources.json` is still `"entries": []` until the workflow is
 dispatched again by its owner, and the LEVEL 0–1 baseline is untouched.
+
+## 2026-12-27 (38) — Phase I3: the world grew animals, fish, and birds that are not all the same bird
+
+Wayfinder's wildlife was 24 V-shaped birds and a drift of fireflies. It is now an ecosystem with three layers, all of
+it engine-free where it counts:
+
+**Land animals.** Six species, placed by biome — deer in the forest, ibex on highland rock, red foxes along treelines,
+coyotes in canyon washes, herons standing in 0.05–0.35 m of water, stray dogs on city outskirts. Nothing spawns within
+10 m of a road centreline, nothing stands on ground it could not stand on (a heron's water is the one exception, and it
+is authored), and every animal runs a four-state machine: `Grazing` → `Alert` at 36 m (turn and watch) → `Fleeing` at
+22 m or when the horn sounds within 48 m → `Trotting` home once it is more than 55 m away. The hop is driven by **stride
+phase**, so a running deer bounds instead of sliding, and fear ramps rather than snapping. Pools are 8 on a phone and
+16 on a desktop.
+
+**Fish.** Shoals exist only where `WorldHydrology.WaterDepthAt` says the water is at least 0.22 m deep — the Forest
+Creek Ford, the wetlands tidal channels, the sea-level bays — because a fish in dry grass is a bug, not decoration.
+They swim 0.10–0.28 m under the surface with a tail-beat phase, turn along the bank rather than beaching themselves,
+and when the vehicle's wake (above 0.05 strength, within 12 m) reaches them they dart, dive for 4.5 s, then regroup.
+14 mobile, 28 desktop.
+
+**Birds that differ.** The existing `WildlifeFlock` and `WildlifeKind` kept every value and signature; the view now
+draws one batch per species — hawks that mostly soar (glide bias 0.85 and a 1.55 silhouette scale), crows that beat
+hard, songbirds that never stop, waterfowl over the wetlands, pigeons in the city — so a thermal reads as a mixed flock
+instead of one bird repeated.
+
+**Presentation.** `WildlifeEcosystemView` builds every body once in `Awake` as a sculpted low-poly mesh — torso, four
+legs, neck, head, plus antlers, ears or a brush tail, or a heron's S-bend neck and long bill; fish get a fusiform body,
+forked tail and dorsal fin. One `Graphics.DrawMeshInstanced` call per species, `Wayfinder/InstancedLit` (pinned), feet
+on `NoiseField.BaseHeight`, hop arc and stride pitch on the transform, tail sway on the fish's roll. No colliders, no
+NavMesh, no skinned meshes, nothing allocated per frame, and everything destroyed in `OnDestroy`.
+
+**Two gates had to be told the truth first.** `main` at `4f278a9` was red: four tests still asserted "no ground texture
+ships yet", which the verified CC0 set (PR #88) had just falsified. They now assert the rule that survived — every file
+in `Resources/Textures/Ground` names a real ground slot and has a manifest row recording CC0 1.0 and a pinned SHA-256,
+in both the C# suite and the Python texture tests — instead of deletion, because provenance is the part that must not
+rot.
+
+**Verification.** Headless **732 / 732** (20 new tests in `WildlifeEcosystemTests`), Python **282 / 282**,
+`validate_content` **0 errors / 0 warnings**, `monobehaviour_lifecycle_check` OK, `unity_type_check` OK, and
+`run_all_checks.py` **9 / 9 in 231.1 s (0 errors, 0 warnings)**. Nothing here claims a device measurement: LEVEL 5+
+wildlife has never been seen running, so the look and the frame cost stay `Open (Owner / Device Gate)`.
+
+## 2026-12-27 (39) — Phase I3.1: the animals stop being boxes, and the herd reacts like a herd
+
+PR #89 shipped the ecosystem with a shape problem: a deer was a torso box, a head box and four leg boxes, and a bird
+was four vertices in a cross. At 30 m a box still reads as a box, and the whole point of L5 wildlife is that the world
+looks like somewhere things live. This pass rebuilds every silhouette, and fixes three behaviours that only show up in
+motion.
+
+**Sculpted, once.** `WildlifeEcosystemView` now has a small `MeshBuilder` (`AddLoft` for elliptical radii rings along a
+path, `AddTriangle`/`AddQuad` for panels) and per-species builders: a red deer (and the ibex it shares a body with) with
+a chest-to-haunch torso, tucked waist, arched neck, wedge head and slender snout, four legs with a knee bend, branched
+antlers with brow tines, lifted tail; a fox (and the coyote and stray dog) that is low, sleek and pointed, with upright
+triangular ears and a three-segment brush; a heron with a teardrop body, three-segment S-neck, dagger beak and stilt legs
+with an ankle joint; a five-ring fusiform fish with a swept dorsal, angled pectorals and a forked caudal. **Coat colours
+are per-vertex colours** — chestnut back into a cream belly and rump, dark hooves and muzzle, ivory antlers; the
+materials are pure white so the coat is the geometry's, and `Wayfinder/InstancedLit` multiplies `COLOR` in. That keeps
+the one-draw-call-per-species rule and the zero-allocation frame. A soft contact disc under every body and the dark
+under-belly gradient mean nothing floats.
+
+**Birds fly where they are going.** The 4-vertex cross is gone: a ~34-triangle bird with an octahedral torso, head and
+beak, flared tail fan and two cambered wing panels per side, wound per side. Each instance is aimed down the **tangent**
+of its orbit (`FlightYaw`), scaled by species, and rolled 12–24° into the turn (`FlightBank`) — never at the camera. A
+perched bird sits level with tucked wings (scale ×0.7); a startled one pitches nose-up as it climbs.
+
+**A herd is a ripple, not a chorus.** Every animal still seeds a 0.05–0.45 s `ReactionDelay`, but the delay now
+actually gates the transition, so one honk makes the nearest animal whip its head up first and the rest follow over
+about a third of a second. That exposed a real bug: the horn is a single frame of input, so with any delay at all an
+animal outside the flee radius reverted to grazing before it could act. A honk is now *remembered* for
+`StartleMemorySeconds` (1.2 s) — longer than the slowest reaction — which is also how a deer behaves. Grazing has an
+idle head-nod phase, alert animals hold a watching posture, and the hop arc and stride pitch ride the existing phase.
+
+**Splash rings.** `FishSchoolPool` keeps a ring buffer of eight `SplashRipple`s (X/Z, strength, age), written when a
+fish darts (strength 0.55–1.0) or breaks the surface at the top of a breach (0.35) and aged in `Step`. The view draws
+each as an expanding, fading ring on the water, so still water tells you something is down there before you see a fin.
+
+**One quiet cue.** `WildlifeSightingRules` (new, engine-free) owns the discovery chip: a species inside 32 m, at most
+once per species **per biome visit**, one 2 s chip at 0.72 alpha peaking in the middle. `WildlifeSightingLog` clears on
+a biome change, so a lap of the map is a second chance. `VerticalSliceDriver` renders it in one recycled `Text` that
+never takes input and never pauses anything. Labels are literal `Loc.Get("wildlife.sighting.*")` in **both** languages
+(8 keys, 233 total each side).
+
+**Verification.** Headless **740 / 740** (7 new tests: the stagger actually ripples, a dart leaves a ring that ages out,
+the cue fades in and out, once-per-visit, both languages, the lofted/vertex-colour build, the bird tangent and bank),
+`unity_type_check` OK, `monobehaviour_lifecycle_check` OK, `validate_content` 0 errors / 0 warnings, `run_all_checks.py`
+9 / 9. Nothing here claims a device measurement: LEVEL 5+ wildlife still has never been seen running at frame rate, so
+the look and the cost stay `Open (Owner / Device Gate)`.
