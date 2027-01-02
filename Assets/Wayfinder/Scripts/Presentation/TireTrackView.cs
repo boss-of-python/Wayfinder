@@ -32,23 +32,35 @@ namespace Wayfinder.Presentation
         readonly bool[] _primed = new bool[4];
 
         Mesh _mesh;
-        Material _material;
+        /// <summary>
+        /// One material per print class (mud, sand, snow, soil). Allocated in Awake rather than here: Unity forbids
+        /// engine objects in a component field initializer, and the lifetime gate is right to refuse an array of them.
+        /// </summary>
+        Material[] _materials;
         Matrix4x4[] _matrices = System.Array.Empty<Matrix4x4>();
         TireMark[] _marks = System.Array.Empty<TireMark>();
         bool _warned;
 
         public TireTrackBuffer Buffer => _buffer;
         public bool Drawing { get; private set; }
+        /// <summary>Draw calls the last frame needed: one per print class present (1 is the usual case).</summary>
+        public int Batches { get; private set; }
 
         void Awake()
         {
             if (driver == null) driver = FindFirstObjectByType<VisualFidelityDriver>();
             if (controller == null) controller = GetComponentInParent<VehicleController>();
             _mesh = VisualMeshFactory.UnitQuad();
-            BuildMaterial();
+            _materials = new Material[TireTrackRules.ClassCount];
+            BuildMaterials();
         }
 
-        void BuildMaterial()
+        /// <summary>
+        /// Builds one material per print class. A mud print is near-black and 78 % opaque, a snow print cold white
+        /// and half opaque, sand a pale scuff — the ground decides, and a frame draws only the classes it has marks
+        /// for (usually one, never more than four).
+        /// </summary>
+        void BuildMaterials()
         {
             var shader = Shader.Find(RuntimeShaderCatalog.UrpUnlit);
             if (shader == null) shader = Shader.Find(RuntimeShaderCatalog.SpritesDefault);
@@ -63,17 +75,23 @@ namespace Wayfinder.Presentation
                 return;
             }
 
-            var dirt = new Color(0.24f, 0.20f, 0.16f, 0.55f);
-            _material = new Material(shader) { name = "TireTracks (instance)" };
-            // Instancing must be on: DrawMeshInstanced warns (and does nothing) every frame otherwise.
-            _material.enableInstancing = true;
-            if (_material.HasProperty("_BaseColor")) _material.SetColor("_BaseColor", dirt);
-            if (_material.HasProperty("_Color")) _material.SetColor("_Color", dirt);
-            if (_material.HasProperty("_Surface")) _material.SetFloat("_Surface", 1f);
-            if (_material.HasProperty("_Blend")) _material.SetFloat("_Blend", 0f);
-            if (_material.HasProperty("_ZWrite")) _material.SetFloat("_ZWrite", 0f);
-            if (_material.HasProperty("_Cull")) _material.SetFloat("_Cull", 0f);
-            _material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            for (int i = 0; i < _materials.Length; i++)
+            {
+                var sample = TireTrackRules.SampleSurface((TrackClass)i);
+                TireTrackRules.TintFor(sample, out float r, out float g, out float b);
+                var colour = new Color(r, g, b, TireTrackRules.OpacityFor(sample));
+                var material = new Material(shader) { name = "TireTracks " + (TrackClass)i };
+                // Instancing must be on: DrawMeshInstanced warns (and does nothing) every frame otherwise.
+                material.enableInstancing = true;
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", colour);
+                if (material.HasProperty("_Color")) material.SetColor("_Color", colour);
+                if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+                if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+                if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+                if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+                material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                _materials[i] = material;
+            }
         }
 
         /// <summary>Called on every level or settings change. Reallocates only when the capacity really changes.</summary>
@@ -95,7 +113,7 @@ namespace Wayfinder.Presentation
 
         void Update()
         {
-            if (controller == null || _buffer.Capacity == 0 || _material == null) return;
+            if (controller == null || _buffer.Capacity == 0 || _materials == null || _materials[1] == null) return;
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
@@ -141,25 +159,43 @@ namespace Wayfinder.Presentation
                 return;
             }
 
-            for (int i = 0; i < count; i++)
+            // One batch per print class, so a mud trail and a snow trail can be different colours in the same
+            // frame. Typically there is one class in the buffer and this is a single draw call.
+            Batches = 0;
+            if (_materials == null)
             {
-                var mark = _marks[i];
-                _matrices[i] = Matrix4x4.TRS(
-                    new Vector3(mark.X, mark.Y, mark.Z),
-                    Quaternion.Euler(0f, mark.YawDegrees, 0f),
-                    new Vector3(mark.Width, 1f, mark.Length));
+                Drawing = false;
+                return;
             }
-
-            Graphics.DrawMeshInstanced(_mesh, 0, _material, _matrices, count);
+            for (int c = 1; c < _materials.Length; c++)
+            {
+                var material = _materials[c];
+                if (material == null) continue;
+                int batch = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    var mark = _marks[i];
+                    if ((int)mark.Class != c) continue;
+                    _matrices[batch++] = Matrix4x4.TRS(
+                        new Vector3(mark.X, mark.Y, mark.Z),
+                        Quaternion.Euler(0f, mark.YawDegrees, 0f),
+                        new Vector3(mark.Width, 1f, mark.Length));
+                }
+                if (batch == 0) continue;
+                Graphics.DrawMeshInstanced(_mesh, 0, material, _matrices, batch);
+                Batches++;
+            }
             Drawing = true;
         }
 
         void OnDestroy()
         {
-            if (_material != null)
+            if (_materials == null) return;
+            for (int i = 0; i < _materials.Length; i++)
             {
-                Destroy(_material);
-                _material = null;
+                if (_materials[i] == null) continue;
+                Destroy(_materials[i]);
+                _materials[i] = null;
             }
             if (_mesh != null)
             {

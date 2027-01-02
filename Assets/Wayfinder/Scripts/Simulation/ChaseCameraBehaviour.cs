@@ -69,6 +69,20 @@ namespace Wayfinder.Simulation
         /// <summary>Localized label key for the active mode (<c>hud.camera.chase</c> and friends).</summary>
         public string ModeLabelKey => CameraModeRules.LabelKey(mode);
 
+        Vector3 _blendFromPosition;
+        Quaternion _blendFromRotation = Quaternion.identity;
+        float _blendFromFov;
+        float _blendElapsed;
+        bool _blending;
+
+        /// <summary>True while a mode change is still travelling (450 ms).</summary>
+        public bool Blending => _blending;
+
+        /// <summary>0..1 through the current camera move, or 1 when there is nothing to move.</summary>
+        public float BlendWeight => _blending
+            ? CameraModeRules.TransitionWeight(_blendElapsed, reducedCameraMotion, _photoMode)
+            : 1f;
+
         /// <summary>Cycles Chase → Cinematic → Hood → Chase (the <c>C</c> key and the HUD button both call this).</summary>
         public CameraMode CycleMode()
         {
@@ -92,8 +106,14 @@ namespace Wayfinder.Simulation
             fovMax = profile.FovMax;
             obstructionRadius = profile.ObstructionRadius;
             _currentDistance = distance;
-            // A camera change is a cut, not a pan: snap the smoothed state so the view cannot slide through the
-            // chassis on the way to the hood.
+            // A camera change is a move, not a cut: remember where the lens was and cross-fade to the new mode over
+            // CameraModeRules.TransitionSeconds. The smoothed state still snaps, so the new mode starts from its own
+            // pose rather than sliding through the chassis — the cross-fade is what hides the difference.
+            _blendFromPosition = transform.position;
+            _blendFromRotation = transform.rotation;
+            _blendFromFov = _cam != null ? _cam.fieldOfView : fovNormal;
+            _blendElapsed = 0f;
+            _blending = true;
             _initialized = false;
             _lookInitialized = false;
             ModeChanged?.Invoke(mode);
@@ -237,6 +257,28 @@ namespace Wayfinder.Simulation
             float bob = CameraFeelRules.BobOffsetMeters(_impactStrength, Time.time - _impactTime,
                 reducedCameraMotion, _photoMode);
             if (bob != 0f) transform.position += Vector3.up * bob;
+            ApplyModeBlend(dt);
+        }
+
+        /// <summary>
+        /// The cross-fade itself. Runs at the end of both camera paths, after the smoothing, the spring arm, the
+        /// look-at and the landing bob have placed the new camera, so the move is from the pose the player was
+        /// looking at to the pose they asked for — never through the chassis.
+        /// </summary>
+        void ApplyModeBlend(float dt)
+        {
+            if (!_blending) return;
+            _blendElapsed += dt;
+            float weight = CameraModeRules.TransitionWeight(_blendElapsed, reducedCameraMotion, _photoMode);
+            if (weight >= 1f || !CameraModeRules.InTransition(_blendElapsed, reducedCameraMotion, _photoMode))
+            {
+                _blending = false;
+                return;
+            }
+            transform.position = Vector3.Lerp(_blendFromPosition, transform.position, weight);
+            transform.rotation = Quaternion.Slerp(_blendFromRotation, transform.rotation, weight);
+            if (_cam != null && enableFovMotion)
+                _cam.fieldOfView = Mathf.Lerp(_blendFromFov, _cam.fieldOfView, weight);
         }
 
         /// <summary>Photo mode orbit bound (§3.4): never farther than 20 m from the vehicle.</summary>
@@ -361,6 +403,7 @@ namespace Wayfinder.Simulation
             float shake = CameraFeelRules.BobOffsetMeters(_impactStrength, Time.time - _impactTime,
                 reducedCameraMotion, false);
             if (shake != 0f) transform.position += Vector3.up * shake;
+            ApplyModeBlend(dt);
         }
     }
 }

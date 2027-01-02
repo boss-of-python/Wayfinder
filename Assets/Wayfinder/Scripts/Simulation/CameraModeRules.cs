@@ -88,6 +88,13 @@ namespace Wayfinder.Simulation
         /// <summary>Time constant of the impact shake decay, seconds.</summary>
         public const float ImpactShakeDecaySeconds = 0.32f;
 
+        /// <summary>
+        /// How long a camera change takes to travel. The three modes sit in completely different places — 5.8 m
+        /// behind the rig, 3.4 m behind it, and mounted on the hood — so switching between them is a 450 ms move,
+        /// not a cut. Reduced motion and photo mode take the move instantly.
+        /// </summary>
+        public const float TransitionSeconds = 0.45f;
+
         public const string ChaseLabelKey = "hud.camera.chase";
         public const string CinematicLabelKey = "hud.camera.cinematic";
         public const string HoodLabelKey = "hud.camera.hood";
@@ -113,6 +120,32 @@ namespace Wayfinder.Simulation
 
         /// <summary>Cycles Chase → Cinematic → Hood → Chase.</summary>
         public static CameraMode Next(CameraMode mode) => (CameraMode)(((int)mode + 1) % ModeCount);
+
+        /// <summary>
+        /// How far through a mode change the camera is: 0 at the cut, 1 when the move is done, smoothstepped so the
+        /// lens leaves and arrives without a knee. Reduced motion and photo mode return 1 on the first frame — a
+        /// player who asked for less motion gets the new camera immediately rather than a 450 ms sweep.
+        /// </summary>
+        public static float TransitionWeight(float elapsedSeconds, bool reducedMotion, bool photoMode)
+        {
+            if (reducedMotion || photoMode) return 1f;
+            if (elapsedSeconds <= 0f) return 0f;
+            if (elapsedSeconds >= TransitionSeconds) return 1f;
+            float t = elapsedSeconds / TransitionSeconds;
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>True while a mode change is still travelling (used by the behaviour to decide whether to blend).</summary>
+        public static bool InTransition(float elapsedSeconds, bool reducedMotion, bool photoMode) =>
+            !reducedMotion && !photoMode && elapsedSeconds < TransitionSeconds;
+
+        /// <summary>Blends one scalar of the lens between two modes; the weight is a <see cref="TransitionWeight"/>.</summary>
+        public static float BlendValue(float from, float to, float weight)
+        {
+            if (weight <= 0f) return from;
+            if (weight >= 1f) return to;
+            return from + (to - from) * weight;
+        }
 
         public static string LabelKey(CameraMode mode) => For(mode).LabelKey;
 

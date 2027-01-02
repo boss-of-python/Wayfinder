@@ -2697,3 +2697,54 @@ not eyeballed: ink **16.0:1**, accent **8.7:1**, sage **8.2:1**, clay **5.4:1** 
 OK, `validate_content` 0 / 0, `release_readiness` OK, `run_all_checks.py` 9 / 9. Nothing on this list has been seen on a
 Moto G45 or the i5 laptop: the macro noise, the backlit foliage, the beam scatter in rain, the verge props and the
 contrast of the frosted panels on real glass all stay `Open (Owner / Device Gate)`.
+
+## 2026-12-27 (42) — Phases I6 + J2: prints that match the ground, cameras that move, pages that are one page
+
+The three loose ends left after §41, each one the half of a promise that a shader or a fraction could not keep on its
+own. Same gates as always: LEVEL 0/1 untouched, the new work starts where the feature it belongs to starts, and nothing
+below is a device measurement.
+
+**Substrate-aware tyre prints.** `World/TireTrackRules` already knew *whether* a wheel marks the ground; it did not know
+the ground decides the **look** of the mark. It now does: `ClassFor` sorts every surface into one of four print classes
+(mud, sand, snow, soil), `TintFor` gives each class its own colour (wet mud near-black brown, snow cold white with blue
+over red, sand pale), `OpacityFor` its own density (deep mud **0.78**, sand 0.42, matted grass 0.28), `WidthFor` its own
+tread width (sand spreads widest at **0.42 m**, grass narrowest at 0.30) and `MinimumSpeedFor` its own threshold — snow
+records at a crawl (0.25 m/s), loose gravel needs 0.5 m/s to bite. `TireTrackBuffer.TryEmit` stamps the class, width and
+length onto the mark, and `TireTrackView` keeps one material per class and draws one instanced batch per class present,
+so a mud trail and a snow trail are different colours **in the same frame** without per-instance colour support in URP
+Unlit. Usually that is still one draw call; `Batches` reports how many it used. Hard ground still prints nothing.
+
+**Cameras that move rather than cut.** The three modes sit 5.8 m behind the rig, 3.4 m behind it and mounted on the
+hood, and `SetMode` used to snap between them. `CameraModeRules.TransitionSeconds` is now **0.45 s** with a smoothstepped
+`TransitionWeight`, and `ChaseCameraBehaviour` captures the pose the player was looking at in `SetMode` and cross-fades
+position, rotation and field of view to the new mode at the end of both camera paths — after the smoothing, the spring
+arm, the look-at and the landing bob, so the move never travels through the chassis. Reduced motion and photo mode take
+the change in the same frame (`TransitionWeight` returns 1 at elapsed 0), which is the accessibility contract, not a
+fallback.
+
+**One page geometry, and a real overlap fixed.** `Presentation/UiScreenRules` (new, engine-free) is the geometry every
+full-screen page shares: a header band, a body band split into one or two columns with a real gap, and a footer band,
+all proportional to the safe area so a 20:9 phone and a 16:9 laptop get the same page. `ScreenFrame.IsCoherent` is the
+whole contract in one property; `ActionSlot` lays out at most three thumb-sized actions (48 dp at the device density)
+and `ContentCoverage` measures how much of the viewport a page hides. The garage, the journal and the settings sheet now
+mount frosted cards from it — header, each column, the action band. Wiring it found a shipped bug: on the Journal the
+certificate button **(.64–.94, .04–.12)** and the close button **(.30–.70, .06–.17)** overlapped in a 6 % × 6 % corner,
+so a tap aimed at "Back to driving" could land on the certificate. They now share the action row with a real gap. The
+desktop hint strip's band moved into `UiThemeRules` (`HintBand*`, `HudFloorFraction`) and a new test compares it, in
+pixels, against the real `DynamicHudRules.Layout` telemetry, tools button, pills and objective on three screen shapes.
+
+**High contrast reaches the whole UI.** The §3.5 accessibility switch used to change two things — the compass
+backdrop and one toast plate. It now changes the design system: `UiThemeRules` gains a high-contrast palette (panel
+alpha **0.96**, pure-white ink, a brighter amber **#FFC04D**, lifted sage and clay, a hairline 0.28 instead of 0.12),
+`UiTheme.HighContrast` is set from the save in `ApplySettingsToUi`, and every page rebuilt afterwards picks it up — no
+per-frame work, no mid-frame re-layout. The measurement changed with it: contrast is now computed **over a backdrop
+ladder** (shade 0.02, mid 0.60, snow 0.90) and scored at its worst, because a translucent card over snow is the case
+that breaks a palette. Over a 0.9 backdrop the default palette's clay status line falls to **2.9:1** — below the 3:1
+large-text floor — while the high-contrast one holds **4.9:1**, and ink goes from 8.6:1 to **14.4:1**. That failure is
+now a test, not a surprise.
+
+**Verification.** Headless **878 / 878** (31 new: 6 substrate prints, 7 camera moves, 8 page geometry, 4 hint clearance, 6 high contrast),
+`unity_type_check` OK, `validate_content` 0 / 0, `release_readiness` OK, `run_all_checks.py` 9 / 9. As in §41, nothing
+here has been seen on a device: whether the four print colours read as four different grounds, whether 450 ms feels like
+a camera move or a swoop, and whether the frosted cards give the garage enough contrast on a bright screen stay
+`Open (Owner / Device Gate)` (KI-078, KI-079).

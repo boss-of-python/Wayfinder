@@ -12,6 +12,8 @@ namespace Wayfinder.World
         public float YawDegrees;
         public float Width;
         public float Length;
+        /// <summary>Which material batch this print is drawn in (mud, sand, snow or soil).</summary>
+        public TrackClass Class;
     }
 
     /// <summary>
@@ -69,8 +71,10 @@ namespace Wayfinder.World
                 Y = groundY + TireTrackRules.SurfaceOffsetMeters,
                 Z = z,
                 YawDegrees = yawDegrees,
-                Width = TireTrackRules.WidthMeters,
-                Length = TireTrackRules.LengthMeters
+                // The ground decides the print: sand spreads widest, snow is long and sharp, grass barely marks.
+                Width = TireTrackRules.WidthFor(surface),
+                Length = TireTrackRules.LengthFor(surface),
+                Class = TireTrackRules.ClassFor(surface)
             };
             _head = (_head + 1) % _marks.Length;
             if (_count < _marks.Length) _count++;

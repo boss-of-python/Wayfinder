@@ -1504,8 +1504,9 @@ namespace Wayfinder.Presentation
             if (_keyHints == null)
             {
                 if (!wanted) return;
-                var slab = PrototypeUi.Panel(_drivePanel, "Key Hints", new Vector2(.315f, .095f),
-                    new Vector2(.685f, .165f));
+                var slab = PrototypeUi.Panel(_drivePanel, "Key Hints",
+                    new Vector2(UiThemeRules.HintBandMinX, UiThemeRules.HintBandMinY),
+                    new Vector2(UiThemeRules.HintBandMaxX, UiThemeRules.HintBandMaxY));
                 _keyHints = PrototypeUi.Label(slab, string.Empty, new Vector2(.03f, 0f), new Vector2(.97f, 1f), 16,
                     UiTone.Muted);
                 _keyHints.alignment = TextAnchor.MiddleCenter;
@@ -1871,6 +1872,9 @@ namespace Wayfinder.Presentation
             bool show = !_paused && _overlay == null && _mapView == null && _session.Expedition.IsActive;
             _compass.SetVisible(show);
             _compass.SetHighContrast(_session.Settings.highContrast);
+            // Phase I6: the accessibility switch reaches the frosted UI too. Pages are rebuilt on every change, so
+            // setting it here is enough; nothing is re-laid-out mid-frame.
+            UiTheme.HighContrast = _session.Settings.highContrast;
         }
 
         /// <summary>Edge warnings for fuel, water and chassis damage (§F2).</summary>
@@ -2366,6 +2370,13 @@ namespace Wayfinder.Presentation
             if (_session == null || !_session.Expedition.IsActive || _paused || _mapView != null) return;
             HideRadioBanner();
             var overlay = OpenOverlay("Journal");
+            // Header band, the transmission log, the two lower cards (field events beside the Atlas), and the
+            // action row at the bottom.
+            ScreenCard(overlay, "Journal Header", .015f, .895f, .985f, .99f);
+            ScreenCard(overlay, "Journal Transmissions", .045f, .455f, .955f, .89f);
+            ScreenCard(overlay, "Journal Events", .045f, .195f, .615f, .45f);
+            ScreenCard(overlay, "Journal Atlas", .625f, .195f, .955f, .45f);
+            ScreenCard(overlay, "Journal Actions", .285f, .04f, .955f, .17f);
             int heading = UiFont(24);
             PrototypeUi.Label(overlay, Loc.Get("journal.title", "Journal & field events"),
                 new Vector2(.06f, .90f), new Vector2(.94f, .98f), heading);
@@ -2439,13 +2450,15 @@ namespace Wayfinder.Presentation
             // says what the certificate needs, so the entry is never a mystery.
             var certificateButton = PrototypeUi.Button(overlay,
                 ExpeditionCertificateModel.JournalLine(_session.CampaignCompleted),
-                new Vector2(.64f, .04f), new Vector2(.94f, .12f));
+                new Vector2(.645f, .065f), new Vector2(.945f, .145f));
             certificateButton.interactable = _session.CampaignCompleted;
             if (_session.CampaignCompleted) certificateButton.onClick.AddListener(ShowCertificate);
             atlasLabel.alignment = TextAnchor.UpperLeft;
 
+            // The certificate and the close button share the action row: the certificate on the right, the way out
+            // in the middle, with a real gap between them (they used to overlap by 6 % of the screen).
             var close = PrototypeUi.Button(overlay, Loc.Get("journal.close", "Back to driving"),
-                new Vector2(.30f, .06f), new Vector2(.70f, .17f));
+                new Vector2(.30f, .065f), new Vector2(.625f, .145f));
             AccessibleControl.Apply(close, "journal.close", _drivePanel.GetComponentInParent<Canvas>());
             close.onClick.AddListener(CloseOverlay);
         }
@@ -2780,9 +2793,23 @@ namespace Wayfinder.Presentation
             PrototypeUi.Button(overlay, "Continue to garage", new Vector2(.35f, .08f), new Vector2(.65f, .2f)).onClick.AddListener(ShowGarage);
         }
 
+        /// <summary>
+        /// Phase I6: a frosted card behind one band of a full-screen page. Created before the band's content, so it
+        /// is drawn behind it, and it is never a raycast target, so it cannot swallow a tap meant for a button.
+        /// The geometry for every page comes from <see cref="UiScreenRules"/> (header, body columns, footer).
+        /// </summary>
+        static RectTransform ScreenCard(RectTransform overlay, string name, float x0, float y0, float x1, float y1) =>
+            PrototypeUi.Panel(overlay, name, new Vector2(x0, y0), new Vector2(x1, y1));
+
         void ShowGarage()
         {
             var overlay = OpenOverlay("Garage");
+            // Header band, then the two body columns, then the action band the departure buttons live in.
+            ScreenCard(overlay, "Garage Header", .015f, .905f, .985f, .99f);
+            ScreenCard(overlay, "Garage Left", .012f, .20f, .495f, .90f);
+            ScreenCard(overlay, "Garage Right", .505f, .20f, .988f, .90f);
+            ScreenCard(overlay, "Garage Actions", .50f, .012f, .988f, .19f);
+            ScreenCard(overlay, "Garage Actions Left", .012f, .012f, .255f, .09f);
             var model = GarageModel.Build(_session, researchRowsShown);
             PrototypeUi.Label(overlay, $"Home Garage · {model.Wallet} Salvage · {model.CapacityLine}", new Vector2(.02f, .92f), new Vector2(.98f, .99f), 20);
 
@@ -3029,6 +3056,11 @@ namespace Wayfinder.Presentation
         void ShowSettingsOverlay()
         {
             var overlay = OpenOverlay("Settings");
+            // Two column cards under the toggle grid, and a header card: the same page geometry as the garage and
+            // the journal, so the settings sheet reads as part of the same system.
+            ScreenCard(overlay, "Settings Header", .015f, .885f, .985f, .99f);
+            ScreenCard(overlay, "Settings Left", .012f, .03f, .495f, .875f);
+            ScreenCard(overlay, "Settings Right", .505f, .03f, .988f, .875f);
             var s = _session.Settings;
             PrototypeUi.Label(overlay, Loc.Get("settings.title", "Settings, Accessibility & Calm Time (§3.5, §12.2, §17.3)"),
                 new Vector2(.02f, .90f), new Vector2(.98f, .98f), 22).alignment = TextAnchor.MiddleLeft;
