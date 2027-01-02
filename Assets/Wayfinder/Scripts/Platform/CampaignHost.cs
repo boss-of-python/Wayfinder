@@ -130,11 +130,19 @@ namespace Wayfinder.Platform
         public SlotSummary Peek(int slot) => CampaignSession.PeekSlot(Saves, new SaveSlotId(slot));
 
         /// <summary>Starts a new campaign (UI must confirm before replacing an occupied slot, §17.5).</summary>
-        public CampaignOpenResult StartNew(int slot, GameMode mode = GameMode.Expedition, bool hardcore = false)
+        /// <param name="confirmedOverwrite">
+        /// True only when the player has seen and confirmed that the slot's existing save is replaced. A slot that
+        /// holds any file — including an unreadable or newer-schema one — refuses to start otherwise (DEF-AUDIT 1).
+        /// </param>
+        public CampaignOpenResult StartNew(int slot, GameMode mode = GameMode.Expedition, bool hardcore = false,
+            bool confirmedOverwrite = false)
         {
             if (!Ready) return new CampaignOpenResult(null, CampaignOpenStatus.Failed, ContentError);
+            var result = CampaignSession.StartNew(Saves, Content, new SaveSlotId(slot), mode, confirmedOverwrite);
+            // A refusal touched nothing on disk, so the previous session stays open and playable.
+            if (result.Status == CampaignOpenStatus.SlotOccupied || result.Status == CampaignOpenStatus.SchemaTooNew)
+                return result;
             CloseSession();
-            var result = CampaignSession.StartNew(Saves, Content, new SaveSlotId(slot), mode);
             Session = result.Playable ? result.Session : null;
             if (Session != null && hardcore) Session.SetHardcoreMode(true);
             return result;

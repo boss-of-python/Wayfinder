@@ -226,11 +226,19 @@ namespace Wayfinder.Persistence
                 if (File.Exists(backup1))
                     File.Copy(backup1, backup2, overwrite: true);
                 Step(SaveStep.Backup2Rotated);
-                if (File.Exists(current))
+                // DEF-AUDIT 9: rotation used to promote current.json into backup1 without looking at it, and the
+                // atomic replace wrote the displaced current into backup1 as well. After a load-from-backup,
+                // current.json is exactly the file that failed to parse, so the very next save overwrote the only
+                // good backup with the corrupt one and the slot became unrecoverable. A file is only promoted to
+                // backup1 when it still verifies; otherwise the good backup1 survives as-is and the corrupt
+                // current is simply replaced (the chain is one generation shorter, never poisoned).
+                bool currentVerifies = File.Exists(current) && VerifyFile(current).verified;
+                if (currentVerifies)
                     File.Copy(current, backup1, overwrite: true);
                 Step(SaveStep.Backup1Rotated);
 
-                _atomicReplace(tempPath, current, backup1);
+                // The replace's own backup argument is the second way the corrupt file reached backup1.
+                _atomicReplace(tempPath, current, currentVerifies ? backup1 : null);
                 Step(SaveStep.CurrentReplaced);
                 return new SaveResult(SaveResultStatus.Saved, revision);
             }
@@ -258,6 +266,34 @@ namespace Wayfinder.Persistence
             }
         }
 
+        /// <summary>
+        /// True when the slot holds *any* file at all — current, a backup, or a leftover temp. This is deliberately
+        /// weaker than <see cref="LoadBestValid"/>: a save written by a newer build, or one whose every file is
+        /// corrupt, peeks as "no save", and the title screen used to treat that as an empty slot and let "New game"
+        /// delete it without asking (DEF-AUDIT 1). Occupied is what the confirmation is keyed on.
+        /// </summary>
+        public bool SlotHasAnyFile(SaveSlotId slot)
+        {
+            foreach (string name in new[] { CurrentFileName, Backup1FileName, Backup2FileName, TempFileName })
+            {
+                if (File.Exists(PathFor(slot, name))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The slot's schema verdict without loading a payload: newest file wins, as far as the check goes.</summary>
+        public bool SlotHasNewerSchema(SaveSlotId slot)
+        {
+            foreach (string name in new[] { CurrentFileName, Backup1FileName, Backup2FileName })
+            {
+                string path = PathFor(slot, name);
+                if (!File.Exists(path)) continue;
+                var (ok, _, detail) = TryRead(path);
+                if (!ok && detail == "schema-too-new") return true;
+            }
+            return false;
+        }
+
         /// <summary>Boot load: highest valid complete revision among current → backup1 → backup2.</summary>
         public (LoadResultStatus status, SaveEnvelope envelope, string detail) LoadBestValid(SaveSlotId slot)
         {
@@ -271,7 +307,6 @@ namespace Wayfinder.Persistence
             int bestRevision = -1;
             SaveEnvelope best = null;
             string bestPath = null;
-            bool sawNewerSchema = false;
 
             foreach (string path in candidates)
             {
@@ -279,7 +314,12 @@ namespace Wayfinder.Persistence
                 var (ok, envelope, detail) = TryRead(path);
                 if (!ok)
                 {
-                    if (detail == "schema-too-new") sawNewerSchema = true;
+                    // DEF-AUDIT 2: a newer-schema file that comes *ahead* of the candidate we would otherwise
+                    // fall back to stops the load. Falling through to an older backup presented that older
+                    // progress as "your save" and then rotated the newer file out of existence on the next save.
+                    // Nothing is lost by refusing: the files stay exactly as a newer build left them.
+                    if (detail == "schema-too-new" && best == null)
+                        return (LoadResultStatus.SchemaTooNewReadOnly, null, "save schema newer than this build");
                     continue; // incomplete/corrupt files are never trusted (§17.4 step 6)
                 }
                 // DEF-022: a save carries the slot it was written for. Without this check, a file
@@ -296,12 +336,13 @@ namespace Wayfinder.Persistence
                 }
             }
 
+            // The class contract is "a newer incompatible schema opens read-only recovery, never a silent
+            // overwrite". It used to be enforced only when *no* file loaded at all (the `sawNewerSchema` flag was
+            // consulted under `best == null`), which is the case the early return above now covers directly. A
+            // newer file that sits *behind* a readable current.json is left alone and simply never becomes the
+            // load source, so it is not an error: the player's own current save is still the answer.
             if (best == null)
-            {
-                if (sawNewerSchema)
-                    return (LoadResultStatus.SchemaTooNewReadOnly, null, "save schema newer than this build");
                 return (LoadResultStatus.NoSave, null, "no valid save found");
-            }
 
             bool loadedBackup = !string.Equals(bestPath, candidates[0], StringComparison.Ordinal);
             return (loadedBackup ? LoadResultStatus.LoadedBackup : LoadResultStatus.LoadedCurrent, best, string.Empty);
@@ -377,27 +418,43 @@ namespace Wayfinder.Persistence
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             var normalized = NormalizeSettings(settings);
-            Directory.CreateDirectory(_rootDirectory);
             string primary = Path.Combine(_rootDirectory, SettingsFileName);
             string backup = Path.Combine(_rootDirectory, SettingsBackupName);
             string temp = Path.Combine(_rootDirectory, "settings.tmp");
-            string json = JsonConvert.SerializeObject(normalized, SaveJson.WriteSettings);
-
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var writer = new StreamWriter(stream, Encoding.UTF8))
+            // DEF-AUDIT 19: a full disk, a revoked permission or a card yanked out mid-write used to throw out of
+            // SaveSettings into whatever UI called it. Settings are not worth a crash: a failed write returns false
+            // and the previous file stays untouched.
+            try
             {
-                writer.Write(json);
-                writer.Flush();
-                stream.Flush(flushToDisk: true);
+                Directory.CreateDirectory(_rootDirectory);
+                string json = JsonConvert.SerializeObject(normalized, SaveJson.WriteSettings);
+                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                {
+                    writer.Write(json);
+                    writer.Flush();
+                    stream.Flush(flushToDisk: true);
+                }
+                if (File.Exists(primary))
+                {
+                    TryDelete(backup);
+                    File.Move(primary, backup);
+                }
+                File.Move(temp, primary);
+                return true;
             }
-            if (File.Exists(primary))
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                                       ex is NotSupportedException || ex is System.Security.SecurityException ||
+                                       ex is JsonException || ex is ArgumentException)
             {
-                TryDelete(backup);
-                File.Move(primary, backup);
+                TryDelete(temp);
+                LastSettingsError = ex.GetType().Name + ": " + ex.Message;
+                return false;
             }
-            File.Move(temp, primary);
-            return true;
         }
+
+        /// <summary>The last reason <see cref="SaveSettings"/> refused a write, for the settings screen to show.</summary>
+        public string LastSettingsError { get; private set; } = string.Empty;
 
         public static SettingsFile NormalizeSettings(SettingsFile s)
         {

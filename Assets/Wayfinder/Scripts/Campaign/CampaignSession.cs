@@ -135,9 +135,20 @@ namespace Wayfinder.Campaign
         /// allowed (§17.5). An occupied slot is replaced — the UI must confirm first (§17.5).
         /// </summary>
         public static CampaignOpenResult StartNew(SaveService saves, CampaignContent content, SaveSlotId slot,
-            GameMode mode = GameMode.Expedition)
+            GameMode mode = GameMode.Expedition, bool confirmedOverwrite = false)
         {
             if (saves == null) throw new ArgumentNullException(nameof(saves));
+            // DEF-AUDIT 1: this method ends in DeleteSlot, so it must not be reachable by accident. A slot that
+            // holds a *newer-schema* save is read-only forever (a newer build must be able to open it), and a slot
+            // that holds any file at all needs an explicit overwrite confirmation — an unreadable save is not an
+            // empty slot.
+            if (saves.SlotHasNewerSchema(slot))
+                return new CampaignOpenResult(null, CampaignOpenStatus.SchemaTooNew,
+                    "this slot holds a save from a newer version; it is read-only and was left untouched");
+            if (!confirmedOverwrite && saves.SlotHasAnyFile(slot))
+                return new CampaignOpenResult(null, CampaignOpenStatus.SlotOccupied,
+                    "this slot already holds a save; confirm the overwrite first");
+
             var session = new CampaignSession(saves, content, slot) { Mode = mode };
             session.FuelLiters = session.FuelCapacityLiters;
             foreach (var (itemId, quantity) in StartingLoadout)
@@ -186,7 +197,13 @@ namespace Wayfinder.Campaign
         {
             if (saves == null) throw new ArgumentNullException(nameof(saves));
             var (status, envelope, detail) = saves.LoadBestValid(slot);
-            var summary = new SlotSummary { Slot = slot, Status = status, Detail = detail ?? string.Empty };
+            var summary = new SlotSummary
+            {
+                Slot = slot,
+                Status = status,
+                Occupied = saves.SlotHasAnyFile(slot),
+                Detail = detail ?? string.Empty
+            };
             if (envelope?.payload == null) return summary;
             var p = envelope.payload;
             summary.HasSave = true;

@@ -122,6 +122,8 @@ namespace Wayfinder.Campaign
         LoadedBackup,
         NoSave,
         SchemaTooNew,
+        /// <summary>The slot holds a save (possibly unreadable or newer-schema) and no overwrite was confirmed.</summary>
+        SlotOccupied,
         Failed
     }
 
@@ -150,6 +152,12 @@ namespace Wayfinder.Campaign
         public SaveSlotId Slot;
         public LoadResultStatus Status;
         public bool HasSave;
+        /// <summary>
+        /// True when the slot holds *any* file — a good save, a newer-schema one, or a corrupt one. The title
+        /// screen keys its "Replace save?" confirmation on this rather than on <see cref="HasSave"/>, so an
+        /// unreadable save can never be deleted by a tap that looked free (DEF-AUDIT 1).
+        /// </summary>
+        public bool Occupied;
         public int Revision;
         public string SavedAtUtc = string.Empty;
         public int BankedSalvage;

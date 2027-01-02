@@ -78,9 +78,13 @@ namespace Wayfinder.Tests
             catch (UnauthorizedAccessException) { }
         }
 
+        /// <summary>
+        /// Starts a campaign straight through the real entry point. The overwrite confirmation is pre-granted
+        /// because a test asking for a new game means it (the title screen is the only thing that must ask first).
+        /// </summary>
         public static CampaignSession NewGame(SaveService saves, int slot = 0, GameMode mode = GameMode.Expedition)
         {
-            var result = CampaignSession.StartNew(saves, Content, new SaveSlotId(slot), mode);
+            var result = CampaignSession.StartNew(saves, Content, new SaveSlotId(slot), mode, confirmedOverwrite: true);
             Assert.AreEqual(CampaignOpenStatus.NewGameSaved, result.Status, result.Detail);
             Assert.IsTrue(result.Playable);
             return result.Session;

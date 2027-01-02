@@ -99,7 +99,7 @@ namespace Wayfinder.Presentation
                 var newGame = PrototypeUi.Button(row,
                     confirmNew ? Loc.Get("title.replace_save", "Replace save?") : Loc.Get("title.new_game", "New game"),
                     new Vector2(.53f, .1f), new Vector2(.68f, .9f));
-                newGame.onClick.AddListener(() => OnNew(captured, card.HasSave));
+                newGame.onClick.AddListener(() => OnNew(captured, card.HasSave || _host.Peek(captured).Occupied));
                 AccessibleControl.Apply(newGame, "title.new_game", canvas);
                 var cont = PrototypeUi.Button(row, Loc.Get("title.continue", "Continue"),
                     new Vector2(.69f, .1f), new Vector2(.84f, .9f));
@@ -128,8 +128,15 @@ namespace Wayfinder.Presentation
             }
             Disarm();
             // Phase F4.5: the opt-in Hardcore Expedition applies only to the save being created.
-            var result = _host.StartNew(slot, GameMode.Expedition, _hardcore);
+            var result = _host.StartNew(slot, GameMode.Expedition, _hardcore, confirmedOverwrite: true);
             if (result.Playable) SceneManager.LoadScene(SliceScene);
+            else if (result.Status == CampaignOpenStatus.SchemaTooNew)
+            {
+                // A newer build's save is read-only for this one; refusing here keeps its files intact.
+                _status.text = "This slot holds a save from a newer version. It is read-only and was not replaced.";
+                UiTheme.Status(_status, failed: true, succeeded: false);
+                RebuildSlots();
+            }
             else
             {
                 _status.text = "Could not create the save: " + result.Detail
