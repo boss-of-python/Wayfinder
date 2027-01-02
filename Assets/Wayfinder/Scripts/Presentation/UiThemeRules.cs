@@ -175,6 +175,25 @@ namespace Wayfinder.Presentation
         /// The desktop hint strip. One line, because the whole point of hiding the thumb pads is to leave the
         /// screen to the landscape.
         /// </summary>
+        /// <summary>Bottom edge of the desktop hint strip, as a fraction of the drive panel (the band the thumb pads
+        /// vacate). Kept below the HUD's own floor so the strip can never sit on the telemetry.</summary>
+        public const float HintBandMinY = 0.095f;
+        /// <summary>Top edge of the desktop hint strip.</summary>
+        public const float HintBandMaxY = 0.165f;
+        /// <summary>Left edge of the hint strip: centred, a third of the width.</summary>
+        public const float HintBandMinX = 0.315f;
+        /// <summary>Right edge of the hint strip.</summary>
+        public const float HintBandMaxX = 0.685f;
+
+        /// <summary>
+        /// The HUD owns everything above this fraction of the screen: the pads take the bottom quarter, and the
+        /// telemetry, the pills and the tools button sit on top of them. A strip that ends below it cannot overlap.
+        /// </summary>
+        public const float HudFloorFraction = 0.26f;
+
+        /// <summary>True when the hint strip stays entirely below the HUD's floor.</summary>
+        public static bool HintClearsHud => HintBandMaxY <= HudFloorFraction;
+
         public const string DesktopHints = "WASD drive · Space handbrake · C camera · M map · Esc pause";
 
         /// <summary>The touch hint, shown only while the pads are visible and only for the first minute.</summary>
