@@ -338,6 +338,7 @@ namespace Wayfinder.Presentation
             TickTrialRun();
             TickCaptions();
             TickHaptics();
+            TickWildlifeSighting(Time.unscaledDeltaTime);
             TickCompass();
             TickEdgeWarnings();
             if (_session.Expedition.IsActive) TickOnboarding(Time.deltaTime);
@@ -612,6 +613,96 @@ namespace Wayfinder.Presentation
         RelicBeaconView _relicBeaconView;
         string _livingWorldNote = string.Empty;
 
+        // Phase I3: the sighting cue. Once per species per biome visit, within 32 m, for two seconds.
+        Text _sightingChip;
+        WildlifeEcosystemView _ecosystemSightingView;
+        readonly WildlifeSightingLog _sightingLog = new WildlifeSightingLog();
+        float _sightingCueSeconds;
+
+        /// <summary>
+        /// Fades the discovery chip and decides what (if anything) was just seen. Runs on unscaled time so a paused
+        /// game does not leave the chip on screen, and never touches driving, the HUD layout or the pause state.
+        /// </summary>
+        void TickWildlifeSighting(float dt)
+        {
+            if (_sightingChip != null && _sightingCueSeconds > 0f)
+            {
+                _sightingCueSeconds = Mathf.Max(0f, _sightingCueSeconds - dt);
+                var colour = _sightingChip.color;
+                colour.a = WildlifeSightingRules.CueAlpha(WildlifeSightingRules.CueSeconds - _sightingCueSeconds);
+                _sightingChip.color = colour;
+                if (_sightingCueSeconds <= 0f) _sightingChip.text = string.Empty;
+            }
+            if (_paused || _overlay != null || _mapView != null) return;
+
+            if (_ecosystemSightingView == null)
+            {
+                _ecosystemSightingView = FindFirstObjectByType<WildlifeEcosystemView>();
+                if (_ecosystemSightingView == null || !_ecosystemSightingView.Active) return;
+            }
+            if (!_ecosystemSightingView.Active) return;
+
+            var centre = vehicle != null ? vehicle.transform.position : transform.position;
+            _sightingLog.BeginVisit(WorldHydrology.NearestBiome(centre.x, centre.z));
+            var sighting = NearestSighting(centre);
+            if (sighting == WildlifeSighting.None || !_sightingLog.TryRecord(sighting)) return;
+            _sightingCueSeconds = WildlifeSightingRules.CueSeconds;
+            if (_sightingChip != null) _sightingChip.text = SightingText(sighting);
+        }
+
+        /// <summary>The nearest species inside the sighting radius, or <see cref="WildlifeSighting.None"/>.</summary>
+        WildlifeSighting NearestSighting(Vector3 centre)
+        {
+            float best = WildlifeSightingRules.SightingRadiusMeters;
+            var found = WildlifeSighting.None;
+            var land = _ecosystemSightingView.Land;
+            for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
+            {
+                if (!land.TryGet(i, out var animal) || !animal.Alive) continue;
+                float dx = animal.X - centre.x, dz = animal.Z - centre.z;
+                float distance = Mathf.Sqrt(dx * dx + dz * dz);
+                if (distance > best) continue;
+                var sighting = WildlifeSightingRules.ForLandAnimal(animal.Kind, land.Biome);
+                if (sighting == WildlifeSighting.None) continue;
+                best = distance;
+                found = sighting;
+            }
+            var shoal = _ecosystemSightingView.FishShoal;
+            for (int i = 0; i < WildlifeEcosystemRules.MaxFish; i++)
+            {
+                if (!shoal.TryGet(i, out var fish) || !fish.Alive) continue;
+                float dx = fish.X - centre.x, dz = fish.Z - centre.z;
+                float distance = Mathf.Sqrt(dx * dx + dz * dz);
+                if (distance > best) continue;
+                var sighting = WildlifeSightingRules.ForFish(fish.Kind);
+                if (sighting == WildlifeSighting.None) continue;
+                best = distance;
+                found = sighting;
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// The chip's words. The keys are literals on purpose: the content validator proves a localized string is
+        /// used by scanning for literal <c>Loc.Get("key")</c> calls, and the English fallbacks repeat the table
+        /// verbatim so <c>TheEnglishTableSaysExactlyWhatTheCodeFallsBackTo</c> keeps meaning something.
+        /// </summary>
+        static string SightingText(WildlifeSighting sighting)
+        {
+            switch (sighting)
+            {
+                case WildlifeSighting.ForestStag: return Loc.Get("wildlife.sighting.stag", "Forest stag nearby");
+                case WildlifeSighting.Ibex: return Loc.Get("wildlife.sighting.ibex", "Alpine ibex on the rock");
+                case WildlifeSighting.Fox: return Loc.Get("wildlife.sighting.fox", "Red fox nearby");
+                case WildlifeSighting.Coyote: return Loc.Get("wildlife.sighting.coyote", "Coyote prowling");
+                case WildlifeSighting.Heron: return Loc.Get("wildlife.sighting.heron", "Heron in the shallows");
+                case WildlifeSighting.StrayDog: return Loc.Get("wildlife.sighting.dog", "Stray dog nearby");
+                case WildlifeSighting.TroutShoal: return Loc.Get("wildlife.sighting.trout", "Trout shoal in the creek");
+                case WildlifeSighting.CarpShoal: return Loc.Get("wildlife.sighting.carp", "Carp in the channel");
+                default: return string.Empty;
+            }
+        }
+
         /// <summary>
         /// Phase H3: the horn. One call sounds the air horn (the <c>horn</c> slot: shipped clip or synth) and startles
         /// every perched bird within <see cref="WildlifeFlock.HornStartleMeters"/> — the two effects of the same
@@ -787,6 +878,13 @@ namespace Wayfinder.Presentation
             _status = PrototypeUi.Label(_drivePanel, "", new Vector2(.02f, .66f), new Vector2(.45f, .88f), 16);
             _status.alignment = TextAnchor.UpperLeft;
             _toast = PrototypeUi.Label(_drivePanel, "", new Vector2(.25f, .56f), new Vector2(.75f, .66f), 20);
+            // Phase I3: the wildlife sighting chip. One quiet line in the upper right for two seconds when a
+            // species is seen for the first time on a visit — never a marker, never a pause, never in the way of
+            // the road. Invisible (alpha 0) the rest of the time.
+            _sightingChip = PrototypeUi.Label(_drivePanel, string.Empty,
+                new Vector2(.52f, .615f), new Vector2(.98f, .675f), 15);
+            _sightingChip.alignment = TextAnchor.MiddleRight;
+            _sightingChip.color = new Color(1f, 1f, 1f, 0f);
             // Phase F4: the live "At Risk" haul. Hidden until there is something on the line.
             _riskLabel = PrototypeUi.Label(_drivePanel, "", new Vector2(.02f, .44f), new Vector2(.48f, .51f), 18);
             _riskLabel.gameObject.SetActive(false);

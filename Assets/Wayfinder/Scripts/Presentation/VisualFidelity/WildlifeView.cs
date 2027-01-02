@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Wayfinder.Core;
@@ -104,20 +105,84 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
-        /// A V-wing silhouette: two triangles swept back from a body point. Four vertices, six indices — cheap
-        /// enough that 24 of them cost less than one skinned bird.
+        /// A sculpted bird (I3.1 realism pass), still one instanced mesh and ~34 triangles: a streamlined torso,
+        /// a head with a beak, a flared tail fan, and a cambered two-panel wing per side (an inner arm panel and a
+        /// swept outer primaries panel, each angled up a little so the bird is not a flat cross).
+        ///
+        /// The flap is a roll applied to the instance matrix — no bones, no skinned mesh, no per-bird cost.
         /// </summary>
         static Mesh BuildWingMesh()
         {
-            var mesh = new Mesh { name = "WayfinderWildlifeWing" };
-            mesh.vertices = new[]
+            var mesh = new Mesh { name = "WayfinderWildlifeBird" };
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+
+            void Tri(Vector3 a, Vector3 b, Vector3 c)
             {
-                new Vector3(0f, 0f, 0.15f),      // nose
-                new Vector3(-1.1f, 0.12f, -0.45f), // left wingtip
-                new Vector3(0f, 0f, -0.25f),     // tail
-                new Vector3(1.1f, 0.12f, -0.45f)   // right wingtip
-            };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                int first = vertices.Count;
+                vertices.Add(a);
+                vertices.Add(b);
+                vertices.Add(c);
+                triangles.Add(first);
+                triangles.Add(first + 1);
+                triangles.Add(first + 2);
+            }
+
+            // Torso: nose, crown, chin, flanks, rump — a stretched octahedron is plenty at 30 m.
+            var nose = new Vector3(0f, 0f, 0.30f);
+            var crown = new Vector3(0f, 0.06f, 0.06f);
+            var chin = new Vector3(0f, -0.05f, 0.04f);
+            var left = new Vector3(-0.055f, 0f, 0f);
+            var right = new Vector3(0.055f, 0f, 0f);
+            var rump = new Vector3(0f, 0f, -0.20f);
+            Tri(nose, crown, right);
+            Tri(nose, left, crown);
+            Tri(nose, right, chin);
+            Tri(nose, chin, left);
+            Tri(rump, right, crown);
+            Tri(rump, crown, left);
+            Tri(rump, chin, right);
+            Tri(rump, left, chin);
+
+            // Head and beak: a small wedge ahead of the nose.
+            var head = new Vector3(0f, 0.035f, 0.30f);
+            var beak = new Vector3(0f, 0.02f, 0.44f);
+            Tri(head, beak, nose + new Vector3(0.02f, 0.01f, 0f));
+            Tri(head, nose + new Vector3(-0.02f, 0.01f, 0f), beak);
+
+            // Flared tail fan.
+            var tailLeft = new Vector3(-0.13f, 0f, -0.42f);
+            var tailRight = new Vector3(0.13f, 0f, -0.42f);
+            var tailCentre = new Vector3(0f, 0.005f, -0.36f);
+            Tri(rump, tailLeft, tailCentre);
+            Tri(rump, tailCentre, tailRight);
+            Tri(tailCentre, tailLeft, tailRight + new Vector3(0f, 0.001f, 0f));
+
+            // Wings: inner arm panel + swept outer primaries panel per side, cambered upward.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var shoulderFront = new Vector3(side * 0.04f, 0.02f, 0.10f);
+                var shoulderBack = new Vector3(side * 0.04f, 0.01f, -0.06f);
+                var elbowFront = new Vector3(side * 0.30f, 0.075f, 0.02f);
+                var elbowBack = new Vector3(side * 0.28f, 0.055f, -0.20f);
+                var tipFront = new Vector3(side * 0.62f, 0.15f, -0.10f);
+                var tipBack = new Vector3(side * 0.50f, 0.10f, -0.28f);
+                // Two quads per side, wound consistently for each side's facing.
+                int baseIndex = vertices.Count;
+                vertices.Add(shoulderFront);
+                vertices.Add(elbowFront);
+                vertices.Add(elbowBack);
+                vertices.Add(shoulderBack);
+                vertices.Add(tipFront);
+                vertices.Add(tipBack);
+                int[] quads = side > 0
+                    ? new[] { 0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2 }
+                    : new[] { 0, 2, 1, 0, 3, 2, 1, 5, 4, 1, 2, 5 };
+                for (int i = 0; i < quads.Length; i++) triangles.Add(baseIndex + quads[i]);
+            }
+
+            mesh.vertices = vertices.ToArray();
+            mesh.triangles = triangles.ToArray();
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
@@ -162,6 +227,32 @@ namespace Wayfinder.Presentation
 
         /// <summary>Sounds the horn at the flock: perched birds inside <see cref="WildlifeFlock.HornStartleMeters"/> lift.</summary>
         public void StartleByHorn() => _hornRequested = true;
+
+        /// <summary>
+        /// I3.1: the heading a bird is *travelling*, not the direction the camera happens to be in.
+        /// A circling bird orbits, so its forward is the tangent of the orbit — d/dt of (cos θ, sin θ) — which
+        /// flips with the sign of <see cref="WildlifeInstance.AngularSpeed"/>; a perched bird simply faces out.
+        /// </summary>
+        static Quaternion FlightYaw(in WildlifeInstance instance)
+        {
+            float direction = instance.AngularSpeed < 0f ? -1f : 1f;
+            var forward = instance.Perched
+                ? new Vector3(Mathf.Cos(instance.Angle), 0f, Mathf.Sin(instance.Angle))
+                : new Vector3(-Mathf.Sin(instance.Angle), 0f, Mathf.Cos(instance.Angle)) * direction;
+            if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
+            return Quaternion.LookRotation(forward.normalized, Vector3.up);
+        }
+
+        /// <summary>
+        /// I3.1: roll into the turn. 12° in a wide thermal, up to 24° in a tight one; perched birds sit level.
+        /// This is the cheapest cue that a silhouette is flying rather than pasted on the sky.
+        /// </summary>
+        static float FlightBank(in WildlifeInstance instance)
+        {
+            if (instance.Perched) return 0f;
+            float direction = instance.AngularSpeed < 0f ? -1f : 1f;
+            return -12f * direction * (1f + Mathf.Clamp01(Mathf.Abs(instance.AngularSpeed) * 4f));
+        }
 
         Vector3 Centre()
         {
@@ -222,12 +313,10 @@ namespace Wayfinder.Presentation
                 if (birds >= _birdChunk.Length) continue;
                 // Flap is a roll of the silhouette: at phase 0 the wings are level, at 0.5 they are folded up.
                 float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 38f;
-                var heading = cam != null ? cam.transform.position - position : Vector3.forward;
-                heading.y = 0f;
-                var yaw = heading.sqrMagnitude > 0.001f ? Quaternion.LookRotation(heading.normalized, Vector3.up)
-                    : Quaternion.identity;
                 float scale = 0.8f + instance.Startle * 0.2f;
-                _birdChunk[birds++] = Matrix4x4.TRS(position, yaw * Quaternion.Euler(0f, 0f, flap),
+                // I3.1: even this fallback batch flies along its own tangent instead of facing the camera.
+                _birdChunk[birds++] = Matrix4x4.TRS(position,
+                    FlightYaw(instance) * Quaternion.Euler(0f, 0f, flap + FlightBank(instance)),
                     new Vector3(scale, scale, scale));
             }
 
@@ -249,20 +338,25 @@ namespace Wayfinder.Presentation
                     if ((int)WildlifeEcosystemRules.BirdSpeciesFor(_flock.Biome, i) != species) continue;
                     if (count >= _speciesChunk.Length) break;
                     var position = new Vector3(instance.X, instance.Y, instance.Z);
-                    float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 38f;
+                    float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 34f;
                     // Glide bias damps the beat; a third of the birds still beat while they glide, so a thermal
                     // reads as a mix rather than a frozen flock.
                     float glide = WildlifeEcosystemRules.GlideBiasFor((BirdSpecies)species);
                     float beat = Mathf.Abs(Mathf.Sin(_time * 0.7f + instance.Phase)) > 0.55f ? 1f : (1f - glide);
-                    var heading = cam != null ? cam.transform.position - position : Vector3.forward;
-                    heading.y = 0f;
-                    var yaw = heading.sqrMagnitude > 0.001f
-                        ? Quaternion.LookRotation(heading.normalized, Vector3.up)
-                        : Quaternion.identity;
+
+                    // I3.1: face where the bird is actually going. A circling bird's forward is the tangent of
+                    // its orbit (d/dt of (cos, sin)), not the camera — and it banks into the turn, which is the
+                    // single cheapest thing that makes a bird read as flying rather than as a decal.
+                    var yaw = FlightYaw(instance);
+                    float bank = FlightBank(instance);
+                    // A perched bird tucks its wings; a startled one pitches nose-up as it climbs.
+                    float pitch = instance.Perched ? 0f : -16f * instance.Startle;
                     float scale = WildlifeEcosystemRules.ScaleFor((BirdSpecies)species) *
-                                  (0.85f + instance.Startle * 0.2f);
-                    _speciesChunk[count++] = Matrix4x4.TRS(position, yaw * Quaternion.Euler(0f, 0f, flap * beat),
-                        new Vector3(scale, scale, scale));
+                                  (instance.Perched ? 0.8f : 0.85f + instance.Startle * 0.2f);
+                    float wingRoll = instance.Perched ? 6f : flap * beat;
+                    _speciesChunk[count++] = Matrix4x4.TRS(position,
+                        yaw * Quaternion.Euler(pitch, 0f, bank + wingRoll),
+                        new Vector3(scale, scale, instance.Perched ? scale * 0.7f : scale));
                 }
                 if (count <= 0) continue;
                 Graphics.DrawMeshInstanced(_wingMesh, 0, material, _speciesChunk, count, null,

@@ -57,6 +57,20 @@ namespace Wayfinder.World
         /// <summary>Where it lives; a fleeing animal eventually trots back here.</summary>
         public float HomeX;
         public float HomeZ;
+        /// <summary>
+        /// Seconds this individual takes to react (0.05..0.45, seeded). A herd is not a chorus line: when you honk
+        /// at three deer, the nearest whips its head up first and the ripple runs through the group.
+        /// </summary>
+        public float ReactionDelay;
+        /// <summary>Countdown of the pending reaction; 0 when the animal is settled in its current behaviour.</summary>
+        public float ReactionWaitSeconds;
+        /// <summary>
+        /// Seconds of remembered startle (0.05–0.45 s of reaction delay is useless if the horn is a single frame).
+        /// A honk heard once keeps this animal spooked long enough for its own delay to run out.
+        /// </summary>
+        public float StartleMemorySeconds;
+        /// <summary>Idle head-nod phase (radians), so grazing animals are not all chewing in step.</summary>
+        public float GrazingPhase;
 
         public bool Alive => Kind != LandAnimalKind.None;
 
@@ -100,6 +114,19 @@ namespace Wayfinder.World
         public override string ToString() =>
             Kind + " (" + X.ToString("0.0") + ", " + Y.ToString("0.00") + ", " + Z.ToString("0.0") + ") d=" +
             DepthMeters.ToString("0.00") + "m";
+    }
+
+    /// <summary>
+    /// A one-off ring on the water where a fish spooked or breached. The pool keeps a handful of them (oldest
+    /// dropped) and the view draws each as an expanding, fading ring.
+    /// </summary>
+    public struct SplashRipple
+    {
+        public float X;
+        public float Z;
+        public float AgeSeconds;
+        /// <summary>0..1, how hard the water was disturbed (a dart is stronger than a lazy breach).</summary>
+        public float Strength;
     }
 
     /// <summary>Species-distinct bird presentation metadata (Phase I3), keyed off the existing flock.</summary>
@@ -194,6 +221,18 @@ namespace Wayfinder.World
 
         /// <summary>The slowest a running animal may be pushed and still count as fleeing.</summary>
         public const float FleeExitSpeedMps = 0.15f;
+        /// <summary>Reaction stagger: the quickest and slowest animal in a herd, in seconds.</summary>
+        public const float ReactionDelayMinSeconds = 0.05f;
+        public const float ReactionDelayMaxSeconds = 0.45f;
+        /// <summary>
+        /// How long one honk is remembered, seconds. It only has to outlast the slowest reaction (0.45 s) so the
+        /// whole herd gets its turn; a real deer stays wary for far longer than this, but this is a game.
+        /// </summary>
+        public const float StartleMemorySeconds = 1.2f;
+        /// <summary>How long a splash ring lives, seconds.</summary>
+        public const float RippleLifetimeSeconds = 1.6f;
+        /// <summary>How many splash rings are kept at once (a ring buffer: the oldest is dropped).</summary>
+        public const int MaxRipples = 8;
 
         static readonly LandAnimalKind[] ForestKinds = { LandAnimalKind.Deer, LandAnimalKind.RedFox, LandAnimalKind.Deer };
         static readonly LandAnimalKind[] HighlandsKinds = { LandAnimalKind.AlpineIbex, LandAnimalKind.AlpineIbex, LandAnimalKind.RedFox };
@@ -429,6 +468,12 @@ namespace Wayfinder.World
                 animal.Kind = kind;
                 animal.Behaviour = LandAnimalBehaviour.Grazing;
                 animal.StridePhase = (float)random.NextDouble();
+                animal.ReactionDelay = WildlifeEcosystemRules.ReactionDelayMinSeconds +
+                                       (WildlifeEcosystemRules.ReactionDelayMaxSeconds -
+                                        WildlifeEcosystemRules.ReactionDelayMinSeconds) * (float)random.NextDouble();
+                animal.ReactionWaitSeconds = 0f;
+                animal.StartleMemorySeconds = 0f;
+                animal.GrazingPhase = (float)(random.NextDouble() * Math.PI * 2.0);
                 animal.HeadingRad = (float)(random.NextDouble() * Math.PI * 2.0);
                 animal.Alert01 = 0f;
                 animal.Flee01 = 0f;
@@ -483,30 +528,56 @@ namespace Wayfinder.World
                 float distance = (float)Math.Sqrt(dx * dx + dz * dz);
                 animal.DistanceToRigMeters = distance;
 
-                bool honked = horn && distance <= WildlifeEcosystemRules.HornStartleMeters;
+                // The horn is a single frame of input, but a startle is a memory: latch it for long enough that the
+                // slowest animal in the group can still act on it, otherwise the stagger would swallow the honk.
+                if (horn && distance <= WildlifeEcosystemRules.HornStartleMeters)
+                    animal.StartleMemorySeconds = WildlifeEcosystemRules.StartleMemorySeconds;
+                bool honked = animal.StartleMemorySeconds > 0f &&
+                              distance <= WildlifeEcosystemRules.HornStartleMeters;
                 bool tooClose = distance <= WildlifeEcosystemRules.FleeRadiusMeters;
                 bool watched = distance <= WildlifeEcosystemRules.AwarenessRadiusMeters;
 
+                // What this animal *wants* to be doing right now, before its own reaction delay is applied.
+                var desired = animal.Behaviour;
                 switch (animal.Behaviour)
                 {
                     case LandAnimalBehaviour.Grazing:
                     case LandAnimalBehaviour.Trotting:
-                        if (honked || tooClose) EnterFlight(ref animal, rigX, rigZ);
-                        else if (watched) animal.Behaviour = LandAnimalBehaviour.Alert;
+                        if (honked || tooClose) desired = LandAnimalBehaviour.Fleeing;
+                        else if (watched) desired = LandAnimalBehaviour.Alert;
                         break;
                     case LandAnimalBehaviour.Alert:
-                        // An alert animal watches; it does not wander. It bolts if the rig closes or honks.
-                        if (honked || tooClose) EnterFlight(ref animal, rigX, rigZ);
-                        else if (!watched) animal.Behaviour = LandAnimalBehaviour.Grazing;
+                        if (honked || tooClose) desired = LandAnimalBehaviour.Fleeing;
+                        else if (!watched) desired = LandAnimalBehaviour.Grazing;
                         break;
                     case LandAnimalBehaviour.Fleeing:
-                        if (honked) EnterFlight(ref animal, rigX, rigZ, restart: true);
-                        if (distance > WildlifeEcosystemRules.CalmRadiusMeters)
-                        {
-                            animal.Behaviour = LandAnimalBehaviour.Trotting;
-                            animal.Flee01 = 0f;
-                        }
+                        if (honked) desired = LandAnimalBehaviour.Fleeing;
+                        if (distance > WildlifeEcosystemRules.CalmRadiusMeters) desired = LandAnimalBehaviour.Trotting;
                         break;
+                }
+
+                // Phase I3: the stagger. Each animal carries its own 0.05–0.45 s reaction delay, so a honk at a
+                // group makes the nearest one move first and the ripple run through the herd instead of all of
+                // them snapping to flight on the same frame. A honk that lands while an animal is already fleeing
+                // only re-aims it (it is already running, there is nothing to react to).
+                if (desired != animal.Behaviour)
+                {
+                    if (animal.ReactionWaitSeconds <= 0f) animal.ReactionWaitSeconds = animal.ReactionDelay;
+                    animal.ReactionWaitSeconds -= dt;
+                    if (animal.ReactionWaitSeconds <= 0f)
+                    {
+                        animal.ReactionWaitSeconds = 0f;
+                        if (desired == LandAnimalBehaviour.Fleeing) EnterFlight(ref animal, rigX, rigZ);
+                        else
+                        {
+                            animal.Behaviour = desired;
+                            if (desired != LandAnimalBehaviour.Fleeing) animal.Flee01 = Math.Min(animal.Flee01, 0.5f);
+                        }
+                    }
+                }
+                else
+                {
+                    animal.ReactionWaitSeconds = 0f;
                 }
 
                 // Fear ramps up and down instead of snapping: the view arcs the hop off this value.
@@ -539,6 +610,8 @@ namespace Wayfinder.World
                 if (animal.Behaviour == LandAnimalBehaviour.Fleeing) fleeing++;
                 else if (animal.Behaviour == LandAnimalBehaviour.Alert) alert++;
 
+                // The remembered startle fades on its own; nothing else has to remember the horn.
+                animal.StartleMemorySeconds = Math.Max(0f, animal.StartleMemorySeconds - dt);
                 animal.Y = 0f;
                 _animals[i] = animal;
             }
@@ -665,6 +738,49 @@ namespace Wayfinder.World
         public WorldBiome Biome => _biome;
         public FishKind Kind { get; private set; } = FishKind.None;
 
+        readonly SplashRipple[] _ripples = new SplashRipple[WildlifeEcosystemRules.MaxRipples];
+        int _rippleCount;
+
+        /// <summary>How many splash rings are alive right now.</summary>
+        public int RippleCount => _rippleCount;
+
+        /// <summary>One live splash ring, oldest first. Returns false past <see cref="RippleCount"/>.</summary>
+        public bool TryGetRipple(int index, out SplashRipple ripple)
+        {
+            if (index < 0 || index >= _rippleCount)
+            {
+                ripple = default;
+                return false;
+            }
+            ripple = _ripples[index];
+            return true;
+        }
+
+        void AddRipple(float x, float z, float strength)
+        {
+            // A full buffer drops its oldest ring: a spooked shoal never leaves more than a handful of rings.
+            if (_rippleCount == _ripples.Length)
+            {
+                for (int i = 1; i < _rippleCount; i++) _ripples[i - 1] = _ripples[i];
+                _rippleCount--;
+            }
+            _ripples[_rippleCount++] = new SplashRipple
+            {
+                X = x, Z = z, AgeSeconds = 0f, Strength = MathUtil.Clamp01(strength)
+            };
+        }
+
+        void AgeRipples(float dt)
+        {
+            for (int i = _rippleCount - 1; i >= 0; i--)
+            {
+                _ripples[i].AgeSeconds += dt;
+                if (_ripples[i].AgeSeconds < WildlifeEcosystemRules.RippleLifetimeSeconds) continue;
+                for (int j = i + 1; j < _rippleCount; j++) _ripples[j - 1] = _ripples[j];
+                _rippleCount--;
+            }
+        }
+
         float DepthAt(float x, float z)
         {
             var query = WaterDepthMeters;
@@ -681,6 +797,7 @@ namespace Wayfinder.World
             _biome = biome;
             _waterState = waterState;
             DartedCount = 0;
+            _rippleCount = 0;
             Kind = WildlifeEcosystemRules.FishKindFor(biome);
             var random = new StableRandom(seed ^ 0x5EEDF15BUL);
             int wanted = Math.Min(_capacityLimit, WildlifeEcosystemRules.FishCountFor(_capacityLimit));
@@ -750,6 +867,8 @@ namespace Wayfinder.World
                 {
                     fish.ScatterRemainingSeconds = WildlifeEcosystemRules.FishScatterSeconds;
                     fish.HeadingRad = (float)Math.Atan2(dz, dx);
+                    // A fish that bolts leaves a ring on the surface: the diegetic hint that something is down there.
+                    AddRipple(fish.X, fish.Z, 0.55f + 0.45f * MathUtil.Clamp01(wakeStrength));
                 }
 
                 if (fish.ScatterRemainingSeconds > 0f)
@@ -771,8 +890,11 @@ namespace Wayfinder.World
                     fish.Dart01 = MathUtil.Clamp(fish.Dart01 - dt * 1.5f, 0f, 1f);
                     // Calm water: a gentle wander, and the odd surface breach.
                     fish.HeadingRad += (float)Math.Sin(timeSeconds * 0.9f + fish.SwimPhase * 6.28f) * dt * 0.6f;
+                    float previousBreach = fish.Breach01;
                     fish.Breach01 = MathUtil.Clamp01(
                         (float)Math.Sin(timeSeconds * 0.55f + fish.SwimPhase * 6.28f) * 1.6f - 1.25f);
+                    // The frame a breach peaks, the water remembers it.
+                    if (previousBreach < 0.6f && fish.Breach01 >= 0.6f) AddRipple(fish.X, fish.Z, 0.35f);
                 }
 
                 float stepX = (float)Math.Cos(fish.HeadingRad) * fish.SpeedMps * dt;
@@ -796,6 +918,7 @@ namespace Wayfinder.World
                 _fish[i] = fish;
             }
             DartedCount = darted;
+            AgeRipples(dt);
         }
 
         float SurfaceY(float x, float z)

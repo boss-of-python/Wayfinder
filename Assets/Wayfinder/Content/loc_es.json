@@ -223,6 +223,14 @@
   "hud.camera.chase": "Cámara: persecución",
   "hud.camera.cinematic": "Cámara: cinemática",
   "hud.camera.hood": "Cámara: capó",
+  "wildlife.sighting.stag": "Ciervo del bosque cerca",
+  "wildlife.sighting.ibex": "Íbice alpino en la roca",
+  "wildlife.sighting.fox": "Zorro rojo cerca",
+  "wildlife.sighting.coyote": "Coyote al acecho",
+  "wildlife.sighting.heron": "Garza en las aguas someras",
+  "wildlife.sighting.dog": "Perro callejero cerca",
+  "wildlife.sighting.trout": "Banco de truchas en el arroyo",
+  "wildlife.sighting.carp": "Carpa en el canal",
   "hud.horn": "Bocina",
   "settings.touch": "Controles táctiles: {0}"
 }

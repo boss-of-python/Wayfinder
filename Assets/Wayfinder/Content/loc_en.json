@@ -223,6 +223,14 @@
   "hud.camera.chase": "Camera: chase",
   "hud.camera.cinematic": "Camera: cinematic",
   "hud.camera.hood": "Camera: hood",
+  "wildlife.sighting.stag": "Forest stag nearby",
+  "wildlife.sighting.ibex": "Alpine ibex on the rock",
+  "wildlife.sighting.fox": "Red fox nearby",
+  "wildlife.sighting.coyote": "Coyote prowling",
+  "wildlife.sighting.heron": "Heron in the shallows",
+  "wildlife.sighting.dog": "Stray dog nearby",
+  "wildlife.sighting.trout": "Trout shoal in the creek",
+  "wildlife.sighting.carp": "Carp in the channel",
   "hud.horn": "Horn",
   "settings.touch": "Touch controls: {0}"
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using Wayfinder.Core;
@@ -33,7 +34,7 @@ namespace Wayfinder.Tests
         static string RepoRoot()
         {
 #if UNITY_5_3_OR_NEWER
-            string content = Path.GetFullPath(Path.Combine(UnityEngine.Application.DataPath, "Wayfinder", "Content"));
+            string content = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "Wayfinder", "Content"));
             return Path.GetFullPath(Path.Combine(content, "..", "..", ".."));
 #else
             foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
@@ -68,6 +69,17 @@ namespace Wayfinder.Tests
             return pool;
         }
 
+        /// <summary>
+        /// Steps a pool at a steady 30 Hz for <paramref name="seconds"/>, which is what a reaction needs now that
+        /// every animal waits its own 0.05–0.45 s <c>ReactionDelay</c> before it changes behaviour.
+        /// </summary>
+        static void StepFor(LandAnimalPool pool, float seconds, float rigX, float rigZ, float rigSpeedKph = 0f,
+            bool horn = false)
+        {
+            int steps = Math.Max(1, (int)Math.Ceiling(seconds * 30f));
+            for (int step = 0; step < steps; step++) pool.Step(1f / 30f, rigX, rigZ, rigSpeedKph, horn);
+        }
+
         static void AssertFinite(LandAnimalPool pool)
         {
             for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
@@ -83,6 +95,30 @@ namespace Wayfinder.Tests
         }
 
         // --------------------------------------------------------------------------------------- the level gate
+
+        [Test]
+        public void NoUnityApiIsSpelledWithTheWrongCase()
+        {
+            // The one-character bug that failed the Android build: the wrong-cased spelling of Unity's application
+            // data path is not a Unity API; the real one is `dataPath`. It compiled here and in the headless suite because that line sits inside
+            // `#if UNITY_5_3_OR_NEWER`, which the headless compiler never defines — only Unity saw it. A grep is
+            // the cheapest way to make sure the next such slip is caught before a 20-minute cloud build.
+            // The needle is assembled from two halves so this guard does not flag its own source line — every
+            // other .cs file, including this one, is still scanned.
+            string needle = "Application." + "DataPath";
+            var offenders = new List<string>();
+            foreach (string file in Directory.GetFiles(Path.Combine(RepoRoot(), "Assets"), "*.cs",
+                         SearchOption.AllDirectories))
+            {
+                string text = File.ReadAllText(file);
+                if (text.Contains(needle)) offenders.Add(file);
+            }
+            Assert.IsEmpty(offenders, needle + " is not a Unity API: " + string.Join(", ", offenders));
+            // And the correct spelling really is what the test helper uses.
+            string helper = File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "Wayfinder", "Tests", "EditMode",
+                "WildlifeEcosystemTests.cs"));
+            StringAssert.Contains("dataPath", helper);
+        }
 
         [Test]
         public void LevelZeroAndOneFieldNoLandAnimalsAndNoFish()
@@ -339,8 +375,8 @@ namespace Wayfinder.Tests
             Assert.AreEqual(LandAnimalBehaviour.Grazing, animal.Behaviour);
             Assert.AreEqual(0f, animal.Flee01, 1e-3f);
 
-            // Inside the awareness radius: alert, and looking at the rig.
-            pool.Step(1f / 30f, animal.X + WildlifeEcosystemRules.AwarenessRadiusMeters - 2f, animal.Z, 0f, false);
+            // Inside the awareness radius: alert (after this animal's own reaction delay), and looking at the rig.
+            StepFor(pool, 0.6f, animal.X + WildlifeEcosystemRules.AwarenessRadiusMeters - 2f, animal.Z);
             pool.TryGet(0, out animal);
             Assert.AreEqual(LandAnimalBehaviour.Alert, animal.Behaviour);
             Assert.Greater(animal.Alert01, 0f);
@@ -373,7 +409,7 @@ namespace Wayfinder.Tests
             pool.TryGet(0, out animal);
             Assert.AreEqual(LandAnimalBehaviour.Grazing, animal.Behaviour, "out of sight, still grazing");
 
-            pool.Step(1f / 30f, animal.X + distance, animal.Z, 0f, true);
+            StepFor(pool, 0.6f, animal.X + distance, animal.Z, 0f, true);
             pool.TryGet(0, out animal);
             Assert.AreEqual(LandAnimalBehaviour.Fleeing, animal.Behaviour, "the horn carries further than the eye");
         }
@@ -383,13 +419,13 @@ namespace Wayfinder.Tests
         {
             var pool = Pool(WorldBiome.Forest, WildlifeEcosystemRules.LandAnimalsMobile, (x, z) => 40f);
             pool.TryGet(0, out var animal);
-            pool.Step(1f / 30f, animal.X + 5f, animal.Z, 0f, true);
+            float rigX = animal.X + 5f;
+            float rigZ = animal.Z;
+            StepFor(pool, 0.6f, rigX, rigZ, 0f, true);
             pool.TryGet(0, out animal);
             Assert.AreEqual(LandAnimalBehaviour.Fleeing, animal.Behaviour);
 
             // Let it run with the rig standing still where it is: it outruns the calm radius.
-            float rigX = animal.X + 5f;
-            float rigZ = animal.Z;
             for (int step = 0; step < 1800; step++)
             {
                 pool.Step(1f / 30f, rigX, rigZ, 0f, false);
@@ -454,8 +490,10 @@ namespace Wayfinder.Tests
             StringAssert.Contains("PlatformRealismProfile.LandAnimalCap", view);
             StringAssert.Contains("PlatformRealismProfile.FishSchoolCap", view);
             StringAssert.Contains("void OnDestroy()", view);
-            StringAssert.Contains("Destroy(_landMeshes[i])", view);
-            StringAssert.Contains("Destroy(_fishMaterials[i])", view);
+            StringAssert.Contains("DestroyAll(_landMeshes)", view);
+            StringAssert.Contains("DestroyAll(_fishMeshes)", view);
+            StringAssert.Contains("DestroyAll(_landMaterials)", view);
+            StringAssert.Contains("DestroyAll(_fishMaterials)", view);
             // No colliders, no NavMesh, no skinned meshes, and never DestroyImmediate. The tokens are the API
             // shapes, not the bare words, so the class's own prose ("no colliders, no NavMesh") does not trip it.
             foreach (string forbidden in new[]
@@ -501,6 +539,285 @@ namespace Wayfinder.Tests
             Assert.Less(levelOne.Level, WildlifeEcosystemRules.MinimumLevel);
             Assert.AreEqual(0, PlatformRealismProfile.LandAnimalCap(levelZero.Level));
             Assert.AreEqual(0, PlatformRealismProfile.FishSchoolCap(levelOne.Level));
+        }
+
+        // ------------------------------------------------------------------------ I3.1: the realism pass
+
+        [Test]
+        public void TheStaggerIsAuthoredAndTheHerdDoesNotBoltOnOneFrame()
+        {
+            // Every animal carries its own delay, inside a band that is felt but never seen as a pause.
+            Assert.Greater(WildlifeEcosystemRules.ReactionDelayMaxSeconds,
+                WildlifeEcosystemRules.ReactionDelayMinSeconds);
+            Assert.GreaterOrEqual(WildlifeEcosystemRules.ReactionDelayMinSeconds, 1f / 30f,
+                "a delay shorter than a frame would still read as a snap");
+            Assert.LessOrEqual(WildlifeEcosystemRules.ReactionDelayMaxSeconds, 0.5f,
+                "half a second is the outside of a believable flinch");
+            // …and a single honk has to be remembered for longer than the slowest reaction, or the stagger
+            // would swallow the horn entirely on a one-frame button press.
+            Assert.Greater(WildlifeEcosystemRules.StartleMemorySeconds,
+                WildlifeEcosystemRules.ReactionDelayMaxSeconds);
+
+            var pool = Pool(WorldBiome.Forest, WildlifeEcosystemRules.LandAnimalsDesktop, (x, z) => 40f);
+            Assert.GreaterOrEqual(pool.Count, 3, "a stagger needs a herd to ripple through");
+            var delays = new HashSet<string>();
+            for (int i = 0; i < pool.Count; i++)
+            {
+                pool.TryGet(i, out var animal);
+                Assert.GreaterOrEqual(animal.ReactionDelay, WildlifeEcosystemRules.ReactionDelayMinSeconds - 1e-4f);
+                Assert.LessOrEqual(animal.ReactionDelay, WildlifeEcosystemRules.ReactionDelayMaxSeconds + 1e-4f);
+                delays.Add(animal.ReactionDelay.ToString("0.000"));
+            }
+            Assert.Greater(delays.Count, 1, "the herd must not share one delay");
+
+            // Stand in the middle of the densest knot of animals: that is the situation the stagger is for.
+            float rigX = 0f, rigZ = 0f;
+            int closest = -1;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (!pool.TryGet(i, out var animal)) continue;
+                int near = 0;
+                for (int j = 0; j < pool.Count; j++)
+                {
+                    if (i == j || !pool.TryGet(j, out var other)) continue;
+                    float ox = other.X - animal.X, oz = other.Z - animal.Z;
+                    if (Math.Sqrt(ox * ox + oz * oz) <= WildlifeEcosystemRules.FleeRadiusMeters - 2f) near++;
+                }
+                if (near > closest)
+                {
+                    closest = near;
+                    rigX = animal.X;
+                    rigZ = animal.Z;
+                }
+            }
+            Assert.GreaterOrEqual(closest, 1, "the plant must put at least two animals within fleeing distance");
+
+            // How many animals could hear a honk from here (they all keep the memory for 1.2 s).
+            int heard = 0;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (!pool.TryGet(i, out var animal)) continue;
+                float dx = animal.X - rigX, dz = animal.Z - rigZ;
+                if (Math.Sqrt(dx * dx + dz * dz) <= WildlifeEcosystemRules.HornStartleMeters - 2f) heard++;
+            }
+            Assert.GreaterOrEqual(heard, 2);
+
+            // One honk on the first frame, then silence; record the frame each animal first runs.
+            int count = pool.Count;
+            var firstFlight = new int[count];
+            for (int i = 0; i < count; i++) firstFlight[i] = -1;
+            pool.Step(1f / 30f, rigX, rigZ, 0f, true);
+            Assert.AreEqual(0, pool.FleeingCount, "the herd must not bolt on the same frame as the honk");
+            for (int frame = 1; frame <= 24; frame++)
+            {
+                if (frame > 1) pool.Step(1f / 30f, rigX, rigZ, 0f, false);
+                for (int i = 0; i < count; i++)
+                {
+                    if (firstFlight[i] >= 0 || !pool.TryGet(i, out var animal)) continue;
+                    if (animal.Behaviour == LandAnimalBehaviour.Fleeing) firstFlight[i] = frame;
+                }
+            }
+
+            int earliest = int.MaxValue, latest = 0, reacted = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (firstFlight[i] < 0) continue;
+                reacted++;
+                earliest = Math.Min(earliest, firstFlight[i]);
+                latest = Math.Max(latest, firstFlight[i]);
+            }
+            Assert.GreaterOrEqual(reacted, heard, "every animal that heard the honk must react to it");
+            Assert.GreaterOrEqual(earliest, 2, "no animal reacts inside the first frame — that is the snap we removed");
+            Assert.Greater(latest, earliest, "the reaction must ripple, not fire together");
+            Assert.LessOrEqual(latest, (int)Math.Ceiling(WildlifeEcosystemRules.ReactionDelayMaxSeconds * 30f) + 2,
+                "and the ripple must be over inside the authored delay band");
+        }
+
+        [Test]
+        public void ADartLeavesASplashRingAndTheRingAgesOut()
+        {
+            Assert.Greater(WildlifeEcosystemRules.RippleLifetimeSeconds, 0.5f, "a ring has to be visible");
+            Assert.LessOrEqual(WildlifeEcosystemRules.RippleLifetimeSeconds, 3f, "…but the water calms again");
+            Assert.GreaterOrEqual(WildlifeEcosystemRules.MaxRipples, 4);
+            Assert.LessOrEqual(WildlifeEcosystemRules.MaxRipples, 16, "rings are cheap, not free");
+
+            var shoal = Shoal(WildlifeEcosystemRules.FishMobile);
+            Assert.Greater(shoal.Count, 0);
+            Assert.AreEqual(0, shoal.RippleCount, "still water starts clean");
+
+            shoal.Step(1f / 30f, FordX, FordZ, 1f, 4f);
+            Assert.Greater(shoal.DartedCount, 0, "a hard wake over the shoal must spook it");
+            Assert.Greater(shoal.RippleCount, 0, "a darting fish stirs the surface");
+            Assert.LessOrEqual(shoal.RippleCount, WildlifeEcosystemRules.MaxRipples);
+
+            Assert.IsTrue(shoal.TryGetRipple(0, out var ripple), "the newest ring must be readable");
+            Assert.GreaterOrEqual(ripple.X, 0f);
+            Assert.LessOrEqual(ripple.X, WorldConstants.WorldSizeMeters);
+            Assert.GreaterOrEqual(ripple.Z, 0f);
+            Assert.LessOrEqual(ripple.Z, WorldConstants.WorldSizeMeters);
+            Assert.GreaterOrEqual(ripple.Strength, 0f);
+            Assert.LessOrEqual(ripple.Strength, 1f);
+            Assert.GreaterOrEqual(ripple.AgeSeconds, 0f);
+            Assert.IsFalse(shoal.TryGetRipple(WildlifeEcosystemRules.MaxRipples, out _),
+                "there is no ring past the buffer");
+
+            // Drive away and let a couple of seconds pass: every ring must have aged out.
+            for (int step = 0; step < 120; step++) shoal.Step(1f / 30f, FordX + 400f, FordZ + 400f, 0f, 8f);
+            Assert.AreEqual(0, shoal.RippleCount, "a splash ring must not live forever");
+        }
+
+        [Test]
+        public void TheSightingCueFadesInHoldsAndFadesOut()
+        {
+            Assert.AreEqual(32f, WildlifeSightingRules.SightingRadiusMeters, "a sighting is close and personal");
+            Assert.AreEqual(2f, WildlifeSightingRules.CueSeconds);
+            Assert.Less(WildlifeSightingRules.CueMaxAlpha, 1f, "a hint is never an announcement");
+
+            // Nothing outside the cue, at either end.
+            Assert.AreEqual(0f, WildlifeSightingRules.CueAlpha(-1f));
+            Assert.AreEqual(0f, WildlifeSightingRules.CueAlpha(0f));
+            Assert.AreEqual(0f, WildlifeSightingRules.CueAlpha(WildlifeSightingRules.CueSeconds));
+            Assert.AreEqual(0f, WildlifeSightingRules.CueAlpha(WildlifeSightingRules.CueSeconds + 2f));
+
+            float peak = WildlifeSightingRules.CueAlpha(WildlifeSightingRules.CueSeconds * 0.5f);
+            Assert.AreEqual(WildlifeSightingRules.CueMaxAlpha, peak, 1e-3f);
+
+            // Rising, then falling, and never above the peak.
+            float previous = 0f;
+            for (float t = 0f; t <= WildlifeSightingRules.CueSeconds * 0.5f; t += 0.05f)
+            {
+                float alpha = WildlifeSightingRules.CueAlpha(t);
+                Assert.GreaterOrEqual(alpha, previous - 1e-4f, "the fade in must not flicker at " + t + " s");
+                Assert.LessOrEqual(alpha, peak + 1e-4f);
+                previous = alpha;
+            }
+            previous = 0f;
+            for (float t = WildlifeSightingRules.CueSeconds; t >= WildlifeSightingRules.CueSeconds * 0.5f; t -= 0.05f)
+            {
+                float alpha = WildlifeSightingRules.CueAlpha(t);
+                Assert.GreaterOrEqual(alpha, previous - 1e-4f, "the fade out must not flicker at " + t + " s");
+                previous = alpha;
+            }
+
+            // Every land animal the ecosystem can spawn has a name worth saying.
+            foreach (LandAnimalKind kind in Enum.GetValues(typeof(LandAnimalKind)))
+            {
+                if (kind == LandAnimalKind.None) continue;
+                Assert.AreNotEqual(WildlifeSighting.None, WildlifeSightingRules.ForLandAnimal(kind, WorldBiome.Forest),
+                    kind + " must have a sighting of its own");
+            }
+            Assert.AreEqual(WildlifeSighting.TroutShoal, WildlifeSightingRules.ForFish(FishKind.RiverTrout));
+            Assert.AreEqual(WildlifeSighting.CarpShoal, WildlifeSightingRules.ForFish(FishKind.WetlandCarp));
+            Assert.AreEqual(WildlifeSighting.None, WildlifeSightingRules.ForFish(FishKind.None));
+        }
+
+        [Test]
+        public void ASpeciesIsAnnouncedOncePerVisitAndNotTwice()
+        {
+            var log = new WildlifeSightingLog();
+            log.BeginVisit(WorldBiome.Forest);
+            Assert.IsTrue(log.TryRecord(WildlifeSighting.ForestStag), "the first stag is a moment");
+            Assert.IsFalse(log.TryRecord(WildlifeSighting.ForestStag), "the second is not a notification");
+            Assert.AreEqual(1, log.SeenCount);
+            Assert.IsTrue(log.HasSeen(WildlifeSighting.ForestStag));
+            Assert.IsFalse(log.TryRecord(WildlifeSighting.None), "nothing is not a sighting");
+
+            // Staying in the biome is the same visit, even if the driver asks again.
+            log.BeginVisit(WorldBiome.Forest);
+            Assert.IsFalse(log.TryRecord(WildlifeSighting.ForestStag));
+
+            // Crossing a biome boundary is a new visit: everything is unseen again.
+            log.BeginVisit(WorldBiome.Wetlands);
+            Assert.AreEqual(0, log.SeenCount);
+            Assert.IsFalse(log.HasSeen(WildlifeSighting.ForestStag));
+            Assert.IsTrue(log.TryRecord(WildlifeSighting.ForestStag), "a lap of the map is a second chance");
+            Assert.AreEqual(1, log.SeenCount);
+
+            // Every species owns a distinct slot, so two animals never share a memory.
+            var slots = new HashSet<int>();
+            foreach (WildlifeSighting sighting in Enum.GetValues(typeof(WildlifeSighting)))
+            {
+                if (sighting == WildlifeSighting.None) continue;
+                Assert.Greater(WildlifeSightingRules.IndexOf(sighting), 0);
+                Assert.LessOrEqual(WildlifeSightingRules.IndexOf(sighting), WildlifeSightingRules.SpeciesCount);
+                Assert.IsTrue(slots.Add(WildlifeSightingRules.IndexOf(sighting)), sighting + " shares a slot");
+            }
+            Assert.AreEqual(WildlifeSightingRules.SpeciesCount, slots.Count);
+        }
+
+        [Test]
+        public void TheSightingChipIsTranslatedAndTouchesNothingElse()
+        {
+            string driver = File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "Wayfinder", "Scripts",
+                "Presentation", "VerticalSliceDriver.cs"));
+            StringAssert.Contains("TickWildlifeSighting", driver);
+            StringAssert.Contains("WildlifeSightingRules.CueAlpha", driver);
+            StringAssert.Contains("WildlifeSightingRules.SightingRadiusMeters", driver);
+            StringAssert.Contains("Loc.Get(\"wildlife.sighting.", driver, "every label must be a literal lookup");
+            // A cue, not an interruption: no time scale change, no new input, no collider.
+            StringAssert.DoesNotContain("Time.timeScale = 0", driver);
+            StringAssert.DoesNotContain("wildlifeSightingPanel", driver);
+
+            // Every label exists in both languages.
+            foreach (string language in new[] { "en", "es" })
+            {
+                string table = File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "Wayfinder", "Content",
+                    "loc_" + language + ".json"));
+                foreach (string key in new[]
+                         {
+                             "stag", "ibex", "fox", "coyote", "heron", "dog", "trout", "carp"
+                         })
+                    StringAssert.Contains("\"wildlife.sighting." + key + "\"", table,
+                        language + " is missing wildlife.sighting." + key);
+            }
+        }
+
+        [Test]
+        public void TheAnimalsAreLoftedMeshesWithAVertexColourCoat()
+        {
+            string view = View("WildlifeEcosystemView.cs");
+            // The coat is baked into per-vertex colours, so six species still cost one draw call each.
+            StringAssert.Contains("mesh.colors = _colors.ToArray()", view);
+            StringAssert.Contains("Quaternion.LookRotation(direction, up)", view, "lofts need a stable frame");
+            foreach (string part in new[]
+                     {
+                         "void AddLoft(", "void AddTriangle(", "void AddQuad(", "void AddTorso(", "void AddLeg(",
+                         "void AddNeckAndHead(", "void AddEars(", "void AddAntlers(", "void AddTail(",
+                         "BuildDeerMesh", "BuildFoxMesh", "BuildHeronMesh", "BuildFishMesh"
+                     })
+                StringAssert.Contains(part, view, "the sculpted build must keep " + part);
+            StringAssert.DoesNotContain("AddBox", view, "a box reads as a box at any distance");
+
+            // Nothing floats: a contact disc and a lifted soft shadow under every body, a ring under every splash.
+            StringAssert.Contains("ContactShadowLiftMeters", view);
+            StringAssert.Contains("_contactShadowMesh", view);
+            StringAssert.Contains("_rippleRingMesh", view);
+            StringAssert.Contains("TryGetRipple", view, "the splash rings must reach the draw pass");
+
+            // Vertex colours are only real if the pinned instanced shader multiplies them in.
+            string shader = File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "Wayfinder", "Shaders",
+                "WayfinderInstancedLit.shader"));
+            StringAssert.Contains("COLOR", shader, "InstancedLit must read per-vertex colour");
+        }
+
+        [Test]
+        public void TheBirdsFlyTheirTangentAndBankIntoTheTurn()
+        {
+            string birds = View("WildlifeView.cs");
+            StringAssert.Contains("FlightYaw", birds, "a bird is aimed by its own heading");
+            StringAssert.Contains("FlightBank", birds, "and rolls into the turn");
+            StringAssert.Contains("instance.AngularSpeed", birds);
+            StringAssert.Contains("instance.Perched", birds, "a perched bird sits level and tucks");
+            // The old camera-facing billboard must be gone: nothing but a firefly may face the lens.
+            StringAssert.DoesNotContain("LookRotation(heading.normalized", birds);
+
+            // The wing mesh is a bird, not a cross: a real vertex list with a torso, a head, a tail fan and two
+            // cambered panels per side, all appended triangle by triangle.
+            StringAssert.Contains("WayfinderWildlifeBird", birds);
+            StringAssert.Contains("triangles.Add", birds);
+            StringAssert.Contains("cambered", birds);
+            StringAssert.Contains("Flared tail fan", birds);
+            StringAssert.Contains("for (int side = -1; side <= 1; side += 2)", birds, "wings are built per side");
         }
     }
 }
