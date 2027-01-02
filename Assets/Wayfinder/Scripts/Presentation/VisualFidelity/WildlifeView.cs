@@ -225,6 +225,20 @@ namespace Wayfinder.Presentation
             LastNote = "wildlife LEVEL " + level + " (" + activeTier + ", pool " + _flock.CapacityLimit + ")";
         }
 
+        /// <summary>
+        /// Phase I4: 0..1 of the flock that stays airborne. In a storm the rest are under the canopy, which is
+        /// both the honest behaviour and the cheapest frame-rate win in the game.
+        /// </summary>
+        public float activityScale = 1f;
+
+        /// <summary>Phase I4: 0..1 firefly presence — they only fly on a calm, warm, dry night.</summary>
+        public float fireflyScale = 1f;
+
+        /// <summary>True when a bird at <paramref name="index"/> is still out in this weather (stable, no alloc).</summary>
+        public bool IsAirborne(int index) =>
+            activityScale >= 0.999f || StableHash.CandidateSeed(0x57494C44UL, index) % 1000UL <
+            (ulong)Mathf.RoundToInt(Mathf.Clamp01(activityScale) * 1000f);
+
         /// <summary>Sounds the horn at the flock: perched birds inside <see cref="WildlifeFlock.HornStartleMeters"/> lift.</summary>
         public void StartleByHorn() => _hornRequested = true;
 
@@ -233,6 +247,11 @@ namespace Wayfinder.Presentation
         /// A circling bird orbits, so its forward is the tangent of the orbit — d/dt of (cos θ, sin θ) — which
         /// flips with the sign of <see cref="WildlifeInstance.AngularSpeed"/>; a perched bird simply faces out.
         /// </summary>
+        bool FireflyVisible(int index) =>
+            fireflyScale >= 0.999f ||
+            StableHash.CandidateSeed(0x464C5921UL, index) % 1000UL < (ulong)Mathf.RoundToInt(
+                Mathf.Clamp01(fireflyScale) * 1000f);
+
         static Quaternion FlightYaw(in WildlifeInstance instance)
         {
             float direction = instance.AngularSpeed < 0f ? -1f : 1f;
@@ -301,6 +320,8 @@ namespace Wayfinder.Presentation
             {
                 if (!_flock.TryGet(i, out var instance) || !instance.Alive) continue;
                 var position = new Vector3(instance.X, instance.Y, instance.Z);
+                if (instance.Kind == WildlifeKind.Firefly && fireflyScale < 0.999f && !FireflyVisible(i))
+                    continue;
                 if (instance.Kind == WildlifeKind.Firefly)
                 {
                     if (flies >= _flyChunk.Length) continue;
@@ -310,6 +331,7 @@ namespace Wayfinder.Presentation
                     continue;
                 }
                 if (WildlifeFlock.HasDeparted(instance)) continue;
+                if (!IsAirborne(i)) continue;
                 if (birds >= _birdChunk.Length) continue;
                 // Flap is a roll of the silhouette: at phase 0 the wings are level, at 0.5 they are folded up.
                 float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 38f;
@@ -335,6 +357,7 @@ namespace Wayfinder.Presentation
                     if (!_flock.TryGet(i, out var instance) || !instance.Alive) continue;
                     if (instance.Kind == WildlifeKind.Firefly) continue;
                     if (WildlifeFlock.HasDeparted(instance)) continue;
+                    if (!IsAirborne(i)) continue;
                     if ((int)WildlifeEcosystemRules.BirdSpeciesFor(_flock.Biome, i) != species) continue;
                     if (count >= _speciesChunk.Length) break;
                     var position = new Vector3(instance.X, instance.Y, instance.Z);

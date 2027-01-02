@@ -2567,3 +2567,64 @@ the cue fades in and out, once-per-visit, both languages, the lofted/vertex-colo
 `unity_type_check` OK, `monobehaviour_lifecycle_check` OK, `validate_content` 0 errors / 0 warnings, `run_all_checks.py`
 9 / 9. Nothing here claims a device measurement: LEVEL 5+ wildlife still has never been seen running at frame rate, so
 the look and the cost stay `Open (Owner / Device Gate)`.
+
+## 2026-12-27 (40) — Phases I1 + I2 + I4: a HUD that gets out of the way, a forest that is a forest, weather that moves
+
+Three phases in one pass, because each one is the *look* of something the previous ones already simulated: I1 is how
+little the screen says at 60 km/h, I2 is what the road is made of, I4 is what the sky is doing. All three sit behind
+the same gates as everything else: LEVEL 0–2 are untouched by construction, and no claim below is a device measurement.
+
+**I1 — the dynamic HUD (`Presentation/DynamicHudRules`, new, engine-free).** `Evaluate(context, previous, dt)` is a pure
+step: above **15 km/h**, drawer shut, objective collapsed, no alert, the non-essential chrome fades to **0.55** alpha;
+below **12 km/h** — or on any HUD tap, any alert, an open drawer or an expanded objective — it restores to 1.0 in the
+same frame. The 15/12 gap is hysteresis so a rig at 14 km/h cannot strobe. Context pills (Winch, Deliver, Recover, Low
+fuel, Condition low) are at alpha 0 and non-raycast until their signal fires, then ease over **180 ms** (a fixed rate, so
+a pill always takes 180 ms whether it is going to 1 or to 0). `Layout` places one collapsible objective pill top-left, the
+climate micro-badge top-right, the sighting chip *under* the pill, the translucent telemetry strip bottom-centre with two
+colour-coded micro-bars, the context pills stacked above it, and a tools button bottom-right that opens an eight-slot
+drawer (Camera, Horn, Cruise, Photo, Journal, Map, Settings, Pause). Every box is inside `Screen.safeArea`, no two boxes
+overlap, every touch target clears **48 dp** at the real `Screen.dpi`, and `UnobstructedCentreFraction` measures the
+centre viewport: **≥ 0.82 while cruising**, and it is lower when the objective is expanded or the drawer is open, which is
+how the tests prove the number is measured rather than asserted. The driver only converts rectangles to anchors and
+applies alphas; it decides nothing.
+
+**I2 — a lush forest and a rig made of materials.** `World/ForestDensityRules` (new, engine-free) authors **3.5×** the
+planting inside **65 m** on a phone and **6×** inside **110 m** on a desktop from LEVEL 3, with a smooth half-band
+hand-off past the radius rather than a visible ring. `ForestGrovePlanner.Plan` is deterministic and clustered: canopy in
+the middle of a grove, saplings at the edge, shrubs and ferns at the roots, fallen logs and boulders around them, an **8 m**
+clear corridor from every route centreline, every base sunk **0.15–0.30 m** into the slope, and a per-instance scale and
+**±8 %** earth-tone tint (the tint factors are clamped to that band, so a warm lean cannot push a channel 13 % out). No
+collider is added anywhere: the extra undergrowth is instanced geometry, so a denser forest cannot change how the rig
+drives through it. `ForestSceneryView` draws the plan as per-grove instanced batches with an `_InstanceTint` property
+block. `World/VehicleMaterialRules` (new) + `Presentation/VisualFidelity/VehicleMaterialBinder` author the rig: paint
+metallic 0.35–0.55 / smoothness 0.68–0.82 dulling to **0.18** under mud (and metallic to 0.22 — mud is a dielectric) and
+recovering on a rinse, tyres metallic 0 with smoothness 0.12–0.20 (darker and slightly glossier wet), glass 0.92 tinted,
+bumpers/rack/exhaust 0.75/0.45. Rain soaks the rig in about six seconds, a ford at once, and it dries over about thirty;
+LEVEL 0–2 restore every captured value. `Tools/Art/populate_polyhaven_models.py` (new) is the one-tap fetcher:
+`/assets?t=models` only, `"type": 2` only, `files/<id>` for the winners only, 1k GLB before 4k before `.gltf`/`.obj`,
+CC0 1.0 enforced, a 12k-triangle mobile cap as a refusal rather than a truncation, SHA-256 pinned and handed to
+`import_cc0_assets.py` — and `--dry-run-fixture` makes the whole thing provable offline. `.github/workflows/Fetch-CC0-Models.yaml`
+is the runner that can reach the API; it prints the compare URL and treats a blocked `gh pr create` as a warning, never a
+failure.
+
+**I4 — the living climate.** `World/DynamicClimateRules` (new, engine-free) is the single source of weather:
+`ClimatePace` Calm ≈ 18 min / Dynamic ≈ 10 / Dramatic ≈ 6 per front cycle, persisted as a string in the v2 save (a file
+that predates it loads as Dynamic — `SaveService.NormalizeSettings` canonicalises it, the schema stays v2). `Evaluate`
+returns a zero-GC `ClimateSnapshot` (dominant weather, cloud, precipitation, fog, wind speed and direction, ground
+wetness, sheet lightning, temperature per biome), all smooth-stepped so nothing snaps at a cycle boundary: in a 7200 s
+run the largest one-second deltas are cloud 0.026, rain 0.056, fog 0.031, wind 0.61 m/s, wetness 0.042 and temperature
+0.13 °C. Ground wetness rises in rain and evaporates over ~90 s (0.74 → 0.30 in 30 s → 0 in 90 s). Lightning exists only
+inside a Storm with precipitation above 0.72, and the thunder that follows is low-passed and arrives 1.2–3.5 s later.
+`DynamicClimateView` pipes the snapshot into the sky (cloud cover and speed, storm darkening, the lightning light), the
+streaks (density, alpha, wind slant, rain↔snow), the water (wind chop), the ground (`_WayfinderWetness`), the wildlife
+(birds thin out above 0.65 precipitation, fireflies need < 0.25 and a warm night, land animals slow and keep to cover in
+a storm), the ambient audio bed, and the HUD badge. Settings gets a **Climate pace** row (`settings.climate.*`), and the
+badge reads `16°C · Light rain` from `climate.weather.*` — literal keys in **both** languages (263 keys per side).
+
+**Verification.** Headless **802 / 802** (62 new: 15 climate, 15 vehicle material, 12 forest/grove, 21 HUD — including a
+measured zero-allocation loop and the 82 % viewport floor at 2400×1080 and 1600×720), Python **296 / 296** (14 new for the
+model fetcher: type filter, licence refusal, LOD ladder, triangle cap, import-map merge, dry run writes nothing),
+`unity_type_check` OK, `monobehaviour_lifecycle_check` OK, `validate_content` 0 errors / 0 warnings,
+`release_readiness --write` then `--check` OK, `run_all_checks.py` **9 / 9 in 230.7 s**. Still no Moto G45, still no
+Windows x64 run: the HUD fade on real glass, the look of the groves and the material sheen, and the climate audio balance
+stay `Open (Owner / Device Gate)`.

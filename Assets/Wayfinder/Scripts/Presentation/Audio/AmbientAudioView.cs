@@ -101,13 +101,33 @@ namespace Wayfinder.Presentation
             previousLoaded = loadedFromResources;
         }
 
+        /// <summary>
+        /// Phase I4: while the living climate is running it owns the weather beds (rain, wind), so a settings
+        /// change no longer overwrites the rain with the biome's static answer.
+        /// </summary>
+        public bool weatherOverride;
+
         /// <summary>Applies player settings and the weather (0..1 rain).</summary>
         public void ApplySettings(float master, float ambient, float rainIntensity, float wind)
         {
             masterVolume = Mathf.Clamp01(master);
             ambientVolume = Mathf.Clamp01(ambient);
+            if (!weatherOverride)
+            {
+                rain01 = Mathf.Clamp01(rainIntensity);
+                wind01 = Mathf.Clamp01(wind);
+            }
+            PushVolumes();
+        }
+
+        /// <summary>Phase I4: the climate's rain and wind, straight from the snapshot.</summary>
+        public void ApplyWeather(float rainIntensity, float wind, bool snowing)
+        {
+            weatherOverride = true;
             rain01 = Mathf.Clamp01(rainIntensity);
             wind01 = Mathf.Clamp01(wind);
+            // Snow is quieter than rain but the wind under it is not: keep a floor so a blizzard is not silent.
+            if (snowing) rain01 = Mathf.Clamp(rain01 * 0.45f, 0.05f, 1f);
             PushVolumes();
         }
 

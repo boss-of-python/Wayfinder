@@ -116,6 +116,8 @@ namespace Wayfinder.Presentation
         // Weather streaks (LEVEL 8) are drawn by WeatherStreaksView; the driver only
         // advances time and hands the view its level/tier.
         WeatherStreaksView _weatherView;
+        DynamicClimateView _climateView;
+        VehicleMaterialBinder _materialBinder;
         float _weatherTime;
 
         /// <summary>
@@ -896,6 +898,12 @@ namespace Wayfinder.Presentation
                 _effectsView = vehicleBody.GetComponent<VehicleEffectsView>();
                 if (_effectsView == null) _effectsView = vehicleBody.gameObject.AddComponent<VehicleEffectsView>();
                 _effectsView.driver = this;
+
+                // Phase I2: the authored material families (paint, rubber, glass, steel) ride on the rig itself.
+                _materialBinder = vehicleBody.GetComponent<VehicleMaterialBinder>();
+                if (_materialBinder == null) _materialBinder = vehicleBody.gameObject.AddComponent<VehicleMaterialBinder>();
+                _materialBinder.driver = this;
+                _materialBinder.weathering = vehicleBody.GetComponent<VehicleWeatheringView>();
             }
 
             // Phase H3: water bodies, ambient wildlife and the relic beacons. All three are LEVEL 5+ and all three
@@ -912,6 +920,19 @@ namespace Wayfinder.Presentation
             _ecosystemView = GetComponent<WildlifeEcosystemView>();
             if (_ecosystemView == null) _ecosystemView = gameObject.AddComponent<WildlifeEcosystemView>();
             _ecosystemView.driver = this;
+
+            // Phase I4: the living climate. One evaluator, forwarded to the sky, the streaks, the ground, the
+            // water, the wildlife and the audio. A no-op below LEVEL 5, like everything else on this list.
+            _climateView = GetComponent<DynamicClimateView>();
+            if (_climateView == null) _climateView = gameObject.AddComponent<DynamicClimateView>();
+            _climateView.driver = this;
+            _climateView.skyView = _skyView;
+            _climateView.weatherView = _weatherView;
+            _climateView.waterView = _waterView;
+            _climateView.wildlifeView = _wildlifeView;
+            _climateView.ecosystemView = _ecosystemView;
+            _climateView.freezeForCapture = freezeWeatherForCapture;
+            _climateView.ambientAudio = FindFirstObjectByType<AmbientAudioView>();
 
             _relicView = GetComponent<RelicBeaconView>();
             if (_relicView == null) _relicView = gameObject.AddComponent<RelicBeaconView>();
@@ -977,6 +998,14 @@ namespace Wayfinder.Presentation
         {
             Shader.SetGlobalFloat(PuddleFillId, _puddles.Fill);
             Shader.SetGlobalFloat(PuddleRippleId, PuddleWetnessRules.RippleStrengthFor(_puddles));
+            // Phase I4: the ground's wetness is the climate's, not a constant. The static damp level is kept as a
+            // floor so the authored look at LEVEL 5-7 survives, and the rain takes it the rest of the way.
+            var climate = ClimateNow;
+            if (climate.HasValue && _wetGround.Enabled)
+            {
+                float wetness = Mathf.Max(_wetGround.Wetness * 0.5f, climate.Value.GroundWetness01);
+                Shader.SetGlobalFloat(WetGroundApplication.WetnessGlobal, wetness);
+            }
         }
 
         /// <summary>Prompt 6: publishes the wet-ground globals the Wayfinder shaders read and
@@ -1038,7 +1067,9 @@ namespace Wayfinder.Presentation
             for (int i = 0; i < lights.Length; i++)
                 if (lights[i] != null) lights[i].SetActive(profile.Has(VisualFeature.EmissiveAndBloom));
 
-            if (_weatherView != null)
+            if (_climateView != null) _climateView.Configure(profile, ActiveTier());
+            if (_materialBinder != null) _materialBinder.levelOverride = profile != null ? profile.Level : RequestedLevel;
+            if (_weatherView != null && (_climateView == null || !_climateView.Active))
             {
                 var biome = Wayfinder.World.WorldHydrology.NearestBiome(
                     _cam != null ? _cam.transform.position.x : transform.position.x,
@@ -1155,6 +1186,25 @@ namespace Wayfinder.Presentation
         public WildlifeEcosystemView WildlifeEcosystem => _ecosystemView;
         /// <summary>Phase H3: the water view, whose wake the fish react to.</summary>
         public WaterSurfaceView Water => _waterView;
+
+        /// <summary>Phase I4: the climate view that owns the living weather (null until the views exist).</summary>
+        public DynamicClimateView Climate => _climateView;
+
+        /// <summary>
+        /// The climate snapshot this frame, or <c>null</c> below LEVEL 5 (where the static per-biome weather
+        /// still governs). Every view reads the same snapshot, so they can never disagree.
+        /// </summary>
+        /// <summary>Phase I2: the binder that owns the rig's authored material families (null before Awake).</summary>
+        public VehicleMaterialBinder Materials => _materialBinder;
+
+        public Wayfinder.World.ClimateSnapshot? ClimateNow =>
+            _climateView != null && _climateView.Active ? _climateView.Snapshot : (Wayfinder.World.ClimateSnapshot?)null;
+
+        /// <summary>The pace the player chose in Settings (Phase I4); applied by <c>VerticalSliceDriver</c>.</summary>
+        public void SetClimatePace(Wayfinder.World.ClimatePace pace)
+        {
+            if (_climateView != null) _climateView.SetPace(pace);
+        }
 
         /// <summary>Phase H2: the pooled exhaust plume (VehicleEffectsView).</summary>
         void DrawExhaust(Camera camera)

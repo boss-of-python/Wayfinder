@@ -41,9 +41,16 @@ namespace Wayfinder.Presentation
 
         public WeatherMode ActiveMode { get; private set; }
 
+        /// <summary>Phase I4: the living climate owns the mode, the density and the slant while this is true.</summary>
+        public bool useClimate;
+        /// <summary>0..1 of the built streaks that are actually drawn — the climate's rain intensity.</summary>
+        public float intensityScale = 1f;
+        /// <summary>Wind slant added to the driving shear, in the shader's lean units (-1..1).</summary>
+        public float windLean;
+
         /// <summary>0..1 rain strength for the audio bed: 1 when rain is actually falling.</summary>
         public float RainIntensity =>
-            ActiveMode == WeatherMode.Rain && ActiveCount > 0 ? 1f : 0f;
+            ActiveMode == WeatherMode.Rain && ActiveCount > 0 ? Mathf.Clamp01(intensityScale) : 0f;
         public int ActiveCount { get; private set; }
         public string LastNote { get; private set; } = "weather idle";
 
@@ -237,6 +244,8 @@ namespace Wayfinder.Presentation
             Vector3 centre = cam.transform.position;
             float shear = WeatherRules.SpeedShear(ActiveMode, _speedKph);
             float lean = shear * 0.55f * Mathf.Sign(_speedKph == 0f ? 1f : _speedKph);
+            // Phase I4: the wind slants the fall direction, so a gust reads before the HUD says "windy".
+            if (useClimate) lean = Mathf.Clamp(lean + windLean, -1f, 1f);
 
             _material.SetVector(CentreId, centre);
             _material.SetFloat(HalfExtentId, WeatherRules.BoxHalfExtentMeters);
@@ -248,9 +257,14 @@ namespace Wayfinder.Presentation
             if (publishRippleGlobals)
                 Shader.SetGlobalFloat(RippleId, ActiveCount > 0 ? 1f : 0f);
 
-            for (int start = 0; start < ActiveCount; start += _chunk.Length)
+            // Rain density follows the climate instead of being all-or-nothing: a drizzle is a few streaks,
+            // a storm is every streak the tier bought.
+            int visible = useClimate
+                ? Mathf.Clamp(Mathf.RoundToInt(ActiveCount * Mathf.Clamp01(intensityScale)), 0, ActiveCount)
+                : ActiveCount;
+            for (int start = 0; start < visible; start += _chunk.Length)
             {
-                int n = Math.Min(_chunk.Length, ActiveCount - start);
+                int n = Math.Min(_chunk.Length, visible - start);
                 Array.Copy(_instances, start, _chunk, 0, n);
                 Graphics.DrawMeshInstanced(_mesh, 0, _material, _chunk, n,
                     null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer, cam);
@@ -261,6 +275,59 @@ namespace Wayfinder.Presentation
         {
             float t = driver != null ? driver.frozenWeatherTime : frozenTimeSeconds;
             return Mathf.Repeat(WeatherRules.FallSpeed(ActiveMode) * t, WeatherRules.BoxHalfExtentMeters);
+        }
+
+        /// <summary>
+        /// Phase I4: the climate decides the weather, the density and the slant. Rain vs snow is the climate's
+        /// call too (Highlands below 1.5 °C), so the two can no longer disagree.
+        /// </summary>
+        public void ApplyClimate(in Wayfinder.World.ClimateSnapshot snapshot, WorldBiome biome, bool frozen)
+        {
+            useClimate = true;
+            var mode = ModeForClimate(snapshot, biome);
+            if (modeOverride != WeatherMode.None) mode = modeOverride;
+
+            if (mode != ActiveMode)
+            {
+                ActiveMode = mode;
+                // Rebuild the field for the new family (rain streaks, snow flakes, dust motes) at the count the
+                // tier already bought; nothing is allocated once the buffer is big enough.
+                if (mode != WeatherMode.None && _builtCount > 0) Build(_builtCount, mode);
+            }
+
+            switch (ActiveMode)
+            {
+                case WeatherMode.Rain:
+                    intensityScale = Mathf.Clamp01(0.12f + 0.95f * snapshot.PrecipitationIntensity01);
+                    break;
+                case WeatherMode.Snow:
+                    intensityScale = Mathf.Clamp01(0.20f + 0.90f * snapshot.PrecipitationIntensity01);
+                    break;
+                case WeatherMode.Dust:
+                    intensityScale = Mathf.Clamp01(0.15f + 0.75f * snapshot.WindSpeedMps /
+                        Wayfinder.World.DynamicClimateRules.MaxWindSpeedMps);
+                    break;
+                default:
+                    intensityScale = 0f;
+                    break;
+            }
+
+            float windFraction = Mathf.Clamp01(snapshot.WindSpeedMps / Wayfinder.World.DynamicClimateRules.MaxWindSpeedMps);
+            float bearing = Mathf.Sin(snapshot.WindDirectionRad + Mathf.PI * 0.5f);
+            windLean = Mathf.Clamp(bearing * windFraction * 0.8f, -1f, 1f);
+        }
+
+        /// <summary>The streak family a snapshot asks for, given the biome it is happening in.</summary>
+        public static WeatherMode ModeForClimate(in Wayfinder.World.ClimateSnapshot snapshot, WorldBiome biome)
+        {
+            switch (snapshot.DominantWeather)
+            {
+                case WeatherState.Rain:
+                case WeatherState.Storm: return WeatherMode.Rain;
+                case WeatherState.Snow: return WeatherMode.Snow;
+                case WeatherState.Wind: return biome == WorldBiome.Canyon ? WeatherMode.Dust : WeatherMode.None;
+                default: return WeatherMode.None;
+            }
         }
 
         public void SetBiome(WorldBiome biome)

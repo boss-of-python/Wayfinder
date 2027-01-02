@@ -407,6 +407,10 @@ namespace Wayfinder.Persistence
             s.sfxVolume = Math.Max(0f, Math.Min(1f, s.sfxVolume));
             if (string.IsNullOrEmpty(s.language)) s.language = "en";
             if (string.IsNullOrEmpty(s.qualityTier)) s.qualityTier = "Balanced";
+            // Phase I4: an unknown or missing pace is Dynamic, never an exception — a settings file written
+            // before the climate existed has no opinion and gets the default.
+            s.climatePace = Wayfinder.World.DynamicClimateRules.ToSetting(
+                Wayfinder.World.DynamicClimateRules.Parse(s.climatePace));
             return s;
         }
     }
