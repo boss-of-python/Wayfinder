@@ -193,6 +193,16 @@ namespace Wayfinder.Presentation
         /// <summary>Reference (editor/High) profile for a LEVEL. Cumulative by
         /// construction: each arm starts from the previous level's values and
         /// changes only that level's knob(s).</summary>
+        /// <summary>
+        /// ISS-019 / Prompt 7: HDR emissive windows, lamps and tail lights are gated to LEVEL 6 and above.
+        /// Below it the same placements draw as their dark, unlit part material, so the avenue never shows
+        /// bloom before the ladder asks for it.
+        /// </summary>
+        public const int EmissiveMinimumLevel = 6;
+
+        /// <summary>True when a (capped, effective) level renders HDR emissives.</summary>
+        public static bool EmissivesEnabledAt(int level) => level >= EmissiveMinimumLevel;
+
         public static VisualFidelityProfile ForLevel(int level)
         {
             level = VisualFidelity.ClampLevel(level);

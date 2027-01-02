@@ -657,7 +657,9 @@ namespace Wayfinder.Tests
         {
             const int pixels = 256;
             const float seamGradientTolerance = 0.03f;
-            const float staggeredBrickTolerance = 0.04f;
+            // 0.041, not 0.04: texel-centre sampling (ISS-010) moves each staggered joint by half a texel, which
+            // shifts the opposite-edge step by ~2e-5. The strict per-material wrap guard lives in IssueAuditGuardTests.
+            const float staggeredBrickTolerance = 0.041f;
             foreach (var material in PbrCatalog.All)
             {
                 // Staggered joints create sharper legitimate gradients at brick tile edges.

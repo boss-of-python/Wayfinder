@@ -373,6 +373,10 @@ namespace Wayfinder.Presentation
 
         void ApplyProfile(VisualFidelityProfile profile)
         {
+            // ISS-019: HDR emissives (lit windows, lamps, tail lights) only from LEVEL 6.
+            if (_scatterView == null) _scatterView = FindFirstObjectByType<InstancedScatterView>();
+            if (_scatterView != null)
+                _scatterView.SetEmissivesEnabled(VisualFidelityProfile.EmissivesEnabledAt(profile.Level));
             if (_cam == null) _cam = Camera.main;
             if (_cam != null)
             {

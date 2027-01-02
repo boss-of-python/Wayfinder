@@ -60,6 +60,19 @@ namespace Wayfinder.Presentation
         /// <summary>Number of instanced draws the last frame submitted (prompt 2 asks
         /// for instance and draw-call counts to be visible next to the HUD).</summary>
         public int DrawCallCount => _mainBatches.Count + _emissiveBatches.Count;
+
+        // ISS-019: emissive placements only become lit batches when the driver enables them (LEVEL 6+).
+        // Default off, so a view that is never told its level stays on the dark part material.
+        bool _emissivesEnabled;
+        /// <summary>Whether placements marked <c>EmissiveLit</c> use the HDR emissive material. Rebuilds the batches
+        /// only when the value actually changes, so the per-frame path allocates nothing.</summary>
+        public bool EmissivesEnabled => _emissivesEnabled;
+        public void SetEmissivesEnabled(bool enabled)
+        {
+            if (_emissivesEnabled == enabled) return;
+            _emissivesEnabled = enabled;
+            if (_hasPlan) BuildBatches();
+        }
         /// <summary>Mesh families in use — near bevels/round pipes vs far silhouettes.</summary>
         public int MeshFamilyCount => _meshByKey.Count;
 
@@ -126,7 +139,7 @@ namespace Wayfinder.Presentation
                     new Vector3(p.X, p.Y, p.Z),
                     Quaternion.Euler(0f, p.YawDegrees, 0f),
                     new Vector3(p.ScaleX, p.ScaleY, p.ScaleZ));
-                bool lit = p.EmissiveLit && emissiveMaterial != null;
+                bool lit = p.EmissiveLit && emissiveMaterial != null && _emissivesEnabled;
                 var target = lit ? litGrouped : grouped;
                 var tints = lit ? litTints : groupedTints;
                 int key = BatchKey(p);

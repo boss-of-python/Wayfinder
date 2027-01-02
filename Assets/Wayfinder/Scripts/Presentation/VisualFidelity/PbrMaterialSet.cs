@@ -281,8 +281,11 @@ namespace Wayfinder.Presentation
             for (int y = 0; y < pixels; y++)
             for (int x = 0; x < pixels; x++)
             {
-                float u = x / (float)pixels;
-                float v = y / (float)pixels;
+                // Texel centres, not texel corners: a feature band narrower than one texel (the 0.025 panel groove
+                // at 64 px) would otherwise land on the first column of a tile and miss the last one, leaving a
+                // visible line at the wrap. Centre sampling keeps every band symmetric about the tile border.
+                float u = (x + 0.5f) / pixels;
+                float v = (y + 0.5f) / pixels;
                 float noise = PeriodicNoise01(seed, u, v, noiseCells, noiseCells);
                 float value;
                 switch (def.Id)
