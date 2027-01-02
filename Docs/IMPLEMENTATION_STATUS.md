@@ -2755,3 +2755,70 @@ now a test, not a surprise.
 here has been seen on a device: whether the four print colours read as four different grounds, whether 450 ms feels like
 a camera move or a swoop, and whether the frosted cards give the garage enough contrast on a bright screen stay
 `Open (Owner / Device Gate)` (KI-078, KI-079).
+
+## 2026-12-27 (43) — Emergency device bugfix: five defects a real Moto G45 found, and the guards that stop them coming back
+
+A playtest on the target phone (Moto G45, GLES3/Vulkan) reported five defects that no headless test had caught, because
+every one of them lived in the gap between "compiles" and "runs on a device". All five are fixed in one PR, and each fix
+is pinned by a test that fails if the defect returns.
+
+**BUG 1 — the world was empty on a phone.** `VisualFidelityDriver.LateUpdate()` called exactly two of the seven instanced
+draws: weather and wheel spray. Motes, exhaust, wildlife, the ecosystem (deer, herons, fish, birds) and the relic beacons
+were drawn **only** from `RenderImmediate(Camera)`, which is the offline capture entry point and is never called during
+gameplay. The editor's capture tool therefore showed a living world that a player could never see. `LateUpdate` now
+resolves the camera defensively (`_cam ?? Camera.main`, stop if neither exists) and draws all seven, in the order that
+keeps transparency sane. The ecosystem's own seeding moved with it: animals used to spawn **26–110 m** from the rig —
+at 100 m a deer is nine pixels tall — and now spawn **15–65 m** out, still respecting the 10 m road clearance.
+
+**BUG 2 — every button was a white box.** `UiTheme.StyleButton` set `image.color = Color.white` **and**
+`block.normalColor = Color.white`. UGUI multiplies the two, so the "frosted" fill was pure white in every state and the
+off-white label was unreadable. The fill now comes from `UiThemeRules.ButtonTint`: dark frosted charcoal
+`rgba(15,22,30,0.82)` idle, a lighter slate on hover, a darkened amber **pressed**, dark translucent slate at 0.42 when
+disabled — and the label is `#F4F6F8` with a soft drop shadow, applied by the theme rather than left to each call site.
+A test audits all four states for a light fill, a light-on-light pair and WCAG AA contrast (worst state 8.0:1), and reads
+`UiTheme.StyleButton` to prove the white idle colour cannot come back.
+
+**BUG 3 — magenta trees and ground.** Two causes, both silent in the editor. A shader that the player build strips (no
+material or `Resources` reference keeps it alive) resolves to `null`; a shader that failed to compile for the device's
+graphics API is *present but unusable*. Both draw magenta. `Wayfinder/InstancedLit` and `Wayfinder/GroundLit` are pinned
+into `m_AlwaysIncludedShaders` by `ProjectSetup` (and now report, in the build log, any pinned shader that did not compile
+for the active target), and the new `Presentation/ShaderGuard` refuses any shader whose `isSupported` is false: every
+runtime material creation goes through it and gets stock URP Lit with `enableInstancing = true` instead, and a single
+start-up scan moves any scene renderer whose shader cannot draw onto the fallback and logs how many it fixed. Both world
+shaders gained `#pragma prefer_hlslcc gles` (Unity's recommendation for GLES3 with modern HLSL, and the fix for the
+half/float miscompiles that draw magenta on Mali/Adreno) and their additional-light loops are compiled only into the
+variant that can have additional lights.
+
+**BUG 4 — two HUDs, one screen.** The Phase I1 HUD re-placed itself from the safe area while the whole legacy stack —
+the five-line fuel/cargo/salvage status wall, Supplies/Winch/Reel/Journal, Rescue, camera and horn toggles, AWD/LOW/DIFF
+pills and the minimap — stayed at its authored 16:9 anchors *underneath* it. That is where "19°C · Clear over Pause",
+"MAP (M) over Camera: Chase", "Tools over TRIAL" and "HOLD INTERACT over the truck and the bottom bar" came from. The
+layout is now one audited frame: objective pill, compass ribbon, **Pause** and **MAP** in a top row with real gaps, the
+climate badge and the notice line below them, the telemetry strip bottom-centre **between** the thumb zones, LEFT/RIGHT
+bottom-left, BRAKE/GAS bottom-right, a single Tools button above the pedals with a ten-slot drawer, "HOLD INTERACT" just
+above the strip (context only), one pill row above that, and a left edge column for AWD/LOW/DIFF/Rescue/Winch/Reel (plus
+the winch-event button which appears only when an event is in range). Everything else is hidden in one auditable method,
+`ApplyCleanHud()`, and the controls that still earn a place are *moved*, not deleted: Journal, Supplies and Trial went
+into the drawer. `DynamicHudRules.HudFrame` grew `Compass`, `Pause`, `Map`, `InteractButton`, `SteerPad`, `PedalPad`,
+`LeftStrip` and `HintStrip`, and `IsOverlapFree()` became a strict pairwise audit over everything on screen together.
+Five headless tests run it at **1600×720** and **2400×1080**: zero shared pixels between any two boxes, every box inside
+the safe area and the pill row clear of the strip.
+
+**BUG 5 — barren, repeating brown ground and a sparse forest.** `GroundTextureBinder` matched a renderer's material by
+*exact* name, but the streamed world wears `dirt_trail_128x128` (the chunk size is baked into the name by
+`SceneBuilder.GetScaledPbrMaterial`), so **nothing matched** and all eight real 1K CC0 sets in
+`Resources/Textures/Ground/` were loaded by nobody: every chunk kept its generated brown map, stretched over 128 m. The
+new `GroundTextureRules.BaseMaterialId` strips the scale suffix (and Unity's ` (Instance)` / ` (1)`, and a texture-slot
+suffix), and the binder uses it. The binder's scan also ran **once**, at start-up, before the streamed world had built a
+single chunk; the driver now watches `WorldStreamer.LiveChunkObjectCount` (one integer compare per frame) and re-scans at
+most twice a second while it changes, pruning destroyed chunk bindings first. The forest's dense band went from 65 m
+mobile / 110 m desktop to **90 m / 120 m**, so the 15–120 m band the report asked for is filled at LEVEL 7 with the same
+8 m road clearance, and the ground shader's world-space macro variation is confirmed published at the LEVEL that has
+ground detail.
+
+**Verification.** Headless **894 / 894** (13 new guard tests in `DeviceBugfixGuardTests`), `unity_type_check` OK,
+`monobehaviour_lifecycle_check` clean, `validate_content` 0 / 0, `release_readiness --check` OK (894, 266 EN / 266 ES
+keys), `run_all_checks.py` **9 / 9**. As in §41 and §42, **nothing here has been seen on a device**: whether the buttons
+now read at noon, whether the magenta is really gone, whether the HUD feels clean under a thumb and whether the ground
+reads as grass instead of chocolate are `Open (Owner / Device Gate)` (KI-080). What this PR proves is that the code paths
+which produced those five defects are now exercised, pinned and impossible to reintroduce silently.

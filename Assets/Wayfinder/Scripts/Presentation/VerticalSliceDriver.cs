@@ -95,8 +95,16 @@ namespace Wayfinder.Presentation
         CompassRibbonView _compass;
         DiegeticWarningView _edges;
         VirtualWheelSteerPad _wheelPad;
+        RectTransform _wheelPadRect;
         Button _cruiseButton;
-        Button _steerLeft, _steerRight;
+        Button _steerLeft, _steerRight, _brakeButton, _gasButton;
+        /// <summary>The top-right MAP toggle (BUG 4): one tap opens the map overlay without hunting the drawer.</summary>
+        Button _mapButton;
+        Button _winchButton, _reelButton;
+        /// <summary>The left edge column: event, winch, reel, AWD, LOW, DIFF, rescue and trial, top to bottom.</summary>
+        readonly List<RectTransform> _leftStrip = new List<RectTransform>(8);
+        /// <summary>The one line of context text the driver shows when no toast or prompt is up.</summary>
+        string _statusNote = string.Empty;
 
         // ---- Phase H4: the touch drive pad
         /// <summary>PlayerPrefs key for the touch controls override (-1 = follow the platform default).</summary>
@@ -104,6 +112,7 @@ namespace Wayfinder.Presentation
         RectTransform _touchPads;
         Button _touchToggle;
         Text _keyHints;
+        RectTransform _keyHintsSlab;
         bool _hintsVisible;
         Text _cruiseLabel;
         string _cruiseText = string.Empty;
@@ -357,16 +366,20 @@ namespace Wayfinder.Presentation
                 string streamingLine = _streamer != null && _streamer.CurrentChunkPending
                     ? Loc.Get("hud.streaming.loading", "Building terrain…")
                     : string.Empty;
-                _status.text = $"{_hud.FuelLine}{(_hud.FuelWarning ? " ⚠" : "")}\n{_hud.CargoLine}{(_hud.CargoWarning ? " ⚠" : "")}\n" +
-                               $"{_hud.SalvageLine}\n{_hud.SaveLine} · {vehicle.SpeedKph:0} km/h" +
-                               (_hud.TutorialLine.Length > 0 ? "\n" + _hud.TutorialLine : string.Empty) +
-                               (streamingLine.Length > 0 ? "\n" + streamingLine : string.Empty);
+                // BUG 4: the saved state, the cargo line and the salvage line used to be a five-line wall over the
+                // left of the screen. They live in the journal and the telemetry strip now; the one line that still
+                // earns a place on screen is the running note — the tutorial's next step, or "building terrain".
+                _statusNote = _hud.TutorialLine.Length > 0
+                    ? streamingLine.Length > 0 ? _hud.TutorialLine + " · " + streamingLine : _hud.TutorialLine
+                    : streamingLine;
+                _status.text = _statusNote;
                 _statusLines = HudLayoutRules.StatusLinesFor(_hud.TutorialLine.Length > 0, streamingLine.Length > 0);
                 // The status block grew or shrank: re-place the HUD before it can overlap a control stack.
                 ApplyHudLayout();
                 RefreshTrialButton();
                 RefreshEventButton();
                 RefreshDrivetrainButtons();
+                RefreshWinchControls();
                 RefreshRiskLine();
                 RefreshDynamicHud();
                 ApplyHardcoreNightAmbient();
@@ -845,8 +858,7 @@ namespace Wayfinder.Presentation
         {
             if (_objective == null || _status == null || _drivePanel == null) return;
             if (Screen.width <= 0 || Screen.height <= 0) return;
-            bool complete = _riskLabel != null && _toast != null && _prompt != null &&
-                            _leftStack.Count > 0 && _rightStack.Count > 0;
+            bool complete = _riskLabel != null && _toast != null && _prompt != null;
             if (!force && complete && _hudFrame != null && _statusLines == _laidOutLines &&
                 Screen.width == _laidOutWidth && Screen.height == _laidOutHeight)
                 return;
@@ -989,6 +1001,13 @@ namespace Wayfinder.Presentation
             DrawerSlot("map", Loc.Get("hud.drawer.map", "Map"), () => OpenMap());
             DrawerSlot("settings", Loc.Get("hud.drawer.settings", "Settings"), () => ShowSettingsOverlay());
             DrawerSlot("pause", Loc.Get("hud.drawer.pause", "Pause"), () => SetPaused(!_paused));
+            // BUG 4: supplies and the trial run lose their legacy buttons (they were two more boxes on top of the
+            // new HUD), so they move into the drawer — reachable, and in the one menu the player already knows.
+            DrawerSlot("supplies", Loc.Get("hud.drawer.supplies", "Supplies"), () =>
+            {
+                _armedSupply = _supplyMessage = string.Empty;
+                ShowSupplies();
+            });
             _toolsDrawer.gameObject.SetActive(false);
 
             // The chrome that fades while cruising: the legacy status block and both control stacks, except the
@@ -1103,10 +1122,27 @@ namespace Wayfinder.Presentation
             PlaceAnchored(_objective != null ? _objective.rectTransform : null, _dynamicFrame.Objective);
             PlaceAnchored(_climateBadge != null ? _climateBadge.rectTransform : null, _dynamicFrame.ClimateBadge);
             PlaceAnchored(_sightingChip != null ? _sightingChip.rectTransform : null, _dynamicFrame.SightingChip);
+            // BUG 4: the "AT RISK" line shares the sighting chip's band. Both are one-line, transient notices in
+            // the same place, and the driver shows at most one at a time (see TickDynamicHud).
+            PlaceAnchored(_riskLabel != null ? _riskLabel.rectTransform : null, _dynamicFrame.SightingChip);
             PlaceAnchored(_telemetryPanel != null ? _telemetryPanel.rectTransform : null, _dynamicFrame.Telemetry);
             PlaceAnchored(_toolsButton != null ? (RectTransform)_toolsButton.transform : null,
                 _dynamicFrame.ToolsButton);
             PlaceAnchored(_toolsDrawer, _dynamicFrame.Drawer);
+            PlaceAnchored(_keyHintsSlab, _dynamicFrame.HintStrip);
+            // BUG 4: the clean HUD's own controls, all placed from the frame that proves they cannot overlap.
+            PlaceAnchored(_pauseButton != null ? (RectTransform)_pauseButton.transform : null, _dynamicFrame.Pause);
+            PlaceAnchored(_mapButton != null ? (RectTransform)_mapButton.transform : null, _dynamicFrame.Map);
+            PlaceAnchored(_interactButton != null ? (RectTransform)_interactButton.transform : null,
+                _dynamicFrame.InteractButton);
+            PlaceAnchored(_compass != null ? _compass.GetComponent<RectTransform>() : null, _dynamicFrame.Compass);
+            // The status line, the prompt and the toast share one message band (see TickDynamicHud): one band,
+            // one occupant, so a tutorial line can never sit on a toast or on the interact control.
+            PlaceAnchored(_status != null ? _status.rectTransform : null, _dynamicFrame.HintStrip);
+            PlaceAnchored(_prompt != null ? _prompt.rectTransform : null, _dynamicFrame.HintStrip);
+            PlaceAnchored(_toast != null ? _toast.rectTransform : null, _dynamicFrame.HintStrip);
+            PlaceStripStack(_leftStrip, _dynamicFrame.LeftStrip);
+            PlacePads(_dynamicFrame.SteerPad, _dynamicFrame.PedalPad);
             PlaceAnchored(_winchPill != null ? _winchPill.rectTransform : null, _dynamicFrame.WinchPill);
             PlaceAnchored(_interactPill != null ? _interactPill.rectTransform : null, _dynamicFrame.InteractPill);
             PlaceAnchored(_towPill != null ? _towPill.rectTransform : null, _dynamicFrame.TowPill);
@@ -1128,6 +1164,54 @@ namespace Wayfinder.Presentation
                     rt.offsetMax = new Vector2(-4f, -3f);
                 }
             }
+        }
+
+        /// <summary>
+        /// Distributes the left edge column over its frame box: one equal slot per control, top to bottom, with a
+        /// small gap. A control that is not active is still placed, so an event button appearing mid-drive does not
+        /// reshuffle the column underneath the player's thumb.
+        /// </summary>
+        void PlaceStripStack(List<RectTransform> strip, HudRect box)
+        {
+            if (strip == null || strip.Count == 0 || box.IsEmpty) return;
+            float slot = box.Height / strip.Count;
+            for (int i = 0; i < strip.Count; i++)
+            {
+                var rect = strip[i];
+                if (rect == null) continue;
+                float top = box.MaxY - i * slot;
+                float bottom = top - slot * 0.86f;
+                HudLayoutRules.ToAnchors(_hudFrame, new HudRect(box.MinX, bottom, box.MaxX, top),
+                    out float minX, out float minY, out float maxX, out float maxY);
+                rect.anchorMin = new Vector2(minX, minY);
+                rect.anchorMax = new Vector2(maxX, maxY);
+                rect.offsetMin = Vector2.zero;
+                rect.offsetMax = Vector2.zero;
+            }
+        }
+
+        /// <summary>
+        /// Places the thumb controls inside the boxes the layout reserved for them: LEFT/RIGHT (or the wheel pad)
+        /// on the left, BRAKE/GAS on the right. The pads are the only controls a thumb must find without looking,
+        /// so their size comes from the frame rather than from the authored 16:9 anchors.
+        /// </summary>
+        void PlacePads(HudRect steer, HudRect pedals)
+        {
+            if (!steer.IsEmpty)
+            {
+                float mid = steer.MinX + steer.Width * 0.5f;
+                PlaceAnchored(_steerLeft != null ? (RectTransform)_steerLeft.transform : null,
+                    new HudRect(steer.MinX, steer.MinY, mid - 4f, steer.MaxY));
+                PlaceAnchored(_steerRight != null ? (RectTransform)_steerRight.transform : null,
+                    new HudRect(mid + 4f, steer.MinY, steer.MaxX, steer.MaxY));
+                PlaceAnchored(_wheelPadRect, steer);
+            }
+            if (pedals.IsEmpty) return;
+            float pedalMid = pedals.MinX + pedals.Width * 0.5f;
+            PlaceAnchored(_brakeButton != null ? (RectTransform)_brakeButton.transform : null,
+                new HudRect(pedals.MinX, pedals.MinY, pedalMid - 4f, pedals.MaxY));
+            PlaceAnchored(_gasButton != null ? (RectTransform)_gasButton.transform : null,
+                new HudRect(pedalMid + 4f, pedals.MinY, pedals.MaxX, pedals.MaxY));
         }
 
         /// <summary>Converts one safe-area rectangle into anchors on the drive panel (no font scaling here).</summary>
@@ -1176,7 +1260,23 @@ namespace Wayfinder.Presentation
             SetAlpha(_telemetryPanel, 0.58f);
             SetAlpha(_speedLabel, 1f);
             SetAlpha(_telemetryLine, 1f);
-            SetAlpha(_climateBadge, chrome);
+            // BUG 4: the climate badge and the sighting chip yield to an open drawer (the drawer needs the depth,
+            // and the layout proves the two are never on screen together).
+            SetAlpha(_climateBadge, _toolsDrawerOpen ? 0f : chrome);
+            // The right column is one band per line: the drawer owns it while open, and an "AT RISK" haul beats a
+            // wildlife sighting for the notice line underneath the climate badge.
+            bool atRisk = _riskLabel != null && _riskLabel.gameObject.activeSelf;
+            if (_toolsDrawerOpen || atRisk) SetAlpha(_sightingChip, 0f);
+            // One message band, one occupant: a toast beats a prompt, a prompt beats the running note, a note
+            // beats the desktop key hints. Nothing can land on anything else because nothing shares the band.
+            bool toastUp = _toast != null && _toast.text.Length > 0;
+            bool promptUp = _prompt != null && _prompt.text.Length > 0;
+            bool noteUp = _statusNote.Length > 0;
+            SetAlpha(_toast, toastUp ? 1f : 0f);
+            SetAlpha(_prompt, !toastUp && promptUp ? 1f : 0f);
+            SetAlpha(_status, !toastUp && !promptUp && noteUp ? 1f : 0f);
+            if (_keyHintsSlab != null)
+                _keyHintsSlab.gameObject.SetActive(_hintsVisible && !toastUp && !promptUp && !noteUp);
             SetAlpha(_fuelBar, 0.95f);
             SetAlpha(_conditionBar, 0.95f);
             SetAlpha(_winchPill, _hudState.WinchOpacity);
@@ -1364,7 +1464,8 @@ namespace Wayfinder.Presentation
             _radioText = PrototypeUi.Label(_radioPanel, string.Empty, new Vector2(.03f, .04f), new Vector2(.97f, .56f), UiFont(16));
             _radioPanel.gameObject.SetActive(false);
 
-            var winchButton = PrototypeUi.Button(_drivePanel, "Winch", new Vector2(.02f, .47f), new Vector2(.16f, .55f));
+            _winchButton = PrototypeUi.Button(_drivePanel, "Winch", new Vector2(.02f, .47f), new Vector2(.16f, .55f));
+            var winchButton = _winchButton;
             _leftStack.Add((RectTransform)winchButton.transform);
             AccessibleControl.Apply(winchButton, "hud.interact", _drivePanel.GetComponentInParent<Canvas>());
             winchButton.onClick.AddListener(() =>
@@ -1384,7 +1485,8 @@ namespace Wayfinder.Presentation
                     Caption(Loc.Get("caption.winch.attached", "Winch attached"));
                 }
             });
-            var reelButton = PrototypeUi.Button(_drivePanel, "Reel", new Vector2(.02f, .38f), new Vector2(.16f, .46f));
+            _reelButton = PrototypeUi.Button(_drivePanel, "Reel", new Vector2(.02f, .38f), new Vector2(.16f, .46f));
+            var reelButton = _reelButton;
             _leftStack.Add((RectTransform)reelButton.transform);
             reelButton.navigation = new Navigation { mode = Navigation.Mode.None };
             var reelHold = reelButton.gameObject.AddComponent<TouchHoldButton>();
@@ -1433,6 +1535,7 @@ namespace Wayfinder.Presentation
             // Phase F2: the virtual-wheel pad occupies the same thumb zone as the two buttons and is only
             // shown when the player picked that mode.
             var padRect = PrototypeUi.Rect("SteerWheel", TouchPads, new Vector2(.02f, .04f), new Vector2(.36f, .24f));
+            _wheelPadRect = padRect;
             var padImage = padRect.gameObject.AddComponent<Image>();
             padImage.color = new Color(UiThemeRules.InkR, UiThemeRules.InkG, UiThemeRules.InkB, .10f);
             padImage.raycastTarget = true;
@@ -1456,10 +1559,96 @@ namespace Wayfinder.Presentation
             if (_cruiseLabel != null) _cruiseText = _cruiseLabel.text;
             // Hotfix, Bug 7: the pedals no longer cut out when a thumb drifts a centimetre off the rectangle.
             // Pointer-up, disable, pause and focus loss still release them immediately (QA Case 15).
-            Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f), value => _brake = value,
-                releaseOnPointerExit: false);
-            Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f), value => _gas = value,
-                releaseOnPointerExit: false);
+            _brakeButton = Hold("BRAKE", new Vector2(.64f, .04f), new Vector2(.80f, .24f),
+                value => _brake = value, releaseOnPointerExit: false);
+            _gasButton = Hold("GAS", new Vector2(.82f, .04f), new Vector2(.98f, .24f),
+                value => _gas = value, releaseOnPointerExit: false);
+
+            // BUG 4: one clean HUD. Every legacy widget that duplicated or collided with the Phase I1 layer is
+            // hidden here — in one place, so the next control cannot quietly reappear on top of another one.
+            ApplyCleanHud();
+        }
+
+        /// <summary>
+        /// BUG 4: hide the legacy widget stack the phone playtest caught drawing *underneath* the clean HUD.
+        ///
+        /// The reported collisions were "19°C · Clear" over "Pause", "MAP (M)" over "Camera: Chase", "Tools" over
+        /// "TRIAL" and "HOLD INTERACT" over the truck and the bottom bar. Every one of them came from this stack:
+        /// the status text wall, the supplies/journal/rescue/camera/horn/trial buttons, the AWD/LOW/DIFF pills, the
+        /// minimap and the winch/reel pair — all still mounted at their authored 16:9 anchors under a HUD that
+        /// re-placed itself from the safe area. Controls that still earn their place are *moved*, not deleted:
+        /// AWD, LOW, DIFF, Rescue, Winch, Reel and the two context buttons (winch event, trial) become the left edge
+        /// column, the compass ribbon gets the top-centre band, and Camera/Horn/Cruise/Photo/Journal/Map/Settings/
+        /// Pause/Supplies live in the tools drawer.
+        /// The signal sources the HUD reads (the winch event, the at-risk line) keep their objects alive but draw
+        /// nothing, so their logic is untouched.
+        /// </summary>
+        void ApplyCleanHud()
+        {
+            // Gone entirely: controls that the clean HUD reproduces better.
+            HideChrome(_cameraButton);      // drawer: Camera
+            HideChrome(_hornButton);        // drawer: Horn
+            HideChrome(_cruiseButton);      // drawer: Cruise
+            HideChrome(_journalButton);     // drawer: Journal
+            HideChrome(_suppliesButton);    // drawer: Supplies
+            if (_minimap != null) _minimap.gameObject.SetActive(false);   // MAP opens the full overlay
+
+            // The left edge column, top to bottom. The event and trial buttons keep their own SetActive logic (they
+            // appear only when the world offers one); the reel control is context-only while a winch is attached.
+            AddToStrip(_eventButton);
+            AddToStrip(_winchButton);
+            AddToStrip(_reelButton);
+            AddToStrip(_awdButton);
+            AddToStrip(_lowButton);
+            AddToStrip(_diffButton);
+            AddToStrip(_rescueButton);
+            // The trial button keeps its own context logic (it appears only while a trial is in range), so it is
+            // placed in the column rather than hidden: a timed run you cannot start is a lost activity.
+            AddToStrip(_trialButton);
+
+            // Top-right MAP: the overlay's own button, with a clear gap to Pause.
+            _mapButton = PrototypeUi.Button(_drivePanel, Loc.Get("hud.map.short", "MAP"),
+                new Vector2(.865f, .895f), new Vector2(.985f, .975f));
+            _mapButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            AccessibleControl.Apply(_mapButton, "hud.map", _drivePanel.GetComponentInParent<Canvas>());
+            _mapButton.onClick.AddListener(OpenMap);
+
+            // The running note is a single centred line now, not a five-line block against the left edge.
+            if (_status != null) _status.alignment = TextAnchor.MiddleCenter;
+
+            // The legacy stacks are placed by HudLayoutRules; nothing in the clean HUD uses them, and leaving
+            // members in them would let the old placement rules move a live control back under the new HUD.
+            _leftStack.Clear();
+            _rightStack.Clear();
+            _fadingChrome.Clear();
+        }
+
+        /// <summary>
+        /// BUG 4: the reel control is context-only. A "Reel" button that does nothing (because no winch is
+        /// attached) is one more box on the screen for no reason, so it is on screen exactly while the winch is
+        /// paying out. The attach control itself stays: it is the only way to hook an anchor.
+        /// </summary>
+        void RefreshWinchControls()
+        {
+            if (_reelButton == null || vehicle == null || vehicle.Winch == null) return;
+            var state = vehicle.Winch.State;
+            bool attached = state == WinchState.Attached || state == WinchState.OverloadPaused;
+            if (_reelButton.gameObject.activeSelf != attached) _reelButton.gameObject.SetActive(attached);
+        }
+
+        /// <summary>Hides a widget's GameObject without touching the logic that drives it.</summary>
+        static void HideChrome(Component target)
+        {
+            if (target != null) target.gameObject.SetActive(false);
+        }
+
+        /// <summary>Adds one legacy control to the left edge column (BUG 4).</summary>
+        void AddToStrip(Component control)
+        {
+            if (control == null) return;
+            var rect = control.transform as RectTransform;
+            if (rect == null) return;
+            if (!_leftStrip.Contains(rect)) _leftStrip.Add(rect);
         }
 
         /// <summary>
@@ -1494,9 +1683,11 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
-        /// Phase I5: with the thumb pads hidden, a desktop gets a single quiet line in the space they vacated —
-        /// below the HUD band, above the bottom edge, in secondary ink so it never competes with the road. It is
-        /// built lazily, so a phone that never hides the pads never pays for it.
+        /// Phase I5: with the thumb pads hidden, a desktop gets a single quiet line above the context pills, in
+        /// secondary ink so it never competes with the road. Its box comes from
+        /// <see cref="DynamicHudRules.Layout"/> like every other HUD element — the fixed fractions it used before
+        /// put it underneath the telemetry strip on a phone-shaped window (BUG 4). Built lazily, so a phone that
+        /// never hides the pads never pays for it.
         /// </summary>
         void RefreshKeyHints(bool touchVisible)
         {
@@ -1507,12 +1698,16 @@ namespace Wayfinder.Presentation
                 var slab = PrototypeUi.Panel(_drivePanel, "Key Hints",
                     new Vector2(UiThemeRules.HintBandMinX, UiThemeRules.HintBandMinY),
                     new Vector2(UiThemeRules.HintBandMaxX, UiThemeRules.HintBandMaxY));
+                _keyHintsSlab = slab;
                 _keyHints = PrototypeUi.Label(slab, string.Empty, new Vector2(.03f, 0f), new Vector2(.97f, 1f), 16,
                     UiTone.Muted);
                 _keyHints.alignment = TextAnchor.MiddleCenter;
                 _keyHints.text = Loc.Get("hud.hints.desktop",
                     "WASD drive · Space handbrake · C camera · M map · Esc pause");
                 _hintsVisible = true;
+                // Placed from the frame the moment it exists, or it would sit at its authored fractions until the
+                // next resize — the exact failure BUG 4 is about.
+                ApplyDynamicHudLayout();
                 return;
             }
             if (_keyHints.text.Length == 0)

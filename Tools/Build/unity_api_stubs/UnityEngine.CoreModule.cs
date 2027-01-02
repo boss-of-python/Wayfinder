@@ -859,6 +859,11 @@ namespace UnityEngine
         public static void SetGlobalVector(string name, Vector4 value) => throw new NotImplementedException();
         public static void SetGlobalVector(int nameID, Vector4 value) => throw new NotImplementedException();
         public int passCount => throw new NotImplementedException();
+        /// <summary>
+        /// True when the shader compiled for the active device. A player build shows MAGENTA for a shader that is
+        /// missing or unsupported, so this is the one flag that separates "draws" from "paints a loud error".
+        /// </summary>
+        public bool isSupported => throw new NotImplementedException();
     }
 
     /// <summary>Runtime environment lighting update (prompt 4: PMREM sky irradiance).</summary>

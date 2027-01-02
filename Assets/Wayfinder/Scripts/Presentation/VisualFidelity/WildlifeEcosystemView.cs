@@ -649,19 +649,11 @@ namespace Wayfinder.Presentation
                 new Color(0.78f, 0.86f, 0.9f, 0.3f));
         }
 
-        static Material BuildMaterial(string name, Color colour, float smoothness)
-        {
-            var shader = Shader.Find(RuntimeShaderCatalog.InstancedLit);
-            if (shader == null) shader = Shader.Find(RuntimeShaderCatalog.UrpLit);
-            if (shader == null) return null;
-            var material = new Material(shader) { name = name };
-            // DrawMeshInstanced silently draws nothing (and logs) on a material without instancing.
-            material.enableInstancing = true;
-            material.SetColor("_BaseColor", colour);
-            material.SetFloat("_Smoothness", smoothness);
-            material.SetFloat("_Metallic", 0f);
-            return material;
-        }
+        static Material BuildMaterial(string name, Color colour, float smoothness) =>
+            // ShaderGuard refuses a shader the device cannot run (a stripped or failing Wayfinder shader is
+            // magenta on a phone) and hands back URP Lit with instancing on. DrawMeshInstanced silently draws
+            // nothing on a material without instancing, so that flag is never left to the caller.
+            ShaderGuard.CreateInstanced(name, colour, smoothness);
 
         /// <summary>Transparent instanced material for the contact discs and the splash rings.</summary>
         static Material BuildTransparentMaterial(string name, Color colour)

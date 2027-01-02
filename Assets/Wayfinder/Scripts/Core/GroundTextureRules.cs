@@ -46,6 +46,56 @@ namespace Wayfinder.Core
             return false;
         }
 
+        /// <summary>
+        /// The canonical material id behind a material's *name*, or null when it is not a ground surface.
+        ///
+        /// The streamed world does not wear a material called <c>dirt_trail</c>: it wears one called
+        /// <c>dirt_trail_128x128</c>, because <c>SceneBuilder.GetScaledPbrMaterial</c> bakes the chunk size into
+        /// the name so two chunk scales can coexist. An exact-name check therefore matched **nothing** and the
+        /// phone kept the generated 256 px brown maps on every terrain chunk — the barren repeating ground of
+        /// BUG 5 — while the eight real 1K CC0 sets sat in Resources, loaded by nobody. This strips the scale
+        /// suffix (<c>_128x128</c>), Unity's duplicate suffix (<c> (Instance)</c>, <c> (1)</c>) and a trailing
+        /// <c>_albedo</c>/<c>_normal</c>/<c>_roughness</c> slot suffix, then matches the remaining id exactly.
+        /// </summary>
+        public static string BaseMaterialId(string materialName)
+        {
+            if (string.IsNullOrEmpty(materialName)) return null;
+            string name = materialName.Trim();
+            // Unity appends " (Instance)" to a runtime instance and " (1)" to a duplicated asset.
+            int paren = name.IndexOf(" (", StringComparison.Ordinal);
+            if (paren > 0) name = name.Substring(0, paren).Trim();
+            // A scaled terrain material: <id>_<width>x<height>.
+            int scale = name.LastIndexOf('_');
+            if (scale > 0)
+            {
+                string tail = name.Substring(scale + 1);
+                int x = tail.IndexOf('x');
+                if (x > 0 && x < tail.Length - 1 && IsAllDigits(tail, 0, x) && IsAllDigits(tail, x + 1, tail.Length))
+                    name = name.Substring(0, scale);
+            }
+            // A texture slot name: <id>_albedo / _normal / _roughness.
+            for (int map = 0; map < 3; map++)
+            {
+                string suffix = MapSuffix((GroundTextureMap)map);
+                if (name.Length <= suffix.Length || !name.EndsWith(suffix, StringComparison.Ordinal)) continue;
+                string stripped = name.Substring(0, name.Length - suffix.Length);
+                if (IsGroundMaterial(stripped)) name = stripped;
+                break;
+            }
+            return IsGroundMaterial(name) ? name : null;
+        }
+
+        static bool IsAllDigits(string text, int start, int end)
+        {
+            if (end <= start) return false;
+            for (int i = start; i < end; i++)
+                if (text[i] < '0' || text[i] > '9') return false;
+            return true;
+        }
+
+        /// <summary>May a renderer wearing a material with this *name* be rebound onto real textures?</summary>
+        public static bool MayRebindName(string materialName) => BaseMaterialId(materialName) != null;
+
         public static string MapSuffix(GroundTextureMap map)
         {
             switch (map)

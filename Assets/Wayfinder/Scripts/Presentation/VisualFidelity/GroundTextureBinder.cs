@@ -58,10 +58,32 @@ namespace Wayfinder.Presentation
                 var renderer = renderers[i];
                 if (renderer == null) continue;
                 var shared = renderer.sharedMaterial;
-                if (shared == null || !GroundTextureRules.MayRebind(shared.name)) continue;
+                // A streamed chunk's material is named `dirt_trail_128x128`, not `dirt_trail`; BaseMaterialId is
+                // what makes the eight ground surfaces match at all (BUG 5).
+                if (shared == null || GroundTextureRules.BaseMaterialId(shared.name) == null) continue;
                 if (IndexOf(renderer) >= 0) continue;
                 _bindings.Add(new Binding { Renderer = renderer, Original = shared });
             }
+        }
+
+        /// <summary>
+        /// True when the binder is tracking at least one renderer. A streamed world has no chunk renderers at the
+        /// first apply, so the driver recaptures as chunks arrive; this is how it knows there is work to do.
+        /// </summary>
+        public bool HasBindings => _bindings.Count > 0;
+
+        /// <summary>Drops renderers Unity has destroyed, so a streamed world does not leak binding slots.</summary>
+        public void Prune()
+        {
+            for (int i = _bindings.Count - 1; i >= 0; i--)
+            {
+                if (_bindings[i].Renderer != null) continue;
+                _bindings.RemoveAt(i);
+            }
+            BoundRendererCount = 0;
+            for (int i = 0; i < _bindings.Count; i++)
+                if (_bindings[i].Bound) BoundRendererCount++;
+            Active = BoundRendererCount > 0;
         }
 
         int IndexOf(Renderer renderer)
@@ -93,8 +115,9 @@ namespace Wayfinder.Presentation
                     continue;
                 }
                 if (binding.Renderer == null) continue;
-                string materialId = binding.Renderer.sharedMaterial != null ? binding.Renderer.sharedMaterial.name : null;
-                if (!GroundTextureRules.MayRebind(materialId)) continue;
+                string materialId = GroundTextureRules.BaseMaterialId(
+                    binding.Renderer.sharedMaterial != null ? binding.Renderer.sharedMaterial.name : null);
+                if (materialId == null) continue;
                 if (!GroundTextureCatalog.HasRealTexture(materialId)) continue;
 
                 var albedo = GroundTextureCatalog.TryLoad(materialId, GroundTextureMap.Albedo, out _);

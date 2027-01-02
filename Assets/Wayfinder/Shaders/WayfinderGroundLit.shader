@@ -254,6 +254,7 @@ Shader "Wayfinder/GroundLit"
             }
             lighting *= 1.0 - cloud;
 
+            #ifdef _ADDITIONAL_LIGHTS
             uint pixelLightCount = GetAdditionalLightsCount();
             for (uint lightIndex = 0u; lightIndex < pixelLightCount; ++lightIndex)
             {
@@ -261,6 +262,7 @@ Shader "Wayfinder/GroundLit"
                 half lightAtt = light.distanceAttenuation * light.shadowAttenuation;
                 lighting += light.color * lightAtt * saturate(dot(normalWS, light.direction));
             }
+            #endif
 
             half3 ambient = SampleSH(normalWS) * occlusion;
             half3 specular = lerp(half3(0.04, 0.04, 0.04), albedo.rgb, metallic);
@@ -281,6 +283,9 @@ Shader "Wayfinder/GroundLit"
 
             HLSLPROGRAM
             #pragma target 3.0
+            // GLES3 gets the hlslcc backend (see WayfinderInstancedLit): the legacy translator miscompiles mixed
+            // half/float arithmetic on some mobile drivers and the surface draws magenta.
+            #pragma prefer_hlslcc gles
             #pragma vertex WayfinderGroundVert
             #pragma fragment WayfinderGroundFrag
 

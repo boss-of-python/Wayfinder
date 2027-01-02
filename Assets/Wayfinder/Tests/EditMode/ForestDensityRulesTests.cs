@@ -28,8 +28,9 @@ namespace Wayfinder.Tests
         {
             Assert.AreEqual(3.5f, ForestDensityRules.DensityMultiplier(3, false), 0.0001f);
             Assert.AreEqual(6f, ForestDensityRules.DensityMultiplier(3, true), 0.0001f);
-            Assert.AreEqual(65f, ForestDensityRules.NearRadiusMeters(3, false), 0.0001f);
-            Assert.AreEqual(110f, ForestDensityRules.NearRadiusMeters(3, true), 0.0001f);
+            // BUG 5: 90 m on mobile and 120 m on desktop, so the dense band is visible past the bonnet.
+            Assert.AreEqual(90f, ForestDensityRules.NearRadiusMeters(3, false), 0.0001f);
+            Assert.AreEqual(120f, ForestDensityRules.NearRadiusMeters(3, true), 0.0001f);
             Assert.AreEqual(8f, ForestDensityRules.RoadClearanceMeters, 0.0001f);
             Assert.AreEqual(3, ForestDensityRules.MinimumLevel);
         }

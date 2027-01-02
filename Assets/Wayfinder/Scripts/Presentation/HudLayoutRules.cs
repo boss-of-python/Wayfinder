@@ -167,6 +167,9 @@ namespace Wayfinder.Presentation
         /// <summary>Width of a side control stack, as a fraction of the safe width.</summary>
         public const float ControlColumnFraction = 0.14f;
 
+        /// <summary>Width of the desktop hint strip, as a fraction of the safe width: one readable line.</summary>
+        public const float HintWidthFraction = 0.37f;
+
         /// <summary>Bottom edge of the left stack (above the steer buttons and the virtual wheel, §13.2).</summary>
         public const float LeftStackBottomFraction = 0.26f;
 

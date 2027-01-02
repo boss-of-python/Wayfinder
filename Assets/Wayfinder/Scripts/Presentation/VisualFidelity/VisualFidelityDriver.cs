@@ -155,6 +155,10 @@ namespace Wayfinder.Presentation
         // Phase G2: real 1K ground textures, bound only at LEVEL 2+ and only when a file actually ships.
         GroundTextureBinder _groundTextures;
         bool _groundTexturesCaptured;
+        int _lastGroundChunkCount;
+        float _nextGroundScanAt;
+        /// <summary>Floor between two ground re-scans, in seconds: a streamed drive never scans more than this often.</summary>
+        const float GroundRescanIntervalSeconds = 0.5f;
         DynamicLightRig _lightRig;
         WheelSprayView _sprayView;
 
@@ -204,6 +208,7 @@ namespace Wayfinder.Presentation
             if (coneView == null) coneView = FindFirstObjectByType<VolumetricConeView>();
             _scatterView = FindFirstObjectByType<InstancedScatterView>();
             _forestView = FindFirstObjectByType<ForestSceneryView>();
+            _streamer = FindFirstObjectByType<WorldStreamer>();
             CaptureOriginals();
             EnsureVolume();
             EnsureFidelityViews();
@@ -212,6 +217,12 @@ namespace Wayfinder.Presentation
 
         void Start()
         {
+            // BUG 3: a shader that is stripped from the player build, or that failed to compile for the device's
+            // graphics API, draws MAGENTA — the Moto G45 reported exactly that on trees and ground while the
+            // editor was correct. One scan at start-up (never per frame) moves any such renderer onto URP Lit and
+            // logs how many it fixed, so the next device log names the failure instead of showing it.
+            ShaderGuard.RepairAll(
+                FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
             SetLevel(requestedLevel);
         }
 
@@ -1057,9 +1068,38 @@ namespace Wayfinder.Presentation
             if (!_groundTexturesCaptured)
             {
                 _groundTexturesCaptured = true;
-                _groundTextures.Capture(FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+                CaptureGroundRenderers();
             }
             _groundTextures.Apply(profile != null ? profile.Level : 0);
+        }
+
+        /// <summary>
+        /// One ground scan: every renderer in the scene whose material is one of the eight ground surfaces.
+        /// Runs at start-up and then only when the streamed world has added or dropped a chunk — never per frame.
+        /// </summary>
+        void CaptureGroundRenderers()
+        {
+            if (_groundTextures == null) return;
+            _groundTextures.Prune();
+            _groundTextures.Capture(FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+            _lastGroundChunkCount = _streamer != null ? _streamer.LiveChunkObjectCount : 0;
+            _nextGroundScanAt = Time.unscaledTime + GroundRescanIntervalSeconds;
+        }
+
+        /// <summary>
+        /// BUG 5: the streamed world builds its terrain chunks *after* the driver's first apply, so a one-shot scan
+        /// at start-up found no ground at all and every chunk kept the generated 256 px brown map — flat, repeating
+        /// brown ground with no real texture on it. This watches the streamer's live chunk count (one int compare,
+        /// no scan) and re-scans at most twice a second while it changes, so chunks that stream in during a drive
+        /// arrive wearing the CC0 sets too. Below LEVEL 2 nothing happens at all: the LEVEL 0 parity baseline must
+        /// not be able to change because a file was added.
+        /// </summary>
+        void TickGroundRecapture()
+        {
+            if (_groundTextures == null || _streamer == null) return;
+            if (_streamer.LiveChunkObjectCount == _lastGroundChunkCount) return;
+            if (Time.unscaledTime < _nextGroundScanAt) return;
+            CaptureGroundRenderers();
         }
 
         /// <summary>Prompts 7-9: pooled lights, vehicle lamps, weather and spray budgets.</summary>
@@ -1173,6 +1213,7 @@ namespace Wayfinder.Presentation
             UpdateVehicleSpeed();
             StepPuddles();
             UpdateBeamScatter();
+            TickGroundRecapture();
             if (!freezeWeatherForCapture)
             {
                 _weatherTime += Time.deltaTime;
@@ -1204,10 +1245,27 @@ namespace Wayfinder.Presentation
             _lastVehiclePos = vehicleBody.position;
         }
 
+        /// <summary>
+        /// The live draw path. Every instanced field the fidelity level turns on is drawn here, once per frame, in
+        /// the order that keeps transparency sane: weather, wheel spray, floating matter, exhaust, then the living
+        /// world (birds, fireflies, herd, shoal) and the relic beacons.
+        ///
+        /// Until this fix only <see cref="DrawWeather"/> and <see cref="DrawWheelSpray"/> were called here — motes,
+        /// exhaust, wildlife, the ecosystem and the relic beacons were drawn **only** from
+        /// <see cref="RenderImmediate"/>, which the offline capture tool calls and gameplay never does. On a phone
+        /// that meant a world with no animals, no birds, no fish, no exhaust and no beacons at any LEVEL.
+        /// </summary>
         void LateUpdate()
         {
-            DrawWeather(_cam);
-            DrawWheelSpray(_cam);
+            var cam = _cam != null ? _cam : Camera.main;
+            if (cam == null) return;
+            DrawWeather(cam);
+            DrawWheelSpray(cam);
+            DrawMotes(cam);
+            DrawExhaust(cam);
+            DrawWildlife(cam);
+            DrawEcosystem(cam);
+            DrawRelicBeacons(cam);
             ApplyCameraShake();
         }
 

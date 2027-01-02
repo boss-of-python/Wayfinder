@@ -62,8 +62,13 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>
-        /// Restyles a button to the system: frosted fill, amber accent on hover/press, and a 180 ms colour tint
-        /// so a tap is felt before the scene reacts.
+        /// Restyles a button to the system: a dark frosted slab in every state, an amber press, and a 180 ms colour
+        /// tint so a tap is felt before the scene reacts.
+        ///
+        /// The fill comes from <see cref="UiThemeRules.ButtonTint"/>, **not** from white. UGUI multiplies the image
+        /// colour by the state colour, so a white image with a white idle colour paints a brilliant white box — which
+        /// is what the Android build shipped, with off-white text on top of it. The image stays white and the block
+        /// carries the colour, which is the only arrangement where both the fill and the press can be authored.
         /// </summary>
         public static void StyleButton(Button button, UiTone accent = UiTone.Accent)
         {
@@ -74,22 +79,48 @@ namespace Wayfinder.Presentation
                 image = button.GetComponent<Image>();
                 button.targetGraphic = image;
             }
+            // White here is a *multiplier*, never a fill: the block below supplies the colour.
             if (image != null) image.color = Color.white;
             button.transition = Selectable.Transition.ColorTint;
-            var tint = Of(accent);
             var block = button.colors;
-            block.normalColor = Color.white;
-            block.highlightedColor = new Color(
-                Mathf.Lerp(1f, tint.r, 0.45f), Mathf.Lerp(1f, tint.g, 0.45f), Mathf.Lerp(1f, tint.b, 0.45f), 1f);
-            block.pressedColor = new Color(
-                Mathf.Lerp(1f, tint.r, 0.75f) * UiThemeRules.PressedLift(true),
-                Mathf.Lerp(1f, tint.g, 0.75f) * UiThemeRules.PressedLift(true),
-                Mathf.Lerp(1f, tint.b, 0.75f) * UiThemeRules.PressedLift(true), 1f);
+            block.normalColor = Fill(UiThemeRules.ButtonState.Normal);
+            block.highlightedColor = Fill(UiThemeRules.ButtonState.Highlighted);
+            block.pressedColor = Fill(UiThemeRules.ButtonState.Pressed);
             block.selectedColor = block.highlightedColor;
-            block.disabledColor = new Color(1f, 1f, 1f, UiThemeRules.DisabledAlpha);
+            block.disabledColor = Fill(UiThemeRules.ButtonState.Disabled);
             block.colorMultiplier = 1f;
             block.fadeDuration = UiThemeRules.TransitionSeconds;
             button.colors = block;
+            // The label is part of the button, not something the caller has to remember to style.
+            var label = button.GetComponentInChildren<Text>(true);
+            if (label != null) StyleButtonLabel(label, accent);
+        }
+
+        /// <summary>One button-state fill as a colour, straight from the rules.</summary>
+        public static Color Fill(UiThemeRules.ButtonState state)
+        {
+            UiThemeRules.ButtonTint(state, out float r, out float g, out float b, out float a);
+            return new Color(r, g, b, a);
+        }
+
+        /// <summary>
+        /// The button label: crisp off-white (#F4F6F8) with a soft drop shadow, so the text stays legible over sky,
+        /// snow, sun and dark panels alike. Amber is reserved for the one call-to-action the screen wants.
+        /// </summary>
+        public static void StyleButtonLabel(Text label, UiTone tone = UiTone.Ink)
+        {
+            if (label == null) return;
+            bool accent = tone == UiTone.Accent || tone == UiTone.Caution || tone == UiTone.Positive;
+            if (accent) StyleText(label, tone);
+            else
+                label.color = new Color(UiThemeRules.ButtonLabelR, UiThemeRules.ButtonLabelG,
+                    UiThemeRules.ButtonLabelB, 1f);
+            label.raycastTarget = false;
+            var shadow = label.GetComponent<Shadow>();
+            if (shadow == null) shadow = label.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            shadow.effectDistance = new Vector2(1f, -1f);
+            shadow.useGraphicAlpha = true;
         }
 
         /// <summary>Body/label styling: role colour, opacity by role, no raycast so labels never eat taps.</summary>

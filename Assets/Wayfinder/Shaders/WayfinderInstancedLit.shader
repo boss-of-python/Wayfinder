@@ -181,14 +181,18 @@ Shader "Wayfinder/InstancedLit"
             half attenuation = mainLight.distanceAttenuation * mainLight.shadowAttenuation;
             half3 lighting = mainLight.color * attenuation * saturate(dot(normalWS, mainLight.direction));
 
-            // Additional (LEVEL 6 dynamic) lights, if the pipeline has any.
-            uint pixelLightCount = GetAdditionalLightsCount();
-            for (uint lightIndex = 0u; lightIndex < pixelLightCount; ++lightIndex)
-            {
-                Light light = GetAdditionalLight(lightIndex, input.positionWS);
-                half lightAtt = light.distanceAttenuation * light.shadowAttenuation;
-                lighting += light.color * lightAtt * saturate(dot(normalWS, light.direction));
-            }
+            // Additional (LEVEL 6 dynamic) lights, if the pipeline has any. Compiled only in the variant that can
+            // have them: a phone at night is the case this variant exists for, and GLES3 does not pay for the
+            // loop on every opaque surface when the scene carries no additional lights at all.
+            #ifdef _ADDITIONAL_LIGHTS
+                uint pixelLightCount = GetAdditionalLightsCount();
+                for (uint lightIndex = 0u; lightIndex < pixelLightCount; ++lightIndex)
+                {
+                    Light light = GetAdditionalLight(lightIndex, input.positionWS);
+                    half lightAtt = light.distanceAttenuation * light.shadowAttenuation;
+                    lighting += light.color * lightAtt * saturate(dot(normalWS, light.direction));
+                }
+            #endif
 
             // Sky/ambient irradiance so shaded sides keep the scene's ambient tone.
             half3 ambient = SampleSH(normalWS) * occlusion;
@@ -233,6 +237,9 @@ Shader "Wayfinder/InstancedLit"
 
             HLSLPROGRAM
             #pragma target 3.0
+            // Compile the GLES3 path with hlslcc (Unity's recommendation for SHADER_API_GLES3 with modern HLSL);
+            // the legacy path miscompiles some half/float mixes on Mali/Adreno and draws magenta.
+            #pragma prefer_hlslcc gles
             #pragma vertex WayfinderInstancedLitVert
             #pragma fragment WayfinderInstancedLitFrag
 

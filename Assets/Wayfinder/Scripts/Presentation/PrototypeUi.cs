@@ -79,8 +79,10 @@ namespace Wayfinder.Presentation
             image.color = UiTheme.Panel();
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
+            var text = Label(rect, label, Vector2.zero, Vector2.one);
+            // The label is styled by the theme (off-white plus a shadow) and the button carries the fill.
+            UiTheme.StyleButtonLabel(text);
             UiTheme.StyleButton(button);
-            UiTheme.StyleText(Label(rect, label, Vector2.zero, Vector2.one));
             return button;
         }
     }
