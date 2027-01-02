@@ -82,6 +82,17 @@ namespace Wayfinder.Presentation
         static readonly int ModeId = Shader.PropertyToID("_WayfinderWeatherMode");
         static readonly int RippleId = Shader.PropertyToID("_WayfinderRippleStrength");
 
+        /// <summary>
+        /// Teardown: this view made its material instance, so it destroys it. The unit-box mesh comes from
+        /// the shared <see cref="VisualMeshFactory.UnitBox"/> cache and is deliberately never destroyed here.
+        /// </summary>
+        void OnDestroy()
+        {
+            if (_material != null) Destroy(_material);
+            _material = null;
+            _mesh = null;
+        }
+
         void Awake()
         {
             _cam = cameraOverride != null ? cameraOverride : Camera.main;

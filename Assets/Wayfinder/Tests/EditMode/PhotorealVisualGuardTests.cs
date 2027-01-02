@@ -212,6 +212,31 @@ namespace Wayfinder.Tests
         }
 
         [Test]
+        public void WeatherStreaks_FreesItsOwnMaterialAndKeepsTheSharedMeshCache()
+        {
+            string view = ReadScript("Presentation/VisualFidelity/WeatherStreaksView.cs");
+            StringAssert.Contains("void OnDestroy()", view);
+            StringAssert.Contains("Destroy(_material)", view);
+            // UnitBox() is a shared static cache: destroying it would break every other user of the mesh.
+            Assert.IsFalse(view.Contains("Destroy(_mesh)"), "the shared unit-box mesh must never be destroyed");
+        }
+
+        [Test]
+        public void VisualFidelityDriver_ReleasesItsSkyMaterialOnlyAfterHandingBackTheOriginal()
+        {
+            string driver = ReadScript("Presentation/VisualFidelity/VisualFidelityDriver.cs");
+            StringAssert.Contains("void ReleaseDriverSkybox()", driver);
+            StringAssert.Contains("Destroy(_skyboxMaterial)", driver);
+            StringAssert.Contains("ReleaseDriverSkybox();", driver);
+            // The skybox must be swapped away before the material is destroyed, or RenderSettings dangles.
+            int swap = driver.IndexOf("RenderSettings.skybox = _captured ? _origSkybox : null;", StringComparison.Ordinal);
+            int destroy = driver.IndexOf("Destroy(_skyboxMaterial);", StringComparison.Ordinal);
+            Assert.Greater(swap, 0, "ReleaseDriverSkybox must restore the captured skybox");
+            Assert.Greater(destroy, swap, "the skybox must be restored before the material is destroyed");
+            StringAssert.Contains("ReleaseDriverSkybox();\n        }", driver.Substring(driver.IndexOf("void OnDestroy()", StringComparison.Ordinal)));
+        }
+
+        [Test]
         public void GroundBinder_AppliesThePhysicalValuesAndNeverAnUnsupportedShader()
         {
             string binder = ReadScript("Presentation/VisualFidelity/GroundTextureBinder.cs");

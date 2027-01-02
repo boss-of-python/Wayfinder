@@ -476,6 +476,22 @@ namespace Wayfinder.Presentation
         {
             if (_groundTextures != null) _groundTextures.Dispose();
             _groundTextures = null;
+            ReleaseDriverSkybox();
+        }
+
+        /// <summary>
+        /// Destroys the procedural sky material this driver instantiated. The skybox is handed back to the captured
+        /// original <i>first</i>, so no live <c>RenderSettings.skybox</c> ever points at a destroyed material.
+        /// Shipped skybox assets are never destroyed: only the driver-created instance is.
+        /// </summary>
+        void ReleaseDriverSkybox()
+        {
+            if (_skyboxMaterial == null || !_skyboxCreatedByDriver) return;
+            if (RenderSettings.skybox == _skyboxMaterial)
+                RenderSettings.skybox = _captured ? _origSkybox : null;
+            Destroy(_skyboxMaterial);
+            _skyboxMaterial = null;
+            _skyboxCreatedByDriver = false;
         }
 
         /// <summary>
@@ -677,11 +693,7 @@ namespace Wayfinder.Presentation
             if (profile.Level < 3)
             {
                 RenderSettings.skybox = _captured ? _origSkybox : RenderSettings.skybox;
-                if (_skyboxMaterial != null && _skyboxCreatedByDriver)
-                {
-                    _skyboxMaterial = null;
-                    _skyboxCreatedByDriver = false;
-                }
+                ReleaseDriverSkybox();
                 return;
             }
 

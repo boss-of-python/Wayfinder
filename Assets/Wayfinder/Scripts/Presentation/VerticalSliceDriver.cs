@@ -1011,8 +1011,9 @@ namespace Wayfinder.Presentation
             DrawerSlot("map", Loc.Get("hud.drawer.map", "Map"), () => OpenMap());
             DrawerSlot("settings", Loc.Get("hud.drawer.settings", "Settings"), () => ShowSettingsOverlay());
             DrawerSlot("pause", Loc.Get("hud.drawer.pause", "Pause"), () => SetPaused(!_paused));
-            // BUG 4: supplies and the trial run lose their legacy buttons (they were two more boxes on top of the
-            // new HUD), so they move into the drawer — reachable, and in the one menu the player already knows.
+            // BUG 4: supplies loses its legacy button (it was a box on top of the new HUD), so it moves into the
+            // drawer — reachable, and in the one menu the player already knows. The trial run keeps its own
+            // always-visible "Start trial" button (hud.trial, right column), so it has no drawer slot.
             DrawerSlot("supplies", Loc.Get("hud.drawer.supplies", "Supplies"), () =>
             {
                 _armedSupply = _supplyMessage = string.Empty;
