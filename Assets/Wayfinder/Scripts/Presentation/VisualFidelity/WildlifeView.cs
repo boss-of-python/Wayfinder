@@ -366,11 +366,11 @@ namespace Wayfinder.Presentation
                     if ((int)WildlifeEcosystemRules.BirdSpeciesFor(_flock.Biome, i) != species) continue;
                     if (count >= _speciesChunk.Length) break;
                     var position = new Vector3(instance.X, instance.Y, instance.Z);
-                    float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 34f;
-                    // Glide bias damps the beat; a third of the birds still beat while they glide, so a thermal
-                    // reads as a mix rather than a frozen flock.
+                    // Phase J: the wing cycle is a real flap/glide duty cycle. A bird lifting off (its startle is its
+                    // climb signal) beats most of the cycle; one on a thermal beats little. The species glide bias
+                    // shortens the duty further for the soaring hawk.
                     float glide = WildlifeEcosystemRules.GlideBiasFor((BirdSpecies)species);
-                    float beat = Mathf.Abs(Mathf.Sin(_time * 0.7f + instance.Phase)) > 0.55f ? 1f : (1f - glide);
+                    float duty = WildlifeLifelikeRules.FlapDutyFor(instance.Startle, instance.Startle) * (1f - glide);
 
                     // I3.1: face where the bird is actually going. A circling bird's forward is the tangent of
                     // its orbit (d/dt of (cos, sin)), not the camera — and it banks into the turn, which is the
@@ -381,7 +381,9 @@ namespace Wayfinder.Presentation
                     float pitch = instance.Perched ? 0f : -16f * instance.Startle;
                     float scale = WildlifeEcosystemRules.ScaleFor((BirdSpecies)species) *
                                   (instance.Perched ? 0.8f : 0.85f + instance.Startle * 0.2f);
-                    float wingRoll = instance.Perched ? 6f : flap * beat;
+                    float wingRoll = instance.Perched
+                        ? 6f
+                        : WildlifeLifelikeRules.WingAngleDeg(WildlifeFlock.FlapCycle(instance, _time), duty);
                     _speciesChunk[count++] = Matrix4x4.TRS(position,
                         yaw * Quaternion.Euler(pitch, 0f, bank + wingRoll),
                         new Vector3(scale, scale, instance.Perched ? scale * 0.7f : scale));

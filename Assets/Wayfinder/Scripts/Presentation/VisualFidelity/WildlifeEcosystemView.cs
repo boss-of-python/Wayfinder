@@ -79,6 +79,8 @@ namespace Wayfinder.Presentation
         public FishSchoolPool FishShoal => _fish;
 
         readonly LandAnimalPool _land = new LandAnimalPool();
+        VehicleLightRig _lightRig;
+        float _lightSearchIn;
         readonly FishSchoolPool _fish = new FishSchoolPool();
         readonly NoiseField _noise = new NoiseField();
         readonly Matrix4x4[] _chunk = new Matrix4x4[WildlifeEcosystemRules.MaxFish];
@@ -774,6 +776,23 @@ namespace Wayfinder.Presentation
         float RigSpeedKph() => controller != null ? Mathf.Abs(controller.SpeedKph) : 0f;
 
         /// <summary>
+        /// Phase J: whether the vehicle's headlights are on. The rig is found once and then read each frame; the
+        /// search is retried on a slow timer so a missing rig never costs a scene search per frame.
+        /// </summary>
+        bool HeadlightsLit()
+        {
+            if (_lightRig == null)
+            {
+                _lightSearchIn -= Time.deltaTime;
+                if (_lightSearchIn > 0f) return false;
+                _lightSearchIn = 1f;
+                _lightRig = FindFirstObjectByType<VehicleLightRig>();
+                if (_lightRig == null) return false;
+            }
+            return _lightRig.lightsActive;
+        }
+
+        /// <summary>
         /// The rig's heading in radians (0 = +Z), or 0 when there is no rig. The opening herd is placed relative to
         /// this: three to four deer 18–42 m ahead-left and ahead-right of the lane (BUG 1's "the forest is empty").
         /// </summary>
@@ -819,6 +838,16 @@ namespace Wayfinder.Presentation
             // The herd's own climate response is Phase I4's (it slows and keeps to cover in a storm); the sky is
             // WildlifeView's to empty, because that is where the birds and fireflies live.
             float wake = driver != null && driver.Water != null ? driver.Water.Wake.Strength : 0f;
+            // Phase J: time of day, weather and the headlights steer the herd before it steps.
+            if (driver != null)
+            {
+                _land.Activity01 = WildlifeLifelikeRules.ActivityFor(driver.SkyTimeOfDay01);
+                var climate = driver.ClimateNow;
+                _land.Shelter01 = climate.HasValue
+                    ? WildlifeLifelikeRules.ShelterFor(climate.Value.PrecipitationIntensity01, climate.Value.WindSpeedMps)
+                    : 0f;
+            }
+            _land.HeadlightsOn = HeadlightsLit();
             _land.Step(dt, centre.x, centre.z, RigSpeedKph(), _hornRequested);
             _fish.Step(dt, centre.x, centre.z, wake, _time);
             _hornRequested = false;
@@ -847,19 +876,17 @@ namespace Wayfinder.Presentation
                     if (!_land.TryGet(i, out var animal) || (int)animal.Kind != k) continue;
                     if (count >= _chunk.Length) break;
                     float groundY = GroundYAt(i, animal.X, animal.Z);
-                    // Feet on the ground; a running animal leaves it, peaking mid-stride.
-                    float hop = animal.Behaviour == LandAnimalBehaviour.Fleeing
-                        ? Mathf.Abs(Mathf.Sin(animal.StridePhase * Mathf.PI)) * 0.34f * animal.Flee01
-                        : 0f;
-                    float pitch = Mathf.Sin(animal.StridePhase * Mathf.PI * 2f) * 4.5f * animal.Flee01;
-                    // Grazing animals dip their heads on their own phase, so a herd is never in lockstep.
-                    if (animal.Behaviour == LandAnimalBehaviour.Grazing)
-                        pitch += Mathf.Sin(_time * 1.3f + animal.GrazingPhase) * 2.2f;
-                    if (animal.Behaviour == LandAnimalBehaviour.Alert)
-                        pitch -= 3.5f * animal.Alert01;
+                    // Phase J: the body moves on the gait, not on hops. The bob and the nose-dip follow the stride
+                    // phase, the head's nibble and look-around lean the body, and resting lowers it into the grass.
+                    var posture = WildlifeLifelikeRules.PostureFor(animal, _time, _land.Activity01);
+                    float rest = Mathf.Clamp01(animal.Rest01);
+                    float hop = posture.BodyBobMeters - 0.07f * rest;
+                    float pitch = posture.BodyPitchDeg + posture.HeadPitchDeg * 0.25f;
+                    float yaw = YawFor(animal.HeadingRad) + posture.HeadYawDeg * 0.3f;
                     var position = new Vector3(animal.X, groundY + hop, animal.Z);
-                    var rotation = Quaternion.Euler(pitch, YawFor(animal.HeadingRad), 0f);
-                    _chunk[count++] = Matrix4x4.TRS(position, rotation, Vector3.one);
+                    var rotation = Quaternion.Euler(pitch, yaw, 0f);
+                    // The chest rises and falls with the breath; on the gait batch it is a scale on the body.
+                    _chunk[count++] = Matrix4x4.TRS(position, rotation, new Vector3(1f, posture.BreathScale, 1f));
                     if (shadows < _shadowChunk.Length)
                         _shadowChunk[shadows++] = Matrix4x4.TRS(
                             new Vector3(animal.X, groundY + ContactShadowLiftMeters, animal.Z),

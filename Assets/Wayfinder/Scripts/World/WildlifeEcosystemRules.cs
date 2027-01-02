@@ -31,7 +31,11 @@ namespace Wayfinder.World
         /// <summary>Running away radially. Entered at <see cref="WildlifeEcosystemRules.FleeRadiusMeters"/> or by the horn.</summary>
         Fleeing = 2,
         /// <summary>Trotting back toward the clearing it belongs to after a long run.</summary>
-        Trotting = 3
+        Trotting = 3,
+        /// <summary>Lying up in cover: low activity, heavy rain, or a night in the clearing.</summary>
+        Resting = 4,
+        /// <summary>Walking to the shared water edge and drinking there.</summary>
+        Drinking = 5
     }
 
     /// <summary>One land animal. World-space metres, radians, seconds; all engine-free.</summary>
@@ -71,6 +75,16 @@ namespace Wayfinder.World
         public float StartleMemorySeconds;
         /// <summary>Idle head-nod phase (radians), so grazing animals are not all chewing in step.</summary>
         public float GrazingPhase;
+        /// <summary>0..1 ramp toward lying down; the view lowers the body on it.</summary>
+        public float Rest01;
+        /// <summary>Thirst, 0 = sated, 1 = needs water. Builds while grazing and empties at the water edge.</summary>
+        public float Thirst01;
+        /// <summary>Seconds of exertion spent fleeing. At <see cref="WildlifeLifelikeRules.MaxExertionSeconds"/> it is exhausted.</summary>
+        public float ExertionSeconds;
+        /// <summary>Seconds until an exhausted animal may bolt again. Zero when it is not on cooldown.</summary>
+        public float CooldownSeconds;
+        /// <summary>Seconds left of a drink at the water edge.</summary>
+        public float DrinkSecondsRemaining;
 
         public bool Alive => Kind != LandAnimalKind.None;
 
@@ -488,6 +502,27 @@ namespace Wayfinder.World
         /// <summary>Water-depth query; defaults to the deterministic hydrology the rest of the world uses.</summary>
         public Func<float, float, WetlandWaterState, float> WaterDepthMeters { get; set; }
 
+        /// <summary>Time-of-day activity, 0..1 (see <see cref="WildlifeLifelikeRules.ActivityFor"/>). Low activity makes the herd rest.</summary>
+        public float Activity01 { get; set; } = 1f;
+
+        /// <summary>Shelter demand, 0..1 (see <see cref="WildlifeLifelikeRules.ShelterFor"/>). Heavy rain sends the herd into cover.</summary>
+        public float Shelter01 { get; set; }
+
+        /// <summary>Set by the view from the vehicle's headlight state. A lit, moving truck startles animals within reach.</summary>
+        public bool HeadlightsOn { get; set; }
+
+        /// <summary>The shared drinking spot, found once per reseed. <see cref="HasWaterEdge"/> is false on dry ground.</summary>
+        public bool HasWaterEdge { get; private set; }
+        public float WaterEdgeX { get; private set; }
+        public float WaterEdgeZ { get; private set; }
+
+        /// <summary>Animals resting or drinking this frame, for the view and the tests.</summary>
+        public int RestingCount { get; private set; }
+        public int DrinkingCount { get; private set; }
+
+        float _elapsed;
+        float _herdX, _herdZ;
+
         public int CapacityLimit
         {
             get => _capacityLimit;
@@ -547,6 +582,7 @@ namespace Wayfinder.World
             var random = new StableRandom(seed);
             int wanted = WildlifeEcosystemRules.LandAnimalCountFor(biome, _capacityLimit);
             _count = 0;
+            FindWaterEdge(centreX, centreZ);
             int foreground = TryPlaceForeground(ref random, centreX, centreZ, headingRad, wanted);
             for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
             {
@@ -670,7 +706,12 @@ namespace Wayfinder.World
         {
             float dt = MathUtil.Clamp(deltaSeconds, 0f, 0.25f);
             if (dt <= 0f) return;
-            int fleeing = 0, alert = 0;
+            _elapsed += dt;
+            int fleeing = 0, alert = 0, resting = 0, drinking = 0;
+            bool wantsRest = Activity01 < WildlifeLifelikeRules.RestActivityThreshold ||
+                             Shelter01 > WildlifeLifelikeRules.ShelterRestThreshold;
+            bool moving = rigSpeedKph > 2f;
+            HerdCentre(out _herdX, out _herdZ);
             for (int i = 0; i < _count; i++)
             {
                 var animal = _animals[i];
@@ -685,27 +726,51 @@ namespace Wayfinder.World
                 // slowest animal in the group can still act on it, otherwise the stagger would swallow the honk.
                 if (horn && distance <= WildlifeEcosystemRules.HornStartleMeters)
                     animal.StartleMemorySeconds = WildlifeEcosystemRules.StartleMemorySeconds;
-                bool honked = animal.StartleMemorySeconds > 0f &&
-                              distance <= WildlifeEcosystemRules.HornStartleMeters;
+                // Headlights are a second startle source: a lit, moving vehicle spooks what is inside its reach.
+                if (HeadlightsOn && moving && distance <= WildlifeLifelikeRules.HeadlightStartleMeters)
+                    animal.StartleMemorySeconds = WildlifeEcosystemRules.StartleMemorySeconds;
+                bool startled = animal.StartleMemorySeconds > 0f && distance <= WildlifeEcosystemRules.HornStartleMeters;
                 bool tooClose = distance <= WildlifeEcosystemRules.FleeRadiusMeters;
                 bool watched = distance <= WildlifeEcosystemRules.AwarenessRadiusMeters;
+                // Stamina and cooldown: an exhausted animal cannot bolt, it freezes and recovers instead.
+                bool canFlee = animal.CooldownSeconds <= 0f &&
+                               animal.ExertionSeconds < WildlifeLifelikeRules.MaxExertionSeconds;
+                bool threat = (startled || tooClose) && canFlee;
 
                 // What this animal *wants* to be doing right now, before its own reaction delay is applied.
                 var desired = animal.Behaviour;
                 switch (animal.Behaviour)
                 {
                     case LandAnimalBehaviour.Grazing:
+                        if (threat) desired = LandAnimalBehaviour.Fleeing;
+                        else if (watched) desired = LandAnimalBehaviour.Alert;
+                        else if (wantsRest) desired = LandAnimalBehaviour.Resting;
+                        else if (HasWaterEdge && animal.Thirst01 >= WildlifeLifelikeRules.ThirstDrinkAt01)
+                            desired = LandAnimalBehaviour.Drinking;
+                        break;
                     case LandAnimalBehaviour.Trotting:
-                        if (honked || tooClose) desired = LandAnimalBehaviour.Fleeing;
+                        if (threat) desired = LandAnimalBehaviour.Fleeing;
                         else if (watched) desired = LandAnimalBehaviour.Alert;
                         break;
                     case LandAnimalBehaviour.Alert:
-                        if (honked || tooClose) desired = LandAnimalBehaviour.Fleeing;
-                        else if (!watched) desired = LandAnimalBehaviour.Grazing;
+                        if (threat) desired = LandAnimalBehaviour.Fleeing;
+                        else if (!watched && animal.CooldownSeconds <= 0f) desired = LandAnimalBehaviour.Grazing;
                         break;
                     case LandAnimalBehaviour.Fleeing:
-                        if (honked) desired = LandAnimalBehaviour.Fleeing;
-                        if (distance > WildlifeEcosystemRules.CalmRadiusMeters) desired = LandAnimalBehaviour.Trotting;
+                        // Flight ends when the animal is spent, or once it is far enough off.
+                        if (animal.ExertionSeconds >= WildlifeLifelikeRules.MaxExertionSeconds ||
+                            distance > WildlifeEcosystemRules.CalmRadiusMeters)
+                            desired = LandAnimalBehaviour.Trotting;
+                        break;
+                    case LandAnimalBehaviour.Resting:
+                        if (threat) desired = LandAnimalBehaviour.Fleeing;
+                        else if (watched) desired = LandAnimalBehaviour.Alert;
+                        else if (!wantsRest) desired = LandAnimalBehaviour.Grazing;
+                        break;
+                    case LandAnimalBehaviour.Drinking:
+                        if (threat) desired = LandAnimalBehaviour.Fleeing;
+                        else if (watched) desired = LandAnimalBehaviour.Alert;
+                        else if (animal.DrinkSecondsRemaining <= 0f) desired = LandAnimalBehaviour.Grazing;
                         break;
                 }
 
@@ -724,7 +789,9 @@ namespace Wayfinder.World
                         else
                         {
                             animal.Behaviour = desired;
-                            if (desired != LandAnimalBehaviour.Fleeing) animal.Flee01 = Math.Min(animal.Flee01, 0.5f);
+                            if (desired == LandAnimalBehaviour.Drinking)
+                                animal.DrinkSecondsRemaining = WildlifeLifelikeRules.DrinkSeconds;
+                            animal.Flee01 = Math.Min(animal.Flee01, 0.5f);
                         }
                     }
                 }
@@ -740,6 +807,9 @@ namespace Wayfinder.World
                 float alertTarget = animal.Behaviour == LandAnimalBehaviour.Alert ? 1f : 0f;
                 animal.Alert01 = MathUtil.Clamp(
                     animal.Alert01 + (alertTarget - animal.Alert01) * Math.Min(1f, dt * 2.4f), 0f, 1f);
+                float restTarget = animal.Behaviour == LandAnimalBehaviour.Resting ? 1f : 0f;
+                animal.Rest01 = MathUtil.Clamp(
+                    animal.Rest01 + (restTarget - animal.Rest01) * Math.Min(1f, dt * 0.9f), 0f, 1f);
 
                 if (animal.Behaviour == LandAnimalBehaviour.Alert)
                 {
@@ -749,27 +819,168 @@ namespace Wayfinder.World
                 }
                 else if (animal.Behaviour == LandAnimalBehaviour.Fleeing)
                 {
+                    animal.ExertionSeconds += dt;
+                    if (animal.ExertionSeconds >= WildlifeLifelikeRules.MaxExertionSeconds)
+                        animal.CooldownSeconds = WildlifeLifelikeRules.ExhaustionCooldownSeconds;
                     RunAway(ref animal, dt, rigX, rigZ);
                 }
                 else if (animal.Behaviour == LandAnimalBehaviour.Trotting)
                 {
                     TrotHome(ref animal, dt);
                 }
-                else
+                else if (animal.Behaviour == LandAnimalBehaviour.Resting)
                 {
                     animal.SpeedMps = 0f;
                 }
+                else if (animal.Behaviour == LandAnimalBehaviour.Drinking)
+                {
+                    DriftToWater(ref animal, dt);
+                }
+                else
+                {
+                    Forage(ref animal, dt, i);
+                }
 
-                if (animal.Behaviour == LandAnimalBehaviour.Fleeing) fleeing++;
-                else if (animal.Behaviour == LandAnimalBehaviour.Alert) alert++;
+                // Bookkeeping: exertion recovers while not fleeing, cooldowns and thirst tick on their own.
+                if (animal.Behaviour != LandAnimalBehaviour.Fleeing)
+                    animal.ExertionSeconds = Math.Max(0f, animal.ExertionSeconds - dt * WildlifeLifelikeRules.ExertionRecoveryPerSecond);
+                animal.CooldownSeconds = Math.Max(0f, animal.CooldownSeconds - dt);
+                if (animal.Behaviour == LandAnimalBehaviour.Drinking)
+                    animal.Thirst01 = MathUtil.Clamp01(animal.Thirst01 - dt * 0.2f);
+                else if (animal.Behaviour != LandAnimalBehaviour.Resting)
+                    animal.Thirst01 = MathUtil.Clamp01(animal.Thirst01 + dt * WildlifeLifelikeRules.ThirstPerSecond);
 
                 // The remembered startle fades on its own; nothing else has to remember the horn.
                 animal.StartleMemorySeconds = Math.Max(0f, animal.StartleMemorySeconds - dt);
                 animal.Y = 0f;
                 _animals[i] = animal;
+
+                if (animal.Behaviour == LandAnimalBehaviour.Fleeing) fleeing++;
+                else if (animal.Behaviour == LandAnimalBehaviour.Alert) alert++;
+                else if (animal.Behaviour == LandAnimalBehaviour.Resting) resting++;
+                else if (animal.Behaviour == LandAnimalBehaviour.Drinking) drinking++;
             }
             FleeingCount = fleeing;
             AlertCount = alert;
+            RestingCount = resting;
+            DrinkingCount = drinking;
+        }
+
+        /// <summary>The herd's centre: the mean of the live animals. Zero-allocation; called once per step.</summary>
+        void HerdCentre(out float x, out float z)
+        {
+            float sx = 0f, sz = 0f;
+            int n = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                if (!_animals[i].Alive) continue;
+                sx += _animals[i].X;
+                sz += _animals[i].Z;
+                n++;
+            }
+            x = n > 0 ? sx / n : 0f;
+            z = n > 0 ? sz / n : 0f;
+        }
+
+        /// <summary>
+        /// Herd grazing: a slow wander on the animal's own phase, a pull back toward the herd when it drifts too far,
+        /// and a push out of anything that crowds it. The result is a foraging walk, not a stand-still.
+        /// </summary>
+        void Forage(ref LandAnimal animal, float dt, int index)
+        {
+            float wanderAngle = animal.GrazingPhase + _elapsed * 0.35f;
+            float wx = (float)Math.Cos(wanderAngle) * 0.6f;
+            float wz = (float)Math.Sin(wanderAngle) * 0.6f;
+
+            float cx = _herdX - animal.X, cz = _herdZ - animal.Z;
+            float cd = (float)Math.Sqrt(cx * cx + cz * cz);
+            float pull = cd > 0.01f ? MathUtil.Clamp01(cd / 10f) / cd : 0f;
+            float pullX = cx * pull, pullZ = cz * pull;
+
+            float sepX = 0f, sepZ = 0f;
+            for (int j = 0; j < _count; j++)
+            {
+                if (j == index || !_animals[j].Alive) continue;
+                float ox = animal.X - _animals[j].X, oz = animal.Z - _animals[j].Z;
+                float d = (float)Math.Sqrt(ox * ox + oz * oz);
+                if (d > 0.01f && d < WildlifeLifelikeRules.BoidSeparationMeters)
+                {
+                    float push = (WildlifeLifelikeRules.BoidSeparationMeters - d) / d;
+                    sepX += ox * push;
+                    sepZ += oz * push;
+                }
+            }
+
+            float desiredX = wx + pullX * 0.8f + sepX * 1.2f;
+            float desiredZ = wz + pullZ * 0.8f + sepZ * 1.2f;
+            animal.HeadingRad = TurnToward(animal.HeadingRad, (float)Math.Atan2(desiredZ, desiredX), dt, 0.8f);
+            animal.SpeedMps = ForagePaceMps;
+            Advance(ref animal, dt);
+        }
+
+        /// <summary>Foraging walk pace, m/s: a walk, well below the trot.</summary>
+        const float ForagePaceMps = 0.35f;
+
+        /// <summary>Walks to the shared water edge; once there, stands and drinks for <see cref="WildlifeLifelikeRules.DrinkSeconds"/>.</summary>
+        void DriftToWater(ref LandAnimal animal, float dt)
+        {
+            if (!HasWaterEdge)
+            {
+                animal.Behaviour = LandAnimalBehaviour.Grazing;
+                animal.SpeedMps = 0f;
+                return;
+            }
+            float dx = WaterEdgeX - animal.X, dz = WaterEdgeZ - animal.Z;
+            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (distance <= WildlifeLifelikeRules.DrinkReachMeters)
+            {
+                animal.SpeedMps = 0f;
+                animal.HeadingRad = TurnToward(animal.HeadingRad, (float)Math.Atan2(dz, dx), dt, 2f);
+                animal.DrinkSecondsRemaining = Math.Max(0f, animal.DrinkSecondsRemaining - dt);
+                if (animal.DrinkSecondsRemaining <= 0f)
+                {
+                    animal.Thirst01 = 0f;
+                    animal.Behaviour = LandAnimalBehaviour.Grazing;
+                }
+                return;
+            }
+            animal.HeadingRad = TurnToward(animal.HeadingRad, (float)Math.Atan2(dz, dx), dt, 3f);
+            animal.SpeedMps = WildlifeEcosystemRules.TrotSpeedMps * 0.5f * WeatherPaceScale;
+            Advance(ref animal, dt);
+        }
+
+        /// <summary>
+        /// Finds the shared drinking spot: the nearest ground cell that borders water, searched outward along 24 rays
+        /// from the herd centre. Done once per reseed, not per frame. Leaves <see cref="HasWaterEdge"/> false on dry land.
+        /// </summary>
+        void FindWaterEdge(float centreX, float centreZ)
+        {
+            HasWaterEdge = false;
+            float best = float.MaxValue;
+            const int rays = 24;
+            for (int r = 0; r < rays; r++)
+            {
+                double angle = r * Math.PI * 2.0 / rays;
+                float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+                for (float radius = 3f; radius <= 60f; radius += 1.5f)
+                {
+                    float x = centreX + cos * radius, z = centreZ + sin * radius;
+                    if (x < 1f || z < 1f || x > WorldConstants.WorldSizeMeters - 1f || z > WorldConstants.WorldSizeMeters - 1f)
+                        break;
+                    if (DepthAt(x, z) < WildlifeEcosystemRules.DryGroundMaxDepthMeters) continue;
+                    // The first wet cell on this ray; the shore is the dry cell just before it.
+                    float shoreX = x - cos * 1.5f, shoreZ = z - sin * 1.5f;
+                    if (DepthAt(shoreX, shoreZ) >= WildlifeEcosystemRules.DryGroundMaxDepthMeters) break;
+                    if (radius < best)
+                    {
+                        best = radius;
+                        WaterEdgeX = shoreX;
+                        WaterEdgeZ = shoreZ;
+                        HasWaterEdge = true;
+                    }
+                    break;
+                }
+            }
         }
 
         void EnterFlight(ref LandAnimal animal, float rigX, float rigZ, bool restart = false)
@@ -800,7 +1011,8 @@ namespace Wayfinder.World
             if (homeDistance <= 4f || homeDistance > WildlifeEcosystemRules.TrotHomeRadiusMeters * 3f)
             {
                 // Home again (or hopelessly lost — reset rather than run forever).
-                if (homeDistance <= 4f) animal.Behaviour = LandAnimalBehaviour.Grazing;
+                // Home, but an exhausted animal stands and recovers until its cooldown has run out.
+                if (homeDistance <= 4f && animal.CooldownSeconds <= 0f) animal.Behaviour = LandAnimalBehaviour.Grazing;
                 animal.SpeedMps = 0f;
                 return;
             }
@@ -871,6 +1083,11 @@ namespace Wayfinder.World
     public sealed class FishSchoolPool
     {
         readonly Fish[] _fish = new Fish[WildlifeEcosystemRules.MaxFish];
+        // Phase J boids: pre-allocated scratch, so schooling never allocates per frame.
+        readonly float[] _boidX = new float[WildlifeEcosystemRules.MaxFish];
+        readonly float[] _boidZ = new float[WildlifeEcosystemRules.MaxFish];
+        readonly float[] _boidHx = new float[WildlifeEcosystemRules.MaxFish];
+        readonly float[] _boidHz = new float[WildlifeEcosystemRules.MaxFish];
         int _count;
         int _capacityLimit = WildlifeEcosystemRules.FishMobile;
         WorldBiome _biome = WorldBiome.Forest;
@@ -1008,6 +1225,16 @@ namespace Wayfinder.World
             float dt = MathUtil.Clamp(deltaSeconds, 0f, 0.25f);
             if (dt <= 0f) return;
             int darted = 0;
+            // Boids: the calm schools steer by their neighbours. Snapshot positions and headings first, so every
+            // fish steers from the same frame rather than from a half-updated shoal.
+            for (int i = 0; i < _count; i++)
+            {
+                if (!_fish[i].Alive) continue;
+                _boidX[i] = _fish[i].X;
+                _boidZ[i] = _fish[i].Z;
+                _boidHx[i] = (float)Math.Cos(_fish[i].HeadingRad);
+                _boidHz[i] = (float)Math.Sin(_fish[i].HeadingRad);
+            }
             for (int i = 0; i < _count; i++)
             {
                 var fish = _fish[i];
@@ -1046,6 +1273,12 @@ namespace Wayfinder.World
                     fish.Dart01 = MathUtil.Clamp(fish.Dart01 - dt * 1.5f, 0f, 1f);
                     // Calm water: a gentle wander, and the odd surface breach.
                     fish.HeadingRad += (float)Math.Sin(timeSeconds * 0.9f + fish.SwimPhase * 6.28f) * dt * 0.6f;
+                    // Schooling: blend the wander with the boids steer (separation, alignment, cohesion).
+                    WildlifeLifelikeRules.BoidSteer(_boidX, _boidZ, _boidHx, _boidHz, _count, i,
+                        out float steerX, out float steerZ);
+                    if (steerX * steerX + steerZ * steerZ > 1e-6f)
+                        fish.HeadingRad = WildlifeLifelikeRules.TurnToward(fish.HeadingRad,
+                            (float)Math.Atan2(steerZ, steerX), dt, 1.4f);
                     float previousBreach = fish.Breach01;
                     fish.Breach01 = MathUtil.Clamp01(
                         (float)Math.Sin(timeSeconds * 0.55f + fish.SwimPhase * 6.28f) * 1.6f - 1.25f);

@@ -187,6 +187,9 @@ namespace Wayfinder.Presentation
         /// <summary>The atmosphere the sky view last applied, or null when the dome is not active.</summary>
         public SkyAtmosphere CurrentSky => _skyView != null && _skyView.Active ? _skyView.LastAtmosphere : null;
 
+        /// <summary>Phase J: the sky's time of day, 0..1 (0.25 dawn, 0.5 noon, 0.75 dusk). Drives the wildlife activity curve.</summary>
+        public float SkyTimeOfDay01 => _skyView != null ? _skyView.TimeOfDay01 : 0.42f;
+
         /// <summary>
         /// The biome under the camera (Phase I5). Used by the views that dress a region differently — a highland
         /// verge carries cairns, a wetland one carries driftwood — without any of them holding world state.
