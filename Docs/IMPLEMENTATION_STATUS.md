@@ -2436,3 +2436,47 @@ texture exists until that job has run. **LEVEL 0–1 remain untextured by design
 KI-046 and KI-048 had all been fixed but were still filed as open, and the compilation halves of KI-057, KI-073 and
 KI-074 were closed by run `53169317955`. Every runtime half — look, feel, frame rate, audio — stays
 `Open (Owner / Device Gate)`, and the two stale `Build.yaml` references now name the live `Build-Dual.yaml`.
+
+## 2026-12-27 (37) — the texture fetch met the real Poly Haven API and lost; now it speaks its dialect
+
+The one-tap workflow was dispatched for real (run `53243147966`) and died at step 4, the *plan* step — before a
+single texture was downloaded. The cause was mine: `Tools/Art/populate_polyhaven_1k.py` had been written against
+an API shape inferred from documentation rather than observed, and the live shape differs in five ways, every
+one of them load-bearing.
+
+| What the script expected | What `api.polyhaven.com` returns |
+|---|---|
+| `"type": "texture"` | `"type": 1` — an integer (0 = HDRI, 1 = texture, 2 = model) |
+| `"category": "terrain"` | `"categories": ["asphalt", "outdoor", "floor", "road", …]` — plural, a list |
+| `"authors": ["Rob Tuytel"]` | `"authors": {"Rob Tuytel": "All"}` — a dict of name → role |
+| `{"1k": {"url": …, "size": 1024}}` | `{"1k": {"jpg": {"size": 952076, "url": …}, "png": {…}, "exr": {…}}}` |
+| `"size"` means pixels | `"size"` is **bytes of file** — 952076 would have looked like a 952076 px map |
+
+And the structural mistake underneath all five: `load_live()` asked for `api.polyhaven.com/files/<id>` once for
+**every one of the ~880 catalogue entries**, in sequence, before matching anything. One truncated read or one
+rate limit in that queue ends the run.
+
+What changed, in one file plus its tests:
+
+* the catalogue is fetched **once**, the eight surfaces are matched against it, and `files/<id>` is requested only
+  for the ≤ 8 matched asset ids (a second surface prefers an asset no other surface claimed, and reuses one only
+  when the catalogue offers nothing else);
+* `http_json` retries twice on a transient read (dropped TLS, reset, timeout, incomplete body) — a volunteer API
+  should not cost a workflow run a single bad byte;
+* `type` accepts `1`/`"texture"`/absent and rejects `0`/`2`/`"hdri"`/`"model"`; `categories` is scored alongside
+  `category`; an `authors` dict becomes a plain name list;
+* `pick_1k_map` reads the nested `{"jpg": …, "png": …, "exr": …}` shape (JPG first — a sixth of the bytes for the
+  APK — EXR skipped as a working format) *and* the flat fixture shape, and never reads `"size"` as a dimension; an
+  explicitly declared `width`/`height` above 1024 px is still refused, and the downloaded header is still checked
+  by `check_ground_textures.py`.
+
+Twelve new tests cover it: ten against the exact live schema (a fake opener counts requests, so "only the
+matched ids were fetched" is asserted, not assumed; JPG-beats-PNG; a 952,076-byte file does not trip the pixel
+cap; an oversized explicit dimension still does), plus two that run the half of the pipeline that had never
+executed at all — `fetch → pin → install → verify` against `file://` URLs and real JPEG headers, ending in the
+shipping gate itself, which reports exactly one problem for such a run (a `file://` source is not "the exact
+download URL") and none once the https URL is in the row.
+
+`run_all_checks.py` is 9/9 in 283.7 s with **0 errors, 0 warnings**; the Python suite is 282 / 282. No texture is
+claimed to exist yet: `Tools/Art/cc0_texture_sources.json` is still `"entries": []` until the workflow is
+dispatched again by its owner, and the LEVEL 0–1 baseline is untouched.
