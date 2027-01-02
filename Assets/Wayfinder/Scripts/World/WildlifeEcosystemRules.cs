@@ -1,0 +1,823 @@
+using System;
+using Wayfinder.Core;
+
+namespace Wayfinder.World
+{
+    /// <summary>Which land animal one instance is (Phase I3).</summary>
+    public enum LandAnimalKind
+    {
+        None = 0,
+        /// <summary>Antlered stag or doe grazing a forest clearing.</summary>
+        Deer,
+        /// <summary>Alpine ibex on a high rocky slope.</summary>
+        AlpineIbex,
+        /// <summary>Red fox along a treeline.</summary>
+        RedFox,
+        /// <summary>Coyote prowling a canyon wash.</summary>
+        Coyote,
+        /// <summary>Wading heron standing in shallow water.</summary>
+        WadingHeron,
+        /// <summary>Stray dog along quiet city outskirts.</summary>
+        StrayDog
+    }
+
+    /// <summary>The four behaviours an animal can be in. Nothing else — this is not a general AI.</summary>
+    public enum LandAnimalBehaviour
+    {
+        /// <summary>Head down, grazing or resting. The default.</summary>
+        Grazing = 0,
+        /// <summary>Stopped, looking at the rig. Entered at <see cref="WildlifeEcosystemRules.AwarenessRadiusMeters"/>.</summary>
+        Alert = 1,
+        /// <summary>Running away radially. Entered at <see cref="WildlifeEcosystemRules.FleeRadiusMeters"/> or by the horn.</summary>
+        Fleeing = 2,
+        /// <summary>Trotting back toward the clearing it belongs to after a long run.</summary>
+        Trotting = 3
+    }
+
+    /// <summary>One land animal. World-space metres, radians, seconds; all engine-free.</summary>
+    public struct LandAnimal
+    {
+        public LandAnimalKind Kind;
+        public LandAnimalBehaviour Behaviour;
+        public float X;
+        public float Y;
+        public float Z;
+        /// <summary>Facing, radians, counter-clockwise from +X in the XZ plane.</summary>
+        public float HeadingRad;
+        /// <summary>Stride/hop phase 0..1, advanced by distance travelled — a running animal bounces.</summary>
+        public float StridePhase;
+        /// <summary>0 = unaware, 1 = fully alert (head up, watching the rig).</summary>
+        public float Alert01;
+        /// <summary>0 = calm, 1 = full flight.</summary>
+        public float Flee01;
+        /// <summary>Current ground speed, m/s.</summary>
+        public float SpeedMps;
+        /// <summary>Metres from the rig, refreshed every <c>Step</c>.</summary>
+        public float DistanceToRigMeters;
+        /// <summary>Where it lives; a fleeing animal eventually trots back here.</summary>
+        public float HomeX;
+        public float HomeZ;
+
+        public bool Alive => Kind != LandAnimalKind.None;
+
+        public override string ToString() =>
+            Kind + " " + Behaviour + " (" + X.ToString("0.0") + ", " + Z.ToString("0.0") + ") d=" +
+            DistanceToRigMeters.ToString("0.0") + "m";
+    }
+
+    /// <summary>Which fish one instance is (Phase I3).</summary>
+    public enum FishKind
+    {
+        None = 0,
+        /// <summary>Sleek silver-olive trout in clear creeks and fords.</summary>
+        RiverTrout,
+        /// <summary>Golden-bronze carp in deeper wetland channels.</summary>
+        WetlandCarp
+    }
+
+    /// <summary>One fish. <see cref="DepthMeters"/> is measured below the local water surface.</summary>
+    public struct Fish
+    {
+        public FishKind Kind;
+        public float X;
+        public float Y;
+        public float Z;
+        public float HeadingRad;
+        /// <summary>Tail-beat phase 0..1 — the swim cycle the view sways the body with.</summary>
+        public float SwimPhase;
+        /// <summary>Metres below the local water surface; larger when darting away.</summary>
+        public float DepthMeters;
+        /// <summary>0 = cruising, 1 = scattering from a wake.</summary>
+        public float Dart01;
+        /// <summary>0 = submerged, 1 = at the top of a playful breach.</summary>
+        public float Breach01;
+        public float SpeedMps;
+        /// <summary>Seconds of darting left; 0 means cruising.</summary>
+        public float ScatterRemainingSeconds;
+
+        public bool Alive => Kind != FishKind.None;
+
+        public override string ToString() =>
+            Kind + " (" + X.ToString("0.0") + ", " + Y.ToString("0.00") + ", " + Z.ToString("0.0") + ") d=" +
+            DepthMeters.ToString("0.00") + "m";
+    }
+
+    /// <summary>Species-distinct bird presentation metadata (Phase I3), keyed off the existing flock.</summary>
+    public enum BirdSpecies
+    {
+        None = 0,
+        /// <summary>Canyon and Highlands. Soars on a thermal and barely flaps.</summary>
+        Hawk,
+        /// <summary>Forest. Heavy, deliberate wingbeats.</summary>
+        Crow,
+        /// <summary>Forest. Small, fast, constant flapping.</summary>
+        Songbird,
+        /// <summary>Wetlands. Big, slow, low over the water.</summary>
+        Waterfowl,
+        /// <summary>City. Short bursts of flapping between glides.</summary>
+        Pigeon
+    }
+
+    /// <summary>
+    /// Phase I3: the constants and pure functions behind the living ecosystem — no Unity type appears in this file,
+    /// so the whole thing runs in the headless EditMode suite.
+    ///
+    /// The ecosystem is deliberately *not* an AI: land animals walk a four-state machine, fish wander inside a water
+    /// body, and birds differ only in how they beat their wings. What makes it read as alive is that all three
+    /// react to the same two things the player does — driving near them, and honking.
+    ///
+    /// Everything here is level-gated at <see cref="MinimumLevel"/> (LEVEL 5, shared with
+    /// <see cref="WildlifeFlock"/>) so LEVEL 0 and LEVEL 1 field nothing at all and the parity contract holds.
+    /// </summary>
+    public static class WildlifeEcosystemRules
+    {
+        /// <summary>Lowest LEVEL that fields land animals, fish or species-distinct birds.</summary>
+        public const int MinimumLevel = WildlifeFlock.MinimumLevel;
+
+        /// <summary>Pool caps: 8 land animals and 14 fish on a phone, doubled on a desktop (Phase H4 split).</summary>
+        public const int LandAnimalsMobile = 8;
+        public const int LandAnimalsDesktop = 16;
+        public const int MaxLandAnimals = 16;
+        public const int FishMobile = 14;
+        public const int FishDesktop = 28;
+        public const int MaxFish = 28;
+
+        /// <summary>A rig this close makes an animal stop and look at it.</summary>
+        public const float AwarenessRadiusMeters = 36f;
+        /// <summary>A rig this close makes it run.</summary>
+        public const float FleeRadiusMeters = 22f;
+        /// <summary>The horn is heard this far — deliberately further than the rig can be seen.</summary>
+        public const float HornStartleMeters = 48f;
+        /// <summary>Once this far away, a fleeing animal settles back to grazing.</summary>
+        public const float CalmRadiusMeters = 55f;
+        /// <summary>Nothing spawns closer than this to a road centreline (§6.1 keep-out).</summary>
+        public const float RoadClearanceMeters = 10f;
+        /// <summary>Dry ground: deeper than this and a land animal will not stand there.</summary>
+        public const float DryGroundMaxDepthMeters = 0.08f;
+        /// <summary>A heron stands in water, but only this deep.</summary>
+        public const float HeronMinDepthMeters = 0.05f;
+        public const float HeronMaxDepthMeters = 0.35f;
+        /// <summary>Fish live where a car could ford: at least this deep.</summary>
+        public const float FishMinDepthMeters = 0.22f;
+        /// <summary>Fish swim between these depths below the surface.</summary>
+        public const float FishSwimDepthMinMeters = 0.10f;
+        public const float FishSwimDepthMaxMeters = 0.28f;
+        /// <summary>A shoal scatters when the rig is this close and the water is moving.</summary>
+        public const float FishWakeRadiusMeters = 12f;
+        /// <summary>Wake strength (0..1, from the hydrology/water view) that counts as "the water is disturbed".</summary>
+        public const float FishWakeThreshold = 0.05f;
+        /// <summary>How long a scattered shoal takes to regroup.</summary>
+        public const float FishScatterSeconds = 4.5f;
+
+        /// <summary>Spawn search: animals are placed within this ring of the rig, and go home beyond it.</summary>
+        public const float SpawnMinRadiusMeters = 26f;
+        public const float SpawnMaxRadiusMeters = 110f;
+        /// <summary>Attempts per animal before it simply is not spawned (deterministic, no retry storm).</summary>
+        public const int SpawnAttempts = 24;
+        /// <summary>Beyond this from home, a fleeing animal turns into a trotting one.</summary>
+        public const float TrotHomeRadiusMeters = 140f;
+
+        /// <summary>Stride length: how far one full hop cycle carries an animal.</summary>
+        public const float DeerStrideMeters = 2.2f;
+        public const float FoxStrideMeters = 1.1f;
+        public const float HeronStrideMeters = 0.9f;
+
+        /// <summary>Flee speeds, m/s. A deer outruns the rig; a heron does not.</summary>
+        public const float DeerFleeSpeedMps = 8.4f;
+        public const float IbexFleeSpeedMps = 7.1f;
+        public const float FoxFleeSpeedMps = 6.2f;
+        public const float CoyoteFleeSpeedMps = 6.8f;
+        public const float HeronFleeSpeedMps = 3.4f;
+        public const float DogFleeSpeedMps = 5.6f;
+        /// <summary>Trot-home speed, m/s — a canter, not a sprint.</summary>
+        public const float TrotSpeedMps = 2.6f;
+
+        /// <summary>The slowest a running animal may be pushed and still count as fleeing.</summary>
+        public const float FleeExitSpeedMps = 0.15f;
+
+        static readonly LandAnimalKind[] ForestKinds = { LandAnimalKind.Deer, LandAnimalKind.RedFox, LandAnimalKind.Deer };
+        static readonly LandAnimalKind[] HighlandsKinds = { LandAnimalKind.AlpineIbex, LandAnimalKind.AlpineIbex, LandAnimalKind.RedFox };
+        static readonly LandAnimalKind[] CanyonKinds = { LandAnimalKind.Coyote, LandAnimalKind.Coyote, LandAnimalKind.RedFox };
+        static readonly LandAnimalKind[] WetlandsKinds = { LandAnimalKind.WadingHeron, LandAnimalKind.WadingHeron, LandAnimalKind.Deer };
+        static readonly LandAnimalKind[] CityKinds = { LandAnimalKind.StrayDog, LandAnimalKind.StrayDog };
+
+        /// <summary>The authored species rotation for a biome. Returned by reference: no allocation per call.</summary>
+        public static LandAnimalKind[] KindsFor(WorldBiome biome)
+        {
+            switch (biome)
+            {
+                case WorldBiome.Highlands: return HighlandsKinds;
+                case WorldBiome.Canyon: return CanyonKinds;
+                case WorldBiome.Wetlands: return WetlandsKinds;
+                case WorldBiome.City: return CityKinds;
+                default: return ForestKinds;
+            }
+        }
+
+        /// <summary>The species instance <paramref name="index"/> is.</summary>
+        public static LandAnimalKind KindFor(WorldBiome biome, int index)
+        {
+            var kinds = KindsFor(biome);
+            if (kinds.Length == 0 || index < 0) return LandAnimalKind.None;
+            return kinds[index % kinds.Length];
+        }
+
+        /// <summary>How many land animals a pool of <paramref name="capacity"/> carries in this biome.</summary>
+        public static int LandAnimalCountFor(WorldBiome biome, int capacity)
+        {
+            int pool = capacity <= 0 ? 0 : (capacity > MaxLandAnimals ? MaxLandAnimals : capacity);
+            // A city outskirts is not a forest: fewer animals, and never more than the pool.
+            int authored = biome == WorldBiome.City ? 4 : (biome == WorldBiome.Wetlands ? 6 : 8);
+            int scaled = (int)Math.Round(authored * ((float)pool / LandAnimalsMobile));
+            return Math.Min(pool, Math.Max(0, scaled));
+        }
+
+        /// <summary>Land-animal cap at a LEVEL: 0 below LEVEL 5, then the platform pool.</summary>
+        public static int LandAnimalCap(int level, bool desktop) =>
+            level < MinimumLevel ? 0 : (desktop ? LandAnimalsDesktop : LandAnimalsMobile);
+
+        /// <summary>Fish cap at a LEVEL: 0 below LEVEL 5, then the platform pool.</summary>
+        public static int FishCap(int level, bool desktop) =>
+            level < MinimumLevel ? 0 : (desktop ? FishDesktop : FishMobile);
+
+        /// <summary>Trout in cool running water, carp in the warm channels.</summary>
+        public static FishKind FishKindFor(WorldBiome biome) =>
+            biome == WorldBiome.Forest || biome == WorldBiome.Highlands ? FishKind.RiverTrout : FishKind.WetlandCarp;
+
+        /// <summary>How many fish a pool of <paramref name="capacity"/> carries (a shoal, not the whole river).</summary>
+        public static int FishCountFor(int capacity)
+        {
+            int pool = capacity <= 0 ? 0 : (capacity > MaxFish ? MaxFish : capacity);
+            return (int)Math.Round(FishMobile * ((float)pool / FishMobile));
+        }
+
+        /// <summary>Can this animal stand here? Herons yes (in the shallows), everything else on dry ground.</summary>
+        public static bool IsStandableGround(LandAnimalKind kind, float waterDepthMeters)
+        {
+            if (kind == LandAnimalKind.WadingHeron)
+                return waterDepthMeters >= HeronMinDepthMeters && waterDepthMeters <= HeronMaxDepthMeters;
+            return waterDepthMeters < DryGroundMaxDepthMeters;
+        }
+
+        /// <summary>Flee speed for a species.</summary>
+        public static float FleeSpeedFor(LandAnimalKind kind)
+        {
+            switch (kind)
+            {
+                case LandAnimalKind.Deer: return DeerFleeSpeedMps;
+                case LandAnimalKind.AlpineIbex: return IbexFleeSpeedMps;
+                case LandAnimalKind.RedFox: return FoxFleeSpeedMps;
+                case LandAnimalKind.Coyote: return CoyoteFleeSpeedMps;
+                case LandAnimalKind.WadingHeron: return HeronFleeSpeedMps;
+                case LandAnimalKind.StrayDog: return DogFleeSpeedMps;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Stride length for a species — the hop phase advances by distance, not by time.</summary>
+        public static float StrideFor(LandAnimalKind kind)
+        {
+            switch (kind)
+            {
+                case LandAnimalKind.WadingHeron: return HeronStrideMeters;
+                case LandAnimalKind.RedFox:
+                case LandAnimalKind.Coyote:
+                case LandAnimalKind.StrayDog: return FoxStrideMeters;
+                default: return DeerStrideMeters;
+            }
+        }
+
+        /// <summary>Which bird species the biome's flock is made of (Phase I3 presentation metadata).</summary>
+        public static BirdSpecies BirdSpeciesFor(WorldBiome biome, int index)
+        {
+            switch (biome)
+            {
+                case WorldBiome.Canyon:
+                case WorldBiome.Highlands:
+                    return BirdSpecies.Hawk;
+                case WorldBiome.Wetlands:
+                    return BirdSpecies.Waterfowl;
+                case WorldBiome.City:
+                    return BirdSpecies.Pigeon;
+                default:
+                    // A forest has crows in it, but it is mostly small birds.
+                    return index % 3 == 0 ? BirdSpecies.Crow : BirdSpecies.Songbird;
+            }
+        }
+
+        /// <summary>
+        /// How much of the time a species glides rather than flaps: a hawk soars and only occasionally beats its
+        /// wings, a songbird almost never stops. Used to damp the wing-roll animation, so the sky is not one bird
+        /// repeated.
+        /// </summary>
+        public static float GlideBiasFor(BirdSpecies species)
+        {
+            switch (species)
+            {
+                case BirdSpecies.Hawk: return 0.85f;
+                case BirdSpecies.Crow: return 0.35f;
+                case BirdSpecies.Waterfowl: return 0.25f;
+                case BirdSpecies.Pigeon: return 0.2f;
+                case BirdSpecies.Songbird: return 0.08f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Silhouette scale per species — a hawk is half again a crow, a songbird two-thirds of one.</summary>
+        public static float ScaleFor(BirdSpecies species)
+        {
+            switch (species)
+            {
+                case BirdSpecies.Hawk: return 1.55f;
+                case BirdSpecies.Waterfowl: return 1.35f;
+                case BirdSpecies.Crow: return 1f;
+                case BirdSpecies.Pigeon: return 0.82f;
+                case BirdSpecies.Songbird: return 0.62f;
+                default: return 1f;
+            }
+        }
+
+        /// <summary>Bird silhouette colour per species, as linear RGB. Presentation only; no gameplay reads it.</summary>
+        public static void TintFor(BirdSpecies species, out float r, out float g, out float b)
+        {
+            switch (species)
+            {
+                case BirdSpecies.Hawk: r = 0.34f; g = 0.26f; b = 0.17f; return;
+                case BirdSpecies.Crow: r = 0.10f; g = 0.10f; b = 0.12f; return;
+                case BirdSpecies.Waterfowl: r = 0.26f; g = 0.29f; b = 0.30f; return;
+                case BirdSpecies.Pigeon: r = 0.38f; g = 0.38f; b = 0.42f; return;
+                default: r = 0.30f; g = 0.24f; b = 0.15f; return;
+            }
+        }
+
+        /// <summary>True when the depth is one a fish can live in (§6.1 water bodies).</summary>
+        public static bool IsFishableWater(float waterDepthMeters) => waterDepthMeters >= FishMinDepthMeters;
+
+        /// <summary>Clamps a spawned animal's swim depth into the authored band.</summary>
+        public static float ClampSwimDepth(float depthMeters) =>
+            MathUtil.Clamp(depthMeters, FishSwimDepthMinMeters, FishSwimDepthMaxMeters);
+    }
+
+    /// <summary>
+    /// The pooled land-animal field. Deterministic, allocation-free after construction, and level-gated by the caller
+    /// (<see cref="WildlifeEcosystemRules.LandAnimalCap"/>).
+    /// </summary>
+    public sealed class LandAnimalPool
+    {
+        readonly LandAnimal[] _animals = new LandAnimal[WildlifeEcosystemRules.MaxLandAnimals];
+        int _count;
+        int _capacityLimit = WildlifeEcosystemRules.LandAnimalsMobile;
+        WorldBiome _biome = WorldBiome.Forest;
+        WetlandWaterState _waterState = WetlandWaterState.LowWater;
+        ulong _seed;
+
+        /// <summary>
+        /// Road-distance query, in metres from the road centreline. Supplied by the view (the world streamer owns
+        /// the route graph). Null means "no road data": spawning then simply skips the clearance test, and the
+        /// caller is expected to say so in its note rather than pretend the keep-out was honoured.
+        /// </summary>
+        public Func<float, float, float> RoadDistanceMeters { get; set; }
+
+        /// <summary>Water-depth query; defaults to the deterministic hydrology the rest of the world uses.</summary>
+        public Func<float, float, WetlandWaterState, float> WaterDepthMeters { get; set; }
+
+        public int CapacityLimit
+        {
+            get => _capacityLimit;
+            set => _capacityLimit = value <= 0 ? 0 : (value > WildlifeEcosystemRules.MaxLandAnimals
+                ? WildlifeEcosystemRules.MaxLandAnimals : value);
+        }
+
+        public int Count => _count;
+        public int FleeingCount { get; private set; }
+        public int AlertCount { get; private set; }
+        public WorldBiome Biome => _biome;
+        public LandAnimalKind DominantKind { get; private set; } = LandAnimalKind.None;
+        public bool RoadClearanceHonoured => RoadDistanceMeters != null;
+
+        float DepthAt(float x, float z)
+        {
+            var query = WaterDepthMeters;
+            return query != null ? query(x, z, _waterState) : WorldHydrology.WaterDepthAt(x, z, _waterState);
+        }
+
+        /// <summary>
+        /// Lays out the animals around the rig. Same seed, same centre, same biome and same water state produce
+        /// exactly the same animals in exactly the same places.
+        /// </summary>
+        public void Reset(ulong seed, WorldBiome biome, WetlandWaterState waterState, float centreX, float centreZ)
+        {
+            _seed = seed;
+            _biome = biome;
+            _waterState = waterState;
+            FleeingCount = 0;
+            AlertCount = 0;
+            DominantKind = LandAnimalKind.None;
+            var random = new StableRandom(seed);
+            int wanted = WildlifeEcosystemRules.LandAnimalCountFor(biome, _capacityLimit);
+            _count = 0;
+            for (int i = 0; i < WildlifeEcosystemRules.MaxLandAnimals; i++)
+            {
+                if (i >= wanted)
+                {
+                    _animals[i] = default;
+                    continue;
+                }
+                var kind = WildlifeEcosystemRules.KindFor(biome, i);
+                if (kind == LandAnimalKind.None) continue;
+                if (!TryPlace(kind, ref random, centreX, centreZ, out var animal)) continue;
+                animal.Kind = kind;
+                animal.Behaviour = LandAnimalBehaviour.Grazing;
+                animal.StridePhase = (float)random.NextDouble();
+                animal.HeadingRad = (float)(random.NextDouble() * Math.PI * 2.0);
+                animal.Alert01 = 0f;
+                animal.Flee01 = 0f;
+                animal.SpeedMps = 0f;
+                animal.HomeX = animal.X;
+                animal.HomeZ = animal.Z;
+                _animals[_count++] = animal;
+                if (DominantKind == LandAnimalKind.None) DominantKind = kind;
+            }
+            for (int i = _count; i < _animals.Length; i++) _animals[i] = default;
+        }
+
+        bool TryPlace(LandAnimalKind kind, ref StableRandom random, float centreX, float centreZ, out LandAnimal animal)
+        {
+            animal = default;
+            var road = RoadDistanceMeters;
+            for (int attempt = 0; attempt < WildlifeEcosystemRules.SpawnAttempts; attempt++)
+            {
+                double angle = random.NextDouble() * Math.PI * 2.0;
+                double radius = WildlifeEcosystemRules.SpawnMinRadiusMeters +
+                                (WildlifeEcosystemRules.SpawnMaxRadiusMeters - WildlifeEcosystemRules.SpawnMinRadiusMeters) *
+                                random.NextDouble();
+                float x = centreX + (float)Math.Cos(angle) * (float)radius;
+                float z = centreZ + (float)Math.Sin(angle) * (float)radius;
+                if (x < 0f || z < 0f || x >= WorldConstants.WorldSizeMeters || z >= WorldConstants.WorldSizeMeters)
+                    continue;
+                if (road != null && road(x, z) < WildlifeEcosystemRules.RoadClearanceMeters) continue;
+                float depth = DepthAt(x, z);
+                if (!WildlifeEcosystemRules.IsStandableGround(kind, depth)) continue;
+                animal = new LandAnimal { X = x, Y = 0f, Z = z };
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// One simulation step. <paramref name="horn"/> is the frame the horn sounds: every animal inside
+        /// <see cref="WildlifeEcosystemRules.HornStartleMeters"/> runs, whether or not it can see the rig.
+        /// </summary>
+        public void Step(float deltaSeconds, float rigX, float rigZ, float rigSpeedKph, bool horn)
+        {
+            float dt = MathUtil.Clamp(deltaSeconds, 0f, 0.25f);
+            if (dt <= 0f) return;
+            int fleeing = 0, alert = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                var animal = _animals[i];
+                if (!animal.Alive) continue;
+
+                float dx = animal.X - rigX;
+                float dz = animal.Z - rigZ;
+                float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+                animal.DistanceToRigMeters = distance;
+
+                bool honked = horn && distance <= WildlifeEcosystemRules.HornStartleMeters;
+                bool tooClose = distance <= WildlifeEcosystemRules.FleeRadiusMeters;
+                bool watched = distance <= WildlifeEcosystemRules.AwarenessRadiusMeters;
+
+                switch (animal.Behaviour)
+                {
+                    case LandAnimalBehaviour.Grazing:
+                    case LandAnimalBehaviour.Trotting:
+                        if (honked || tooClose) EnterFlight(ref animal, rigX, rigZ);
+                        else if (watched) animal.Behaviour = LandAnimalBehaviour.Alert;
+                        break;
+                    case LandAnimalBehaviour.Alert:
+                        // An alert animal watches; it does not wander. It bolts if the rig closes or honks.
+                        if (honked || tooClose) EnterFlight(ref animal, rigX, rigZ);
+                        else if (!watched) animal.Behaviour = LandAnimalBehaviour.Grazing;
+                        break;
+                    case LandAnimalBehaviour.Fleeing:
+                        if (honked) EnterFlight(ref animal, rigX, rigZ, restart: true);
+                        if (distance > WildlifeEcosystemRules.CalmRadiusMeters)
+                        {
+                            animal.Behaviour = LandAnimalBehaviour.Trotting;
+                            animal.Flee01 = 0f;
+                        }
+                        break;
+                }
+
+                // Fear ramps up and down instead of snapping: the view arcs the hop off this value.
+                float fearTarget = animal.Behaviour == LandAnimalBehaviour.Fleeing ? 1f : 0f;
+                animal.Flee01 = MathUtil.Clamp(
+                    animal.Flee01 + (fearTarget - animal.Flee01) * Math.Min(1f, dt * 3.2f), 0f, 1f);
+                float alertTarget = animal.Behaviour == LandAnimalBehaviour.Alert ? 1f : 0f;
+                animal.Alert01 = MathUtil.Clamp(
+                    animal.Alert01 + (alertTarget - animal.Alert01) * Math.Min(1f, dt * 2.4f), 0f, 1f);
+
+                if (animal.Behaviour == LandAnimalBehaviour.Alert)
+                {
+                    // Head/body toward the rig, no ground speed.
+                    animal.HeadingRad = (float)Math.Atan2(dz, dx);
+                    animal.SpeedMps = 0f;
+                }
+                else if (animal.Behaviour == LandAnimalBehaviour.Fleeing)
+                {
+                    RunAway(ref animal, dt, rigX, rigZ);
+                }
+                else if (animal.Behaviour == LandAnimalBehaviour.Trotting)
+                {
+                    TrotHome(ref animal, dt);
+                }
+                else
+                {
+                    animal.SpeedMps = 0f;
+                }
+
+                if (animal.Behaviour == LandAnimalBehaviour.Fleeing) fleeing++;
+                else if (animal.Behaviour == LandAnimalBehaviour.Alert) alert++;
+
+                animal.Y = 0f;
+                _animals[i] = animal;
+            }
+            FleeingCount = fleeing;
+            AlertCount = alert;
+        }
+
+        void EnterFlight(ref LandAnimal animal, float rigX, float rigZ, bool restart = false)
+        {
+            animal.Behaviour = LandAnimalBehaviour.Fleeing;
+            if (restart || animal.Flee01 <= 0.01f)
+            {
+                // Run directly away from the rig, with the species' top speed.
+                animal.HeadingRad = (float)Math.Atan2(animal.Z - rigZ, animal.X - rigX);
+            }
+        }
+
+        void RunAway(ref LandAnimal animal, float dt, float rigX, float rigZ)
+        {
+            float away = (float)Math.Atan2(animal.Z - rigZ, animal.X - rigX);
+            animal.HeadingRad = TurnToward(animal.HeadingRad, away, dt, 5.5f);
+            float speed = WildlifeEcosystemRules.FleeSpeedFor(animal.Kind) * (0.55f + 0.45f * animal.Flee01);
+            animal.SpeedMps = speed;
+            Advance(ref animal, dt);
+        }
+
+        void TrotHome(ref LandAnimal animal, float dt)
+        {
+            float homeDx = animal.HomeX - animal.X;
+            float homeDz = animal.HomeZ - animal.Z;
+            float homeDistance = (float)Math.Sqrt(homeDx * homeDx + homeDz * homeDz);
+            if (homeDistance <= 4f || homeDistance > WildlifeEcosystemRules.TrotHomeRadiusMeters * 3f)
+            {
+                // Home again (or hopelessly lost — reset rather than run forever).
+                if (homeDistance <= 4f) animal.Behaviour = LandAnimalBehaviour.Grazing;
+                animal.SpeedMps = 0f;
+                return;
+            }
+            animal.HeadingRad = TurnToward(animal.HeadingRad, (float)Math.Atan2(homeDz, homeDx), dt, 3.2f);
+            animal.SpeedMps = WildlifeEcosystemRules.TrotSpeedMps;
+            Advance(ref animal, dt);
+        }
+
+        void Advance(ref LandAnimal animal, float dt)
+        {
+            float speed = animal.SpeedMps;
+            if (speed <= WildlifeEcosystemRules.FleeExitSpeedMps) return;
+            float stepX = (float)Math.Cos(animal.HeadingRad) * speed * dt;
+            float stepZ = (float)Math.Sin(animal.HeadingRad) * speed * dt;
+            float nextX = animal.X + stepX;
+            float nextZ = animal.Z + stepZ;
+
+            // Water is a wall for everything but the heron: turn back rather than swim.
+            if (!WildlifeEcosystemRules.IsStandableGround(animal.Kind, DepthAt(nextX, nextZ)))
+            {
+                animal.HeadingRad += (float)Math.PI * 0.65f;
+                animal.SpeedMps = speed * 0.6f;
+                return;
+            }
+            // Stay on the mainland.
+            if (nextX < 1f || nextZ < 1f || nextX > WorldConstants.WorldSizeMeters - 1f ||
+                nextZ > WorldConstants.WorldSizeMeters - 1f)
+            {
+                animal.HeadingRad += (float)Math.PI * 0.65f;
+                return;
+            }
+
+            animal.X = nextX;
+            animal.Z = nextZ;
+            float stride = WildlifeEcosystemRules.StrideFor(animal.Kind);
+            animal.StridePhase = (animal.StridePhase + speed * dt / Math.Max(0.2f, stride)) % 1f;
+        }
+
+        static float TurnToward(float heading, float target, float dt, float radiansPerSecond)
+        {
+            float delta = target - heading;
+            while (delta > Math.PI) delta -= (float)(Math.PI * 2.0);
+            while (delta < -Math.PI) delta += (float)(Math.PI * 2.0);
+            float maxTurn = radiansPerSecond * dt;
+            return heading + MathUtil.Clamp(delta, -maxTurn, maxTurn);
+        }
+
+        public bool TryGet(int index, out LandAnimal animal)
+        {
+            if (index < 0 || index >= _count)
+            {
+                animal = default;
+                return false;
+            }
+            animal = _animals[index];
+            return true;
+        }
+
+        public override string ToString() =>
+            "land " + _biome + " x" + _count + " (fleeing " + FleeingCount + ", alert " + AlertCount + ") seed=" + _seed;
+    }
+
+    /// <summary>
+    /// The pooled fish shoal. Fish only exist where the hydrology says there is water at least
+    /// <see cref="WildlifeEcosystemRules.FishMinDepthMeters"/> deep, so a shoal is a property of a water body rather
+    /// than of the camera.
+    /// </summary>
+    public sealed class FishSchoolPool
+    {
+        readonly Fish[] _fish = new Fish[WildlifeEcosystemRules.MaxFish];
+        int _count;
+        int _capacityLimit = WildlifeEcosystemRules.FishMobile;
+        WorldBiome _biome = WorldBiome.Forest;
+        WetlandWaterState _waterState = WetlandWaterState.LowWater;
+        ulong _seed;
+
+        /// <summary>Water-depth query; defaults to the deterministic hydrology.</summary>
+        public Func<float, float, WetlandWaterState, float> WaterDepthMeters { get; set; }
+
+        public int CapacityLimit
+        {
+            get => _capacityLimit;
+            set => _capacityLimit = value <= 0 ? 0 : (value > WildlifeEcosystemRules.MaxFish
+                ? WildlifeEcosystemRules.MaxFish : value);
+        }
+
+        public int Count => _count;
+        public int DartedCount { get; private set; }
+        public WorldBiome Biome => _biome;
+        public FishKind Kind { get; private set; } = FishKind.None;
+
+        float DepthAt(float x, float z)
+        {
+            var query = WaterDepthMeters;
+            return query != null ? query(x, z, _waterState) : WorldHydrology.WaterDepthAt(x, z, _waterState);
+        }
+
+        /// <summary>
+        /// Lays the shoal out inside the water nearest the rig. A centre with no deep water in range fields no fish —
+        /// which is the honest answer, and why a shoal appears when you reach the ford and not before.
+        /// </summary>
+        public void Reset(ulong seed, WorldBiome biome, WetlandWaterState waterState, float centreX, float centreZ)
+        {
+            _seed = seed;
+            _biome = biome;
+            _waterState = waterState;
+            DartedCount = 0;
+            Kind = WildlifeEcosystemRules.FishKindFor(biome);
+            var random = new StableRandom(seed ^ 0x5EEDF15BUL);
+            int wanted = Math.Min(_capacityLimit, WildlifeEcosystemRules.FishCountFor(_capacityLimit));
+            _count = 0;
+            for (int i = 0; i < _fish.Length; i++)
+            {
+                if (i >= wanted || !TryPlace(ref random, centreX, centreZ, out var fish))
+                {
+                    _fish[i] = default;
+                    continue;
+                }
+                fish.Kind = Kind;
+                fish.HeadingRad = (float)(random.NextDouble() * Math.PI * 2.0);
+                fish.SwimPhase = (float)random.NextDouble();
+                fish.DepthMeters = WildlifeEcosystemRules.ClampSwimDepth(
+                    WildlifeEcosystemRules.FishSwimDepthMinMeters +
+                    (float)random.NextDouble() * (WildlifeEcosystemRules.FishSwimDepthMaxMeters -
+                                                  WildlifeEcosystemRules.FishSwimDepthMinMeters));
+                fish.SpeedMps = 0.25f + 0.2f * (float)random.NextDouble();
+                fish.ScatterRemainingSeconds = 0f;
+                _fish[_count++] = fish;
+            }
+        }
+
+        bool TryPlace(ref StableRandom random, float centreX, float centreZ, out Fish fish)
+        {
+            fish = default;
+            for (int attempt = 0; attempt < WildlifeEcosystemRules.SpawnAttempts; attempt++)
+            {
+                double angle = random.NextDouble() * Math.PI * 2.0;
+                double radius = WildlifeEcosystemRules.SpawnMinRadiusMeters * 0.35 +
+                                (WildlifeEcosystemRules.SpawnMaxRadiusMeters * 0.6) * random.NextDouble();
+                float x = centreX + (float)Math.Cos(angle) * (float)radius;
+                float z = centreZ + (float)Math.Sin(angle) * (float)radius;
+                if (x < 0f || z < 0f || x >= WorldConstants.WorldSizeMeters || z >= WorldConstants.WorldSizeMeters)
+                    continue;
+                float depth = DepthAt(x, z);
+                if (!WildlifeEcosystemRules.IsFishableWater(depth)) continue;
+                fish = new Fish { X = x, Z = z, DepthMeters = WildlifeEcosystemRules.FishSwimDepthMinMeters };
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// One step. <paramref name="wakeStrength"/> is the water view's own wake number (0..1): above
+        /// <see cref="WildlifeEcosystemRules.FishWakeThreshold"/> and within
+        /// <see cref="WildlifeEcosystemRules.FishWakeRadiusMeters"/> the shoal darts away and dives, then regroups.
+        /// </summary>
+        public void Step(float deltaSeconds, float rigX, float rigZ, float wakeStrength, float timeSeconds)
+        {
+            float dt = MathUtil.Clamp(deltaSeconds, 0f, 0.25f);
+            if (dt <= 0f) return;
+            int darted = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                var fish = _fish[i];
+                if (!fish.Alive) continue;
+
+                float dx = fish.X - rigX;
+                float dz = fish.Z - rigZ;
+                float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+                bool wake = wakeStrength > WildlifeEcosystemRules.FishWakeThreshold &&
+                            distance <= WildlifeEcosystemRules.FishWakeRadiusMeters;
+
+                if (wake && fish.ScatterRemainingSeconds <= 0f)
+                {
+                    fish.ScatterRemainingSeconds = WildlifeEcosystemRules.FishScatterSeconds;
+                    fish.HeadingRad = (float)Math.Atan2(dz, dx);
+                }
+
+                if (fish.ScatterRemainingSeconds > 0f)
+                {
+                    fish.ScatterRemainingSeconds = Math.Max(0f, fish.ScatterRemainingSeconds - dt);
+                    darted++;
+                    // Dart away fast and deeper, then ease back up as the timer runs out.
+                    float urgency = fish.ScatterRemainingSeconds / WildlifeEcosystemRules.FishScatterSeconds;
+                    fish.SpeedMps = 1.2f + 1.1f * urgency;
+                    fish.DepthMeters = WildlifeEcosystemRules.ClampSwimDepth(
+                        WildlifeEcosystemRules.FishSwimDepthMaxMeters + 0.12f * urgency);
+                    fish.Dart01 = MathUtil.Clamp(fish.Dart01 + dt * 4f, 0f, 1f);
+                }
+                else
+                {
+                    fish.SpeedMps = 0.22f + 0.18f * (float)Math.Sin(timeSeconds * 0.7f + fish.SwimPhase);
+                    fish.DepthMeters = WildlifeEcosystemRules.ClampSwimDepth(
+                        fish.DepthMeters + (WildlifeEcosystemRules.FishSwimDepthMinMeters - fish.DepthMeters) * dt * 0.6f);
+                    fish.Dart01 = MathUtil.Clamp(fish.Dart01 - dt * 1.5f, 0f, 1f);
+                    // Calm water: a gentle wander, and the odd surface breach.
+                    fish.HeadingRad += (float)Math.Sin(timeSeconds * 0.9f + fish.SwimPhase * 6.28f) * dt * 0.6f;
+                    fish.Breach01 = MathUtil.Clamp01(
+                        (float)Math.Sin(timeSeconds * 0.55f + fish.SwimPhase * 6.28f) * 1.6f - 1.25f);
+                }
+
+                float stepX = (float)Math.Cos(fish.HeadingRad) * fish.SpeedMps * dt;
+                float stepZ = (float)Math.Sin(fish.HeadingRad) * fish.SpeedMps * dt;
+                float nextX = fish.X + stepX;
+                float nextZ = fish.Z + stepZ;
+                if (WildlifeEcosystemRules.IsFishableWater(DepthAt(nextX, nextZ)))
+                {
+                    fish.X = nextX;
+                    fish.Z = nextZ;
+                }
+                else
+                {
+                    // The bank: turn along it rather than beaching.
+                    fish.HeadingRad += (float)Math.PI * (0.5f + 0.25f * (fish.SwimPhase - 0.5f));
+                }
+
+                fish.SwimPhase = (fish.SwimPhase + fish.SpeedMps * dt * 1.6f) % 1f;
+                float surface = SurfaceY(fish.X, fish.Z);
+                fish.Y = surface - fish.DepthMeters + fish.Breach01 * 0.18f;
+                _fish[i] = fish;
+            }
+            DartedCount = darted;
+        }
+
+        float SurfaceY(float x, float z)
+        {
+            var noise = DefaultNoise;
+            return noise.BaseHeight(x, z) + DepthAt(x, z);
+        }
+
+        static readonly NoiseField DefaultNoise = new NoiseField();
+
+        public bool TryGet(int index, out Fish fish)
+        {
+            if (index < 0 || index >= _count)
+            {
+                fish = default;
+                return false;
+            }
+            fish = _fish[index];
+            return true;
+        }
+
+        public override string ToString() =>
+            "fish " + _biome + " " + Kind + " x" + _count + " (darted " + DartedCount + ") seed=" + _seed;
+    }
+}

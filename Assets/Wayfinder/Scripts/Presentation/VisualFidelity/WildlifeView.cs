@@ -45,14 +45,19 @@ namespace Wayfinder.Presentation
         public int StartledCount => _flock.StartledCount;
         public string LastNote { get; private set; } = "wildlife idle";
         public WildlifeFlock Flock => _flock;
+        /// <summary>Phase I3: which species instance <paramref name="index"/> is drawn as in the current biome.</summary>
+        public BirdSpecies SpeciesFor(int index) => WildlifeEcosystemRules.BirdSpeciesFor(_flock.Biome, index);
 
         readonly WildlifeFlock _flock = new WildlifeFlock();
         readonly Matrix4x4[] _birdChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
         readonly Matrix4x4[] _flyChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
+        readonly Matrix4x4[] _speciesChunk = new Matrix4x4[WildlifeFlock.MaxCapacity];
         Mesh _wingMesh;
         Mesh _quadMesh;
         Material _birdMaterial;
         Material _fireflyMaterial;
+        // Built in Awake, not in a field initializer (KI-056).
+        Material[] _speciesMaterials;
         float _time;
         float _reseedIn = ReseedIntervalSeconds;
         bool _hornRequested;
@@ -69,6 +74,14 @@ namespace Wayfinder.Presentation
             _quadMesh = BuildQuadMesh();
             _birdMaterial = BuildMaterial("WayfinderWildlifeBird", new Color(0.16f, 0.17f, 0.19f, 0.85f));
             _fireflyMaterial = BuildMaterial("WayfinderWildlifeFirefly", new Color(0.86f, 0.96f, 0.42f, 0.9f));
+            // Phase I3: one tint per species, so a hawk is not a crow with a bigger scale.
+            _speciesMaterials = new Material[6];
+            for (int species = (int)BirdSpecies.Hawk; species <= (int)BirdSpecies.Pigeon; species++)
+            {
+                WildlifeEcosystemRules.TintFor((BirdSpecies)species, out float r, out float g, out float b);
+                _speciesMaterials[species] = BuildMaterial("WayfinderWildlife" + (BirdSpecies)species,
+                    new Color(r, g, b, 0.9f));
+            }
         }
 
         Material BuildMaterial(string name, Color colour)
@@ -219,7 +232,45 @@ namespace Wayfinder.Presentation
             }
 
             LiveCount = birds + flies;
-            if (birds > 0 && _birdMaterial != null && _wingMesh != null && _birdMaterial.enableInstancing)
+            // Phase I3: draw one batch per species. A hawk glides (its wing-roll is damped almost to nothing) and
+            // is drawn half again as large; a songbird beats constantly at two-thirds the size. Same mesh, same
+            // instancing cost — only the transform differs.
+            int drawn = 0;
+            for (int species = (int)BirdSpecies.Hawk; species <= (int)BirdSpecies.Pigeon; species++)
+            {
+                var material = _speciesMaterials[species];
+                if (material == null || _wingMesh == null || !material.enableInstancing) continue;
+                int count = 0;
+                for (int i = 0; i < WildlifeFlock.MaxCapacity; i++)
+                {
+                    if (!_flock.TryGet(i, out var instance) || !instance.Alive) continue;
+                    if (instance.Kind == WildlifeKind.Firefly) continue;
+                    if (WildlifeFlock.HasDeparted(instance)) continue;
+                    if ((int)WildlifeEcosystemRules.BirdSpeciesFor(_flock.Biome, i) != species) continue;
+                    if (count >= _speciesChunk.Length) break;
+                    var position = new Vector3(instance.X, instance.Y, instance.Z);
+                    float flap = Mathf.Sin(WildlifeFlock.FlapCycle(instance, _time) * Mathf.PI * 2f) * 38f;
+                    // Glide bias damps the beat; a third of the birds still beat while they glide, so a thermal
+                    // reads as a mix rather than a frozen flock.
+                    float glide = WildlifeEcosystemRules.GlideBiasFor((BirdSpecies)species);
+                    float beat = Mathf.Abs(Mathf.Sin(_time * 0.7f + instance.Phase)) > 0.55f ? 1f : (1f - glide);
+                    var heading = cam != null ? cam.transform.position - position : Vector3.forward;
+                    heading.y = 0f;
+                    var yaw = heading.sqrMagnitude > 0.001f
+                        ? Quaternion.LookRotation(heading.normalized, Vector3.up)
+                        : Quaternion.identity;
+                    float scale = WildlifeEcosystemRules.ScaleFor((BirdSpecies)species) *
+                                  (0.85f + instance.Startle * 0.2f);
+                    _speciesChunk[count++] = Matrix4x4.TRS(position, yaw * Quaternion.Euler(0f, 0f, flap * beat),
+                        new Vector3(scale, scale, scale));
+                }
+                if (count <= 0) continue;
+                Graphics.DrawMeshInstanced(_wingMesh, 0, material, _speciesChunk, count, null,
+                    ShadowCastingMode.Off, false, gameObject.layer, cam);
+                drawn += count;
+            }
+            // Anything the species pass did not claim (an unusual biome) still draws with the original material.
+            if (drawn == 0 && birds > 0 && _birdMaterial != null && _wingMesh != null && _birdMaterial.enableInstancing)
                 Graphics.DrawMeshInstanced(_wingMesh, 0, _birdMaterial, _birdChunk, birds, null,
                     ShadowCastingMode.Off, false, gameObject.layer, cam);
             if (flies > 0 && _fireflyMaterial != null && _quadMesh != null && _fireflyMaterial.enableInstancing)
@@ -231,6 +282,11 @@ namespace Wayfinder.Presentation
         {
             if (_birdMaterial != null) Destroy(_birdMaterial);
             if (_fireflyMaterial != null) Destroy(_fireflyMaterial);
+            for (int i = 0; i < _speciesMaterials.Length; i++)
+            {
+                if (_speciesMaterials[i] != null) Destroy(_speciesMaterials[i]);
+                _speciesMaterials[i] = null;
+            }
             if (_wingMesh != null) Destroy(_wingMesh);
             if (_quadMesh != null) Destroy(_quadMesh);
             _birdMaterial = null;

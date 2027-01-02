@@ -622,6 +622,10 @@ namespace Wayfinder.Presentation
             _vehicleAudio?.PlayHorn();
             var wildlife = FindFirstObjectByType<WildlifeView>();
             if (wildlife != null) wildlife.StartleByHorn();
+            // Phase I3: the same honk reaches the herd and the shoal. One button, one sound, every animal that
+            // can hear it — wired here so a later change cannot split them.
+            var ecosystem = FindFirstObjectByType<WildlifeEcosystemView>();
+            if (ecosystem != null) ecosystem.StartleByHorn();
         }
 
         /// <summary>

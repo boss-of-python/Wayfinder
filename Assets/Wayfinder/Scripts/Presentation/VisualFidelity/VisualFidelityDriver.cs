@@ -164,6 +164,7 @@ namespace Wayfinder.Presentation
         VehicleEffectsView _effectsView;
         WaterSurfaceView _waterView;
         WildlifeView _wildlifeView;
+        WildlifeEcosystemView _ecosystemView;
         RelicBeaconView _relicView;
         PuddleState _puddles;
         bool _puddlesSeeded;
@@ -907,6 +908,11 @@ namespace Wayfinder.Presentation
             if (_wildlifeView == null) _wildlifeView = gameObject.AddComponent<WildlifeView>();
             _wildlifeView.driver = this;
 
+            // Phase I3: the living ecosystem — land animals and fish, alongside the birds rather than instead of them.
+            _ecosystemView = GetComponent<WildlifeEcosystemView>();
+            if (_ecosystemView == null) _ecosystemView = gameObject.AddComponent<WildlifeEcosystemView>();
+            _ecosystemView.driver = this;
+
             _relicView = GetComponent<RelicBeaconView>();
             if (_relicView == null) _relicView = gameObject.AddComponent<RelicBeaconView>();
             _relicView.driver = this;
@@ -1025,6 +1031,7 @@ namespace Wayfinder.Presentation
             if (_effectsView != null) _effectsView.Configure(profile, ActiveTier());
             if (_waterView != null) _waterView.Configure(profile, ActiveTier());
             if (_wildlifeView != null) _wildlifeView.Configure(profile, ActiveTier());
+            if (_ecosystemView != null) _ecosystemView.Configure(profile, ActiveTier());
             if (_relicView != null) _relicView.Configure(profile, ActiveTier());
 
             var lights = FindObjectsByType<VehicleLightRig>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -1109,6 +1116,7 @@ namespace Wayfinder.Presentation
             DrawMotes(camera);
             DrawExhaust(camera);
             DrawWildlife(camera);
+            DrawEcosystem(camera);
             DrawRelicBeacons(camera);
         }
 
@@ -1119,6 +1127,15 @@ namespace Wayfinder.Presentation
             _wildlifeView.freezeForCapture = freezeWeatherForCapture;
             _wildlifeView.frozenTimeSeconds = frozenWeatherTime;
             _wildlifeView.Draw(camera);
+        }
+
+        /// <summary>Phase I3: land animals and fish (WildlifeEcosystemView).</summary>
+        void DrawEcosystem(Camera camera)
+        {
+            if (_ecosystemView == null) return;
+            _ecosystemView.freezeForCapture = freezeWeatherForCapture;
+            _ecosystemView.frozenTimeSeconds = frozenWeatherTime;
+            _ecosystemView.Draw(camera);
         }
 
         /// <summary>Phase H3 / KI-047: the visible relic beacons (RelicBeaconView).</summary>
@@ -1134,6 +1151,10 @@ namespace Wayfinder.Presentation
         public RelicBeaconView RelicBeacons => _relicView;
         /// <summary>The wildlife view, so the horn can startle it.</summary>
         public WildlifeView Wildlife => _wildlifeView;
+        /// <summary>Phase I3: the land-animal herd and the fish shoal.</summary>
+        public WildlifeEcosystemView WildlifeEcosystem => _ecosystemView;
+        /// <summary>Phase H3: the water view, whose wake the fish react to.</summary>
+        public WaterSurfaceView Water => _waterView;
 
         /// <summary>Phase H2: the pooled exhaust plume (VehicleEffectsView).</summary>
         void DrawExhaust(Camera camera)
