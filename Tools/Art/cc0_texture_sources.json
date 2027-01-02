@@ -18,5 +18,184 @@
     "sha256": "",
     "enabled": false
   },
-  "entries": []
+  "entries": [
+    {
+      "slot": "asphalt_broken_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+      "packName": "Poly Haven · Asphalt 02 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+      "enabled": true,
+      "polyhavenAsset": "asphalt_02",
+      "resolution": "1k"
+    },
+    {
+      "slot": "asphalt_broken_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Asphalt 02 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+      "enabled": true,
+      "polyhavenAsset": "asphalt_02",
+      "resolution": "1k"
+    },
+    {
+      "slot": "dirt_trail_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_05/forest_ground_05_diff_1k.jpg",
+      "packName": "Poly Haven · Forest Ground 05 (CC0 1.0)",
+      "author": "Charlotte Baglioni",
+      "license": "CC0 1.0",
+      "sha256": "9a2c6d085f05cee45d9dbc4b771829d2ad2116ed8a8dd528c5dee62bdbb00558",
+      "enabled": true,
+      "polyhavenAsset": "forest_ground_05",
+      "resolution": "1k"
+    },
+    {
+      "slot": "dirt_trail_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_05/forest_ground_05_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Forest Ground 05 (CC0 1.0)",
+      "author": "Charlotte Baglioni",
+      "license": "CC0 1.0",
+      "sha256": "49f9495b475f74f415345049b702d560205f4e51ebb60ce76ed2cd605fa52ed8",
+      "enabled": true,
+      "polyhavenAsset": "forest_ground_05",
+      "resolution": "1k"
+    },
+    {
+      "slot": "gravel_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bicolour_gravel/bicolour_gravel_diff_1k.jpg",
+      "packName": "Poly Haven · Bicolour Gravel (CC0 1.0)",
+      "author": "Dimitrios Savva",
+      "license": "CC0 1.0",
+      "sha256": "95301f134ad5dcc51442d23f901220743bba63d17e306b5c4131668d4d87d82f",
+      "enabled": true,
+      "polyhavenAsset": "bicolour_gravel",
+      "resolution": "1k"
+    },
+    {
+      "slot": "gravel_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bicolour_gravel/bicolour_gravel_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Bicolour Gravel (CC0 1.0)",
+      "author": "Dimitrios Savva",
+      "license": "CC0 1.0",
+      "sha256": "09c04d9625c5dcf2debde0412c26784593ba863f58cde14ac5a186e6f411b034",
+      "enabled": true,
+      "polyhavenAsset": "bicolour_gravel",
+      "resolution": "1k"
+    },
+    {
+      "slot": "granite_rock_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/tiger_rock/tiger_rock_diff_1k.jpg",
+      "packName": "Poly Haven · Tiger Rock (CC0 1.0)",
+      "author": "Dario Barresi",
+      "license": "CC0 1.0",
+      "sha256": "7b55ea05fa6d59746685120f29ac6a02ab1c3c6f223fc20a7e614189e4a19b96",
+      "enabled": true,
+      "polyhavenAsset": "tiger_rock",
+      "resolution": "1k"
+    },
+    {
+      "slot": "granite_rock_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/tiger_rock/tiger_rock_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Tiger Rock (CC0 1.0)",
+      "author": "Dario Barresi",
+      "license": "CC0 1.0",
+      "sha256": "2185b573c5a85196ff8146c60a54357f9a0cbbc3d311b091f9ac1d5906153f6c",
+      "enabled": true,
+      "polyhavenAsset": "tiger_rock",
+      "resolution": "1k"
+    },
+    {
+      "slot": "mud_wetland_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_03/brown_mud_03_diff_1k.jpg",
+      "packName": "Poly Haven · Brown Mud 03 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "6da4fbd6fc5d21044dcbdbd96e098fb464ed544b42c982e72ce8ccd1d53686c5",
+      "enabled": true,
+      "polyhavenAsset": "brown_mud_03",
+      "resolution": "1k"
+    },
+    {
+      "slot": "mud_wetland_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_03/brown_mud_03_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Brown Mud 03 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "b53758dbc93f1ab3ad2884ca07a217dd90450e6a70d055f34573573668812a2a",
+      "enabled": true,
+      "polyhavenAsset": "brown_mud_03",
+      "resolution": "1k"
+    },
+    {
+      "slot": "sand_dune_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_diff_1k.jpg",
+      "packName": "Poly Haven · Aerial Beach 01 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "5b849983d08fda1c6d28b95b55851c2227697598721b25ff2b85e57cf8b04fc4",
+      "enabled": true,
+      "polyhavenAsset": "aerial_beach_01",
+      "resolution": "1k"
+    },
+    {
+      "slot": "sand_dune_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Aerial Beach 01 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "0133712fbe5de7389948150a6900a687707b93df4e6652b531b6e317b49737b3",
+      "enabled": true,
+      "polyhavenAsset": "aerial_beach_01",
+      "resolution": "1k"
+    },
+    {
+      "slot": "snow_packed_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg",
+      "packName": "Poly Haven · Snow 02 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a",
+      "enabled": true,
+      "polyhavenAsset": "snow_02",
+      "resolution": "1k"
+    },
+    {
+      "slot": "snow_packed_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Snow 02 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+      "enabled": true,
+      "polyhavenAsset": "snow_02",
+      "resolution": "1k"
+    },
+    {
+      "slot": "ice_surface_albedo",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocks_ground_04/rocks_ground_04_diff_1k.jpg",
+      "packName": "Poly Haven · Rocks Ground 04 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "7399f1e11292899f143c12c79cd7c7aa30294fa5564052f92a45a1bf80c615ba",
+      "enabled": true,
+      "polyhavenAsset": "rocks_ground_04",
+      "resolution": "1k"
+    },
+    {
+      "slot": "ice_surface_normal",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocks_ground_04/rocks_ground_04_nor_gl_1k.jpg",
+      "packName": "Poly Haven · Rocks Ground 04 (CC0 1.0)",
+      "author": "Rob Tuytel",
+      "license": "CC0 1.0",
+      "sha256": "2bd220a803e5e6be9b7bde0312a20a06d239f6ca8b17b78215cc3b99818a82f7",
+      "enabled": true,
+      "polyhavenAsset": "rocks_ground_04",
+      "resolution": "1k"
+    }
+  ],
+  "_populatedBy": "Tools/Art/populate_polyhaven_1k.py",
+  "_populatedFrom": "https://api.polyhaven.com/assets?t=textures"
 }
