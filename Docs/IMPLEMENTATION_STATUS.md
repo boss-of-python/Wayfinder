@@ -2733,6 +2733,13 @@ so a tap aimed at "Back to driving" could land on the certificate. They now shar
 desktop hint strip's band moved into `UiThemeRules` (`HintBand*`, `HudFloorFraction`) and a new test compares it, in
 pixels, against the real `DynamicHudRules.Layout` telemetry, tools button, pills and objective on three screen shapes.
 
+**A trail that ages.** The ring buffer used to draw a ribbon that ended abruptly at its oldest slot. A print now
+carries its own stamp and lifetime (`TireTrackRules.LifetimeSecondsFor`: deep mud **150 s**, sand 55 s, snow 45 s,
+matted grass 35 s, hard ground none), the view feeds it its own clock (not `Time.time`, so a paused frame does not age
+anything), and `CopyTo(destination, nowSeconds)` **tapered** each print's width and length over the last 35 % of its
+life and drops the expired ones entirely. Fading is geometry, not a shader feature: no per-instance colour, no extra
+draw call, and the old `CopyTo(destination)` overload still returns everything at full width so nothing else changed.
+
 **High contrast reaches the whole UI.** The §3.5 accessibility switch used to change two things — the compass
 backdrop and one toast plate. It now changes the design system: `UiThemeRules` gains a high-contrast palette (panel
 alpha **0.96**, pure-white ink, a brighter amber **#FFC04D**, lifted sage and clay, a hairline 0.28 instead of 0.12),
@@ -2743,7 +2750,7 @@ that breaks a palette. Over a 0.9 backdrop the default palette's clay status lin
 large-text floor — while the high-contrast one holds **4.9:1**, and ink goes from 8.6:1 to **14.4:1**. That failure is
 now a test, not a surprise.
 
-**Verification.** Headless **878 / 878** (31 new: 6 substrate prints, 7 camera moves, 8 page geometry, 4 hint clearance, 6 high contrast),
+**Verification.** Headless **881 / 881** (34 new: 9 substrate prints and ageing, 7 camera moves, 8 page geometry, 4 hint clearance, 6 high contrast),
 `unity_type_check` OK, `validate_content` 0 / 0, `release_readiness` OK, `run_all_checks.py` 9 / 9. As in §41, nothing
 here has been seen on a device: whether the four print colours read as four different grounds, whether 450 ms feels like
 a camera move or a swoop, and whether the frosted cards give the garage enough contrast on a bright screen stay

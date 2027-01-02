@@ -45,6 +45,8 @@ namespace Wayfinder.Presentation
         public bool Drawing { get; private set; }
         /// <summary>Draw calls the last frame needed: one per print class present (1 is the usual case).</summary>
         public int Batches { get; private set; }
+        /// <summary>The view's own clock, used to age prints. Never <c>Time.time</c>: a paused frame must not age.</summary>
+        float _clock;
 
         void Awake()
         {
@@ -109,6 +111,7 @@ namespace Wayfinder.Presentation
                 _odometer[i] = 0f;
                 _primed[i] = false;
             }
+            _clock = 0f;
         }
 
         void Update()
@@ -117,6 +120,7 @@ namespace Wayfinder.Presentation
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
+            _clock += dt;
             _wheels[0] = controller.wheelFrontLeft;
             _wheels[1] = controller.wheelFrontRight;
             _wheels[2] = controller.wheelRearLeft;
@@ -142,7 +146,7 @@ namespace Wayfinder.Presentation
                 _lastPosition[i] = position;
                 _odometer[i] += travelled;
                 if (!_buffer.TryEmit(position.x, position.y - wheel.radius, position.z,
-                        wheel.transform.eulerAngles.y, surface, speed, _odometer[i]))
+                        wheel.transform.eulerAngles.y, surface, speed, _odometer[i], _clock))
                     continue;
                 _odometer[i] = 0f;
             }
@@ -152,7 +156,9 @@ namespace Wayfinder.Presentation
 
         void Draw()
         {
-            int count = _buffer.CopyTo(_marks);
+            // Copies with each print's width already tapered for its age, and drops the expired ones: the trail fades
+            // out behind the rig instead of ending at the buffer's oldest slot.
+            int count = _buffer.CopyTo(_marks, _clock);
             if (count <= 0)
             {
                 Drawing = false;
