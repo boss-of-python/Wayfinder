@@ -99,6 +99,7 @@ namespace Wayfinder.Editor
             if (driver != null) driver.coneView = cones;
 
             var lit = Shader.Find("Wayfinder/InstancedLit");
+            if (lit != null && !lit.isSupported) lit = null;   // pinned but failed to compile: magenta, not drawable
             if (lit == null)
             {
                 lit = Shader.Find("Universal Render Pipeline/Lit");

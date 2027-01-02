@@ -229,11 +229,120 @@ namespace Wayfinder.Presentation
         /// The desktop hint strip. One line, because the whole point of hiding the thumb pads is to leave the
         /// screen to the landscape.
         /// </summary>
-        /// <summary>Bottom edge of the desktop hint strip, as a fraction of the drive panel (the band the thumb pads
-        /// vacate). Kept below the HUD's own floor so the strip can never sit on the telemetry.</summary>
-        public const float HintBandMinY = 0.095f;
+        /// <summary>
+        /// Button fills. A button is a dark frosted slab in every state — never white. ColorTint multiplies the fill,
+        /// so the block below *is* the button's colour and the image a style writes must stay white or the two
+        /// multiply into a blinding panel (which is exactly what shipped to the phone: white × white).
+        /// </summary>
+        public const float ButtonNormalR = 0.0588f;
+        /// <summary>Button fill, green channel (15/22/30 at 82 %).</summary>
+        public const float ButtonNormalG = 0.0863f;
+        /// <summary>Button fill, blue channel.</summary>
+        public const float ButtonNormalB = 0.1176f;
+        /// <summary>Button fill alpha: frosted enough to read the world, solid enough to read the label.</summary>
+        public const float ButtonNormalA = 0.82f;
+        /// <summary>Hover/press-on fill: the same slate, lifted toward the amber accent.</summary>
+        public const float ButtonHighlightR = 0.169f;
+        /// <summary>Highlight, green channel.</summary>
+        public const float ButtonHighlightG = 0.169f;
+        /// <summary>Highlight, blue channel.</summary>
+        public const float ButtonHighlightB = 0.176f;
+        /// <summary>Highlight alpha.</summary>
+        public const float ButtonHighlightA = 0.92f;
+        /// <summary>A held button: darkened amber, so a press is unmistakable.</summary>
+        public const float ButtonPressedR = 0.451f;
+        /// <summary>Pressed, green channel.</summary>
+        public const float ButtonPressedG = 0.337f;
+        /// <summary>Pressed, blue channel.</summary>
+        public const float ButtonPressedB = 0.145f;
+        /// <summary>Pressed alpha.</summary>
+        public const float ButtonPressedA = 0.95f;
+        /// <summary>A disabled button is dark and translucent, not invisible.</summary>
+        public const float ButtonDisabledA = 0.42f;
+        /// <summary>Button label ink, #F4F6F8: crisp off-white on every fill above.</summary>
+        public const float ButtonLabelR = 0.957f;
+        /// <summary>Button label ink, green channel.</summary>
+        public const float ButtonLabelG = 0.965f;
+        /// <summary>Button label ink, blue channel.</summary>
+        public const float ButtonLabelB = 0.973f;
+        /// <summary>A fill above this luminance is "light" and may not carry light text.</summary>
+        public const float LightFillLuminance = 0.45f;
+        /// <summary>Text above this luminance is "light" and may not sit on a light fill.</summary>
+        public const float LightTextLuminance = 0.55f;
+
+        /// <summary>The four button states, so a test can audit every fill the UI can draw.</summary>
+        public enum ButtonState
+        {
+            /// <summary>Idle.</summary>
+            Normal = 0,
+            /// <summary>Hovered or keyboard-selected.</summary>
+            Highlighted = 1,
+            /// <summary>Held.</summary>
+            Pressed = 2,
+            /// <summary>Not interactable.</summary>
+            Disabled = 3,
+        }
+
+        /// <summary>The fill a button draws in one state. Never white, in any state, in either palette.</summary>
+        public static void ButtonTint(ButtonState state, out float r, out float g, out float b, out float a)
+        {
+            switch (state)
+            {
+                case ButtonState.Highlighted:
+                    r = ButtonHighlightR; g = ButtonHighlightG; b = ButtonHighlightB; a = ButtonHighlightA; return;
+                case ButtonState.Pressed:
+                    r = ButtonPressedR; g = ButtonPressedG; b = ButtonPressedB; a = ButtonPressedA; return;
+                case ButtonState.Disabled:
+                    r = ButtonNormalR; g = ButtonNormalG; b = ButtonNormalB; a = ButtonDisabledA; return;
+                default:
+                    r = ButtonNormalR; g = ButtonNormalG; b = ButtonNormalB; a = ButtonNormalA; return;
+            }
+        }
+
+        /// <summary>
+        /// True when a fill/ink pair can be read. The failure this rule exists for is a light fill under light text:
+        /// the shipped Android build drew every button as white-on-white because the fill and the tint were both
+        /// white, and this predicate is what stops it coming back.
+        /// </summary>
+        public static bool PairsLegibly(float fillR, float fillG, float fillB, float inkR, float inkG, float inkB)
+        {
+            bool lightFill = RelativeLuminance(fillR, fillG, fillB) > LightFillLuminance;
+            bool lightInk = RelativeLuminance(inkR, inkG, inkB) > LightTextLuminance;
+            return !(lightFill && lightInk);
+        }
+
+        /// <summary>WCAG relative luminance of an RGB triple, for the contrast audits in the tests.</summary>
+        public static float RelativeLuminance(float r, float g, float b) => Luminance(r, g, b);
+
+        /// <summary>WCAG contrast ratio between two RGB triples.</summary>
+        public static float ContrastRatio(float ar, float ag, float ab, float br, float bg, float bb)
+        {
+            float a = Luminance(ar, ag, ab);
+            float b = Luminance(br, bg, bb);
+            float lighter = a > b ? a : b;
+            float darker = a > b ? b : a;
+            return (lighter + 0.05f) / (darker + 0.05f);
+        }
+
+        /// <summary>Contrast between a button's fill in a state and its label ink.</summary>
+        public static float ButtonLabelContrast(ButtonState state)
+        {
+            ButtonTint(state, out float r, out float g, out float b, out _);
+            return ContrastRatio(r, g, b, ButtonLabelR, ButtonLabelG, ButtonLabelB);
+        }
+
+        /// <summary>
+        /// Bottom edge of the desktop hint strip, as a fraction of the drive panel.
+        ///
+        /// The strip used to live in the bottom band the hidden thumb pads vacated, but the clean HUD now owns that
+        /// band on every platform: the telemetry strip, "HOLD INTERACT" and the context pills sit at the bottom
+        /// centre, and the pads themselves are drawn on a phone. The strip therefore moved *above* the whole bottom
+        /// cluster — one line at 42-48 % of the height, clear of the pills row in every screen shape the tests
+        /// cover, and still low enough to read without looking away from the road.
+        /// </summary>
+        public const float HintBandMinY = 0.42f;
         /// <summary>Top edge of the desktop hint strip.</summary>
-        public const float HintBandMaxY = 0.165f;
+        public const float HintBandMaxY = 0.48f;
         /// <summary>Left edge of the hint strip: centred, a third of the width.</summary>
         public const float HintBandMinX = 0.315f;
         /// <summary>Right edge of the hint strip.</summary>
@@ -245,8 +354,8 @@ namespace Wayfinder.Presentation
         /// </summary>
         public const float HudFloorFraction = 0.26f;
 
-        /// <summary>True when the hint strip stays entirely below the HUD's floor.</summary>
-        public static bool HintClearsHud => HintBandMaxY <= HudFloorFraction;
+        /// <summary>True when the hint strip sits entirely above the thumb band and its context pills.</summary>
+        public static bool HintClearsHud => HintBandMinY >= HudFloorFraction;
 
         public const string DesktopHints = "WASD drive · Space handbrake · C camera · M map · Esc pause";
 

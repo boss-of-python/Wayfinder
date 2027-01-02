@@ -485,7 +485,13 @@ namespace Wayfinder.Tests
         {
             string view = View("WildlifeEcosystemView.cs");
             StringAssert.Contains("Graphics.DrawMeshInstanced", view);
-            StringAssert.Contains("RuntimeShaderCatalog.InstancedLit", view, "every shader must be pinned (KI-060)");
+            // The material now comes from ShaderGuard, which resolves RuntimeShaderCatalog.InstancedLit and
+            // refuses a shader the device cannot run (BUG 3); the pinning rule it relies on is checked there.
+            StringAssert.Contains("ShaderGuard.CreateInstanced", view,
+                "the ecosystem material must go through the shader guard (BUG 3)");
+            string guard = File.ReadAllText(Path.Combine(RepoRoot(), "Assets", "Wayfinder", "Scripts",
+                "Presentation", "ShaderGuard.cs"));
+            StringAssert.Contains("RuntimeShaderCatalog.InstancedLit", guard, "every shader must be pinned (KI-060)");
             StringAssert.Contains("WildlifeEcosystemRules.MinimumLevel", view);
             StringAssert.Contains("PlatformRealismProfile.LandAnimalCap", view);
             StringAssert.Contains("PlatformRealismProfile.FishSchoolCap", view);

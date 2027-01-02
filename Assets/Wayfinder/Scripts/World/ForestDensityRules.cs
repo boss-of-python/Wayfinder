@@ -115,9 +115,13 @@ namespace Wayfinder.World
         /// <summary>Density multiplier inside the near radius on a desktop.</summary>
         public const float DesktopNearDensityMultiplier = 6f;
         /// <summary>Metres from the camera that the phone's dense band reaches.</summary>
-        public const float MobileNearRadiusMeters = 65f;
+        // BUG 5: the phone's playtest showed a sparse, empty-looking forest. The dense band reached 65 m on
+        // mobile and 110 m on desktop; a treeline 65 m out is a smudge past the bonnet, so it now reaches 90 m on
+        // a phone (thinned by MobileNearDensityMultiplier, not by distance) and 120 m on desktop — the 15..120 m
+        // band the device report asked for, with the same 8 m road clearance the canopy already respects.
+        public const float MobileNearRadiusMeters = 90f;
         /// <summary>Metres from the camera that the desktop's dense band reaches.</summary>
-        public const float DesktopNearRadiusMeters = 110f;
+        public const float DesktopNearRadiusMeters = 120f;
         /// <summary>Hard clearance from the centreline of a road or route: the driving corridor stays clear.</summary>
         public const float RoadClearanceMeters = 8f;
         /// <summary>Shallowest sink of a trunk or boulder base into the terrain (metres).</summary>

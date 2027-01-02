@@ -343,6 +343,22 @@ namespace UnityEngine.UI
     public enum HorizontalWrapMode { Wrap = 0, Overflow = 1 }
     public enum VerticalWrapMode { Truncate = 0, Overflow = 1 }
 
+    /// <summary>
+    /// UGUI's drop-shadowable mesh effect (real URP/UGUI type: <c>UnityEngine.UI.Shadow : BaseMeshEffect</c>).
+    /// <c>Outline</c> derives from it. Declared here because the UI theme adds a shadow to every button label.
+    /// </summary>
+    public class Shadow : UnityEngine.EventSystems.UIBehaviour
+    {
+        public UnityEngine.Color effectColor { get; set; }
+        public UnityEngine.Vector2 effectDistance { get; set; }
+        public bool useGraphicAlpha { get; set; }
+    }
+
+    /// <summary>The outlined variant of <see cref="Shadow"/>: four offset copies of the graphic.</summary>
+    public class Outline : Shadow
+    {
+    }
+
     public class Image : UnityEngine.MaskableGraphic
     {
         public UnityEngine.Sprite sprite { get; set; }

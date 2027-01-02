@@ -354,6 +354,7 @@ namespace Wayfinder.Editor
                 }
 
                 int added = 0;
+                int verified = 0;
                 for (int i = 0; i < names.Length; i++)
                 {
                     var shader = Shader.Find(names[i]);
@@ -362,6 +363,15 @@ namespace Wayfinder.Editor
                         Debug.LogWarning("[Wayfinder] Shader '" + names[i] + "' not found; cannot pin it into the build.");
                         continue;
                     }
+                    // Pinning a shader the device cannot run still paints magenta, so say so in the build log —
+                    // that line is the only trace a device build leaves of a shader that failed to compile
+                    // (BUG 3: trees and ground were magenta on the Moto G45 while the editor was correct).
+                    if (!shader.isSupported)
+                        Debug.LogError("[Wayfinder] Shader '" + names[i] + "' is pinned but did NOT compile for the " +
+                                       "active build target; the runtime will fall back to URP Lit " +
+                                       "(Wayfinder.Presentation.ShaderGuard). Fix the HLSL before shipping.");
+                    else
+                        verified++;
                     bool present = false;
                     for (int e = 0; e < list.arraySize; e++)
                     {
@@ -378,7 +388,8 @@ namespace Wayfinder.Editor
                     serialized.ApplyModifiedPropertiesWithoutUndo();
                     AssetDatabase.SaveAssets();
                 }
-                Debug.Log($"[Wayfinder] Always-included shaders: {added} pinned ({list.arraySize} total).");
+                Debug.Log($"[Wayfinder] Always-included shaders: {added} pinned ({list.arraySize} total), " +
+                          $"{verified}/{names.Length} compiled for this target.");
             }
             catch (Exception ex)
             {

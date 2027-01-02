@@ -104,8 +104,11 @@ namespace Wayfinder.Editor
             Shader shader = null;
             if (Wayfinder.Core.PbrGroundShaderRules.UseGroundShader(def.Id))
                 shader = Shader.Find(Wayfinder.Core.RuntimeShaderCatalog.GroundLit);
+            // A shader that exists but did not compile for this target is magenta in the player, so it is
+            // treated exactly like a missing one (BUG 3).
+            if (shader != null && !shader.isSupported) shader = null;
             if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null)
+            if (shader == null || !shader.isSupported)
             {
                 Debug.LogWarning("[Wayfinder] URP Lit shader not found; textures for " + def.Id + " built but no material.");
                 return;

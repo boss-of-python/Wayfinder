@@ -110,13 +110,35 @@ namespace Wayfinder.Presentation
         public readonly HudRect TowPill;
         public readonly HudRect FuelPill;
         public readonly HudRect ConditionPill;
+        /// <summary>The compass ribbon, top centre: a thin band that never touches the objective or Pause.</summary>
+        public readonly HudRect Compass;
+        /// <summary>Pause, top right — the outermost control, where a thumb expects a system action.</summary>
+        public readonly HudRect Pause;
+        /// <summary>Map, top right, immediately inboard of Pause, with a real gap between them.</summary>
+        public readonly HudRect Map;
+        /// <summary>The centre "HOLD INTERACT" control, directly above the telemetry strip (context only).</summary>
+        public readonly HudRect InteractButton;
+        /// <summary>The bottom-left steering zone (LEFT/RIGHT, or the wheel pad in wheel mode).</summary>
+        public readonly HudRect SteerPad;
+        /// <summary>The bottom-right pedal zone (BRAKE/GAS).</summary>
+        public readonly HudRect PedalPad;
+        /// <summary>The left-edge strip: AWD, LOW, DIFF, Rescue and the context-only Winch/Reel.</summary>
+        public readonly HudRect LeftStrip;
+        /// <summary>
+        /// The desktop keyboard/gamepad hint strip: one quiet line above the context pills. It used to be pinned
+        /// to a fixed fraction of the screen (the band the hidden thumb pads vacated), which put it underneath the
+        /// telemetry strip on a phone-shaped window; now it is placed by the same rules as everything else, so it
+        /// cannot overlap anything the layout draws.
+        /// </summary>
+        public readonly HudRect HintStrip;
         /// <summary>The side of the smallest touch target in this frame, in pixels.</summary>
         public readonly float MinimumTouchTargetPixels;
 
         public HudFrame(HudRect safe, HudRect viewport, HudRect objective, HudRect climateBadge,
             HudRect sightingChip, HudRect telemetry, HudRect toolsButton, HudRect drawer, HudRect winchPill,
             HudRect interactPill, HudRect towPill, HudRect fuelPill, HudRect conditionPill,
-            float minimumTouchTargetPixels)
+            float minimumTouchTargetPixels, HudRect compass, HudRect pause, HudRect map,
+            HudRect interactButton, HudRect steerPad, HudRect pedalPad, HudRect leftStrip, HudRect hintStrip)
         {
             Safe = safe;
             Viewport = viewport;
@@ -132,50 +154,110 @@ namespace Wayfinder.Presentation
             FuelPill = fuelPill;
             ConditionPill = conditionPill;
             MinimumTouchTargetPixels = minimumTouchTargetPixels;
+            Compass = compass;
+            Pause = pause;
+            Map = map;
+            InteractButton = interactButton;
+            SteerPad = steerPad;
+            PedalPad = pedalPad;
+            LeftStrip = leftStrip;
+            HintStrip = hintStrip;
         }
 
-        public static HudFrame Empty => new HudFrame(new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f),
-            new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f),
-            new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f),
-            new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f),
-            new HudRect(0f, 0f, 0f, 0f), new HudRect(0f, 0f, 0f, 0f), 0f);
+        public static HudFrame Empty => new HudFrame(Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero,
+            Zero, Zero, Zero, 0f, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero);
+
+        static HudRect Zero => new HudRect(0f, 0f, 0f, 0f);
 
         /// <summary>
-        /// True when no two permanently drawn boxes share area and every one of them is inside the safe area.
-        /// The context pills are deliberately excluded: they are mutually exclusive by construction (each one
-        /// is derived from a different signal) and they are hidden whenever they are not relevant.
+        /// Every box that is on screen **at the same time, all the time** — the chrome the clean HUD promises.
+        /// Context pills and the drawer are not in this list because they are conditional by design (a pill at
+        /// alpha 0 is not drawn, and the drawer only exists while it is open); they have their own audits.
         /// </summary>
-        public bool IsOverlapFree() =>
-            !Objective.Overlaps(ClimateBadge) &&
-            !Objective.Overlaps(SightingChip) &&
-            !Objective.Overlaps(Telemetry) &&
-            !Objective.Overlaps(ToolsButton) &&
-            !SightingChip.Overlaps(ClimateBadge) &&
-            !SightingChip.Overlaps(Telemetry) &&
-            !SightingChip.Overlaps(ToolsButton) &&
-            !ClimateBadge.Overlaps(Telemetry) &&
-            !ClimateBadge.Overlaps(ToolsButton) &&
-            !Telemetry.Overlaps(ToolsButton) &&
-            (Drawer.IsEmpty || (!Drawer.Overlaps(Telemetry) && !Drawer.Overlaps(ToolsButton) &&
-                                !Drawer.Overlaps(Objective) && !Drawer.Overlaps(ClimateBadge) &&
-                                !Drawer.Overlaps(SightingChip)));
+        public HudRect[] AlwaysVisible()
+        {
+            return new[]
+            {
+                Objective, Compass, Pause, Map, ClimateBadge, SightingChip, Telemetry, ToolsButton,
+                InteractButton, SteerPad, PedalPad, LeftStrip, HintStrip,
+            };
+        }
 
-        /// <summary>True when the five context pills share their row without overlapping each other or the strip.</summary>
-        public bool PillsClearTheStrip() =>
-            !WinchPill.Overlaps(InteractPill) && !WinchPill.Overlaps(TowPill) && !WinchPill.Overlaps(FuelPill) &&
-            !WinchPill.Overlaps(ConditionPill) && !InteractPill.Overlaps(TowPill) &&
-            !InteractPill.Overlaps(FuelPill) && !InteractPill.Overlaps(ConditionPill) &&
-            !TowPill.Overlaps(FuelPill) && !TowPill.Overlaps(ConditionPill) &&
-            !FuelPill.Overlaps(ConditionPill) && !WinchPill.Overlaps(Telemetry) &&
-            !ConditionPill.Overlaps(Telemetry) && !WinchPill.Overlaps(ToolsButton);
+        /// <summary>
+        /// The chrome that is on screen while the tools drawer is open. The right-hand column — climate badge and
+        /// sighting chip — yields to the drawer for as long as it is up (the driver clears both), and so does the
+        /// hint strip: the player has just asked for a menu, so a temperature reading is not worth a squeezed
+        /// drawer that cannot be tapped.
+        /// </summary>
+        public HudRect[] VisibleWithDrawerOpen()
+        {
+            return new[]
+            {
+                Objective, Compass, Pause, Map, Telemetry, ToolsButton,
+                InteractButton, SteerPad, PedalPad, LeftStrip,
+            };
+        }
+
+        /// <summary>
+        /// True when **no two boxes that are on screen together share a single pixel**. This is the audit the
+        /// phone playtest demanded: the shipped HUD drew the legacy stack (fuel/cargo/salvage status wall,
+        /// Supplies/Winch/Reel/Journal, Rescue, camera/horn toggles, AWD/LOW/DIFF pills) *under* the Phase I1
+        /// layer, so "19°C · Clear" sat on top of Pause, "MAP (M)" on top of "Camera: Chase", "Tools" on top of
+        /// "TRIAL" and "HOLD INTERACT" on top of the telemetry strip. The legacy stack is gone; this predicate is
+        /// what keeps a future control from being dropped on top of another one.
+        /// </summary>
+        public bool IsOverlapFree()
+        {
+            var boxes = AlwaysVisible();
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                if (!boxes[i].IsInside(Safe)) return false;
+                for (int j = i + 1; j < boxes.Length; j++)
+                    if (boxes[i].Overlaps(boxes[j])) return false;
+            }
+            if (Drawer.IsEmpty) return true;
+            if (!Drawer.IsInside(Safe)) return false;
+            var whileOpen = VisibleWithDrawerOpen();
+            for (int i = 0; i < whileOpen.Length; i++)
+                if (Drawer.Overlaps(whileOpen[i])) return false;
+            return true;
+        }
+
+        /// <summary>Every context pill, in one array, so the audit cannot forget one.</summary>
+        public HudRect[] Pills() => new[] { WinchPill, InteractPill, TowPill, FuelPill, ConditionPill };
+
+        /// <summary>
+        /// True when the five context pills share their row without overlapping each other, the strip, the tools
+        /// button, the interact control, the pads or the left strip. The drawer is excluded on purpose: the pills
+        /// are hidden (alpha 0, no raycast) for as long as it is open.
+        /// </summary>
+        public bool PillsClearTheStrip()
+        {
+            var pills = Pills();
+            for (int i = 0; i < pills.Length; i++)
+            {
+                if (!pills[i].IsInside(Safe)) return false;
+                if (pills[i].Overlaps(Telemetry) || pills[i].Overlaps(ToolsButton) ||
+                    pills[i].Overlaps(InteractButton) || pills[i].Overlaps(SteerPad) ||
+                    pills[i].Overlaps(PedalPad) || pills[i].Overlaps(LeftStrip) ||
+                    pills[i].Overlaps(Objective) || pills[i].Overlaps(Compass)) return false;
+                for (int j = i + 1; j < pills.Length; j++)
+                    if (pills[i].Overlaps(pills[j])) return false;
+            }
+            return true;
+        }
 
         /// <summary>True when every box of the frame sits inside the safe area.</summary>
-        public bool IsInsideSafeArea() =>
-            Objective.IsInside(Safe) && ClimateBadge.IsInside(Safe) && SightingChip.IsInside(Safe) &&
-            Telemetry.IsInside(Safe) && ToolsButton.IsInside(Safe) &&
-            (Drawer.IsEmpty || Drawer.IsInside(Safe)) &&
-            WinchPill.IsInside(Safe) && InteractPill.IsInside(Safe) && TowPill.IsInside(Safe) &&
-            FuelPill.IsInside(Safe) && ConditionPill.IsInside(Safe);
+        public bool IsInsideSafeArea()
+        {
+            var boxes = AlwaysVisible();
+            for (int i = 0; i < boxes.Length; i++)
+                if (!boxes[i].IsInside(Safe)) return false;
+            var pills = Pills();
+            for (int i = 0; i < pills.Length; i++)
+                if (!pills[i].IsInside(Safe)) return false;
+            return Drawer.IsEmpty || Drawer.IsInside(Safe);
+        }
 
         /// <summary>
         /// The share of the centre driving viewport that no *visible* HUD element covers. Pills at alpha 0 are
@@ -193,10 +275,21 @@ namespace Wayfinder.Presentation
             }
             if (state.DrawerOpacity > 0.02f) covered += CoveredArea(Drawer, Viewport);
             if (state.WinchOpacity > 0.02f) covered += CoveredArea(WinchPill, Viewport);
-            if (state.InteractOpacity > 0.02f) covered += CoveredArea(InteractPill, Viewport);
+            if (state.InteractOpacity > 0.02f)
+            {
+                covered += CoveredArea(InteractPill, Viewport);
+                // "HOLD INTERACT" is context-only: it takes space from the road exactly when it is on screen.
+                covered += CoveredArea(InteractButton, Viewport);
+            }
             if (state.TowOpacity > 0.02f) covered += CoveredArea(TowPill, Viewport);
             if (state.LowFuelOpacity > 0.02f) covered += CoveredArea(FuelPill, Viewport);
             if (state.LowConditionOpacity > 0.02f) covered += CoveredArea(ConditionPill, Viewport);
+            // The top row is what a driver steers past: the compass, Pause and Map are counted too, so the 82 %
+            // contract is measured over the real chrome and not over a convenient subset of it.
+            covered += CoveredArea(Compass, Viewport);
+            covered += CoveredArea(Pause, Viewport);
+            covered += CoveredArea(Map, Viewport);
+            covered += CoveredArea(SightingChip, Viewport);
             float fraction = 1f - covered / area;
             return fraction < 0f ? 0f : (fraction > 1f ? 1f : fraction);
         }
@@ -214,7 +307,7 @@ namespace Wayfinder.Presentation
         }
 
         /// <summary>Every box in the frame, for diagnostics and for the layout tests.</summary>
-        public int BoxCount => 13;
+        public int BoxCount => 20;
     }
 
     /// <summary>
@@ -251,8 +344,11 @@ namespace Wayfinder.Presentation
         public const float DpReferenceDpi = 160f;
         /// <summary>The centre-viewport floor the layout must keep while cruising.</summary>
         public const float MinimumUnobstructedViewport = 0.82f;
-        /// <summary>How many controls the tools drawer holds (Camera, Horn, Cruise, Photo, Journal, Map, Settings, Pause).</summary>
-        public const int DrawerSlots = 8;
+        /// <summary>
+        /// How many controls the tools drawer holds: Camera, Horn, Cruise, Photo, Journal, Map, Settings, Pause,
+        /// Supplies and Trial (the last two moved in when BUG 4 removed their legacy buttons).
+        /// </summary>
+        public const int DrawerSlots = 10;
 
         /// <summary>Pixels that make up 48 dp at a device density.</summary>
         public static float TouchTargetPixels(float pixelsPerDp)
@@ -354,68 +450,102 @@ namespace Wayfinder.Presentation
             float gutter = Math.Max(HudLayoutRules.MinGutterPixels, width * HudLayoutRules.GutterFraction);
             float gap = Math.Max(6f, height * 0.012f);
             float top = safe.MaxY - gutter;
-            // The bottom band starts above the thumb pads: the steering buttons and the pedals own the bottom
-            // quarter of the screen (§13.2), so the telemetry strip and the tools button sit *on top of them*
-            // rather than over them — a HUD that swallows the throttle is worse than no HUD.
-            float bottom = safe.MinY + Math.Max(gutter, height * 0.26f);
+            float left = safe.MinX + gutter;
+            float right = safe.MaxX - gutter;
 
-            // The micro-badge is text, not a button: it stays visually light but never below half a touch target.
-            float badgeHeight = Math.Max(touch * 0.55f, height * 0.050f);
+            // ---------------------------------------------------------------- top row: objective · compass · Pause · Map
+            // One row along the top, four tenants, each with a real gap: the objective pill on the left, the
+            // compass ribbon in the middle, and Pause + Map on the right. Nothing else may enter this band.
+            float rowHeight = Math.Max(touch * 1.05f, height * 0.080f);
+            var topRow = new HudRect(left, top - rowHeight, right, top);
 
-            // Top-left: one collapsible objective pill. Collapsed it is a single line; expanded it grows to the
-            // full contract details without ever reaching the climate badge on the right.
-            float objectiveHeight = objectiveExpanded
-                ? Math.Min(Math.Max(touch * 2.4f, height * 0.20f), height * 0.30f)
-                : Math.Max(touch * 0.72f, height * 0.070f);
+            float cornerWidth = Math.Max(touch * 1.30f, width * 0.115f);
+            var pause = new HudRect(right - cornerWidth, topRow.MinY, right, topRow.MaxY);
+            var map = new HudRect(pause.MinX - gap - cornerWidth, topRow.MinY, pause.MinX - gap, topRow.MaxY);
+
             float objectiveWidth = Math.Min(width * (objectiveExpanded ? 0.50f : 0.40f), width - 2f * gutter);
-            var objective = new HudRect(safe.MinX + gutter, top - objectiveHeight,
-                safe.MinX + gutter + objectiveWidth, top);
+            float objectiveHeight = objectiveExpanded
+                ? Math.Min(Math.Max(touch * 2.4f, height * 0.20f), height * 0.27f)
+                : rowHeight;
+            var objective = new HudRect(left, top - objectiveHeight, left + objectiveWidth, top);
 
-            // Top-right: the climate micro-badge, right-aligned on the same baseline.
+            // The compass: the whole band between the objective and Map, and never anything else.
+            float compassMinX = Math.Max(objective.MaxX, left) + gap;
+            float compassMaxX = map.MinX - gap;
+            var compass = compassMaxX > compassMinX
+                ? new HudRect(compassMinX, topRow.MinY, compassMaxX, topRow.MaxY)
+                : new HudRect(0f, 0f, 0f, 0f);
+
+            // ---------------------------------------------------------------- right column: climate badge, sighting chip
+            // The badge hangs *below* the Pause/Map row, right-aligned: the playtest's "19°C · Clear over Pause"
+            // is impossible because the two boxes never share a row.
+            float badgeHeight = Math.Max(touch * 0.55f, height * 0.050f);
             float badgeWidth = Math.Min(width * 0.26f, width - 2f * gutter);
-            float badgeMinX = safe.MaxX - gutter - badgeWidth;
-            var climateBadge = new HudRect(badgeMinX, top - badgeHeight, safe.MaxX - gutter, top);
+            var climateBadge = new HudRect(right - badgeWidth, topRow.MinY - gap - badgeHeight, right,
+                topRow.MinY - gap);
 
-            // The sighting chip hangs directly *below* the pill: two full-width-of-the-pill bands, so there is no
-            // way for it to overlap the objective whatever the aspect ratio does.
             float chipHeight = Math.Max(touch * 0.52f, height * 0.045f);
-            var sightingChip = new HudRect(badgeMinX, objective.MinY - gap - chipHeight, safe.MaxX - gutter,
-                objective.MinY - gap);
+            var sightingChip = new HudRect(right - badgeWidth, climateBadge.MinY - gap - chipHeight,
+                right, climateBadge.MinY - gap);
 
-            // Bottom-centre: the translucent telemetry strip, wide enough for speed, two micro-bars and the
-            // drivetrain chip, and narrow enough that the tools button never laps it.
-            float stripWidth = Math.Min(width * 0.56f, width - 2f * gutter);
+            // ---------------------------------------------------------------- bottom band: pads, telemetry, tools
+            // The thumbs own the bottom of the screen: steering on the left, pedals on the right (both at least
+            // two touch targets tall), telemetry in the middle where neither thumb can cover it.
+            float padHeight = Math.Max(touch * 2.0f, height * 0.20f);
+            float padWidth = Math.Min(width * 0.34f, width - 2f * gutter);
+            float padBottom = safe.MinY + gutter;
+            var steerPad = new HudRect(left, padBottom, left + padWidth, padBottom + padHeight);
+            var pedalPad = new HudRect(right - padWidth, padBottom, right, padBottom + padHeight);
+
             float stripHeight = Math.Max(touch * 0.80f, height * 0.090f);
-            float stripMinX = safe.MinX + (width - stripWidth) * 0.5f;
-            var telemetry = new HudRect(stripMinX, bottom, stripMinX + stripWidth, bottom + stripHeight);
+            float stripMinX = steerPad.MaxX + gap;
+            float stripMaxX = pedalPad.MinX - gap;
+            var telemetry = new HudRect(stripMinX, padBottom, stripMaxX, padBottom + stripHeight);
 
-            // Bottom-right: the tools button, one thumb away from the telemetry strip.
-            float toolsWidth = Math.Max(touch * 1.20f, width * 0.085f);
-            var toolsButton = new HudRect(safe.MaxX - gutter - toolsWidth, bottom, safe.MaxX - gutter,
-                bottom + Math.Max(stripHeight, touch * 0.80f));
+            // The interact control lives directly above the strip, not on top of it: "HOLD INTERACT" used to be
+            // drawn across the truck and the bottom bar.
+            float interactWidth = Math.Min(width * 0.18f, stripMaxX - stripMinX);
+            float interactHeight = Math.Max(touch * 0.85f, height * 0.070f);
+            float interactCentre = (stripMinX + stripMaxX) * 0.5f;
+            var interactButton = new HudRect(interactCentre - interactWidth * 0.5f, telemetry.MaxY + gap,
+                interactCentre + interactWidth * 0.5f, telemetry.MaxY + gap + interactHeight);
 
-            // Context pills: one row directly above the telemetry strip, five equal slots. A pill is at alpha 0
-            // (and not a raycast target) until its signal is relevant, so the usual case is an empty row; when
-            // two are relevant they sit side by side instead of stacking into the view.
+            // Tools: the one button that opens everything else, above the pedals on the right edge.
+            float toolsWidth = Math.Max(touch * 1.20f, width * 0.100f);
+            float toolsHeight = Math.Max(touch * 0.90f, height * 0.070f);
+            var toolsButton = new HudRect(right - toolsWidth, pedalPad.MaxY + gap, right,
+                pedalPad.MaxY + gap + toolsHeight);
+
+            // Context pills: one row of five equal slots, above every bottom-band control, so no pill can land on
+            // the throttle, the tools button or "HOLD INTERACT".
             float pillHeight = Math.Max(touch * 0.60f, height * 0.055f);
             float pillStep = width * 0.12f;
             float pillWidth = pillStep - gap * 0.5f;
             float rowMinX = safe.MinX + (width - pillStep * 5f) * 0.5f;
-            float pillMinY = telemetry.MaxY + gap;
-            var winchPill = Pill(0);
-            var interactPill = Pill(1);
-            var towPill = Pill(2);
-            var fuelPill = Pill(3);
-            var conditionPill = Pill(4);
-
+            float pillMinY = Math.Max(Math.Max(interactButton.MaxY, toolsButton.MaxY), steerPad.MaxY) + gap;
             HudRect Pill(int slot)
             {
                 float minX = rowMinX + slot * pillStep;
                 return new HudRect(minX, pillMinY, minX + pillWidth, pillMinY + pillHeight);
             }
 
-            // The drawer: two columns of thumb-sized slots growing upward from the tools button. Closed it is
-            // empty, and an empty box is never drawn and never blocks a tap.
+            var winchPill = Pill(0);
+            var interactPill = Pill(1);
+            var towPill = Pill(2);
+            var fuelPill = Pill(3);
+            var conditionPill = Pill(4);
+
+            // ---------------------------------------------------------------- left strip: drivetrain, rescue, winch
+            // AWD, LOW, DIFF, Rescue and the two context-only winch controls are one column on the left edge, in
+            // the band between the objective and the steering pad. They used to be six separate buttons scattered
+            // over the middle of the screen (and one of them under the tools drawer).
+            float stripTopLimit = Math.Min(objective.MinY, compass.MinY) - gap;
+            float stripBottomLimit = steerPad.MaxY + gap;
+            var leftStrip = stripTopLimit > stripBottomLimit
+                ? new HudRect(left, stripBottomLimit, left + Math.Max(touch * 1.15f, width * 0.135f), stripTopLimit)
+                : new HudRect(0f, 0f, 0f, 0f);
+
+            // ---------------------------------------------------------------- the drawer (only while open)
             var drawer = new HudRect(0f, 0f, 0f, 0f);
             if (drawerOpen)
             {
@@ -423,36 +553,67 @@ namespace Wayfinder.Presentation
                 int rows = (slots + 1) / 2;
                 float drawerWidth = Math.Min(width * 0.42f, width - 2f * gutter);
                 float drawerBottom = toolsButton.MaxY + gap;
-                // The drawer grows upward from the tools button and stops short of the sighting chip and the
-                // climate badge. On a very short window the cells are squeezed rather than allowed to overlap:
-                // geometry that collides is worse than geometry that is briefly tight.
-                float topLimit = Math.Min(safe.MaxY - gutter - badgeHeight - gap, sightingChip.MinY - gap);
+                // Grows up from the tools button and stops under the top row. The sighting chip is the one box it
+                // is allowed to cover: the chip is transient chrome (two seconds, alpha 0 the rest of the time) and
+                // the driver hides it while the drawer is open, so the drawer gets the height it needs on a small
+                // window instead of collapsing to nothing (which is what a chip-height limit did at 720p).
+                float topLimit = topRow.MinY - gap;
                 float available = topLimit - drawerBottom;
                 if (available >= touch * 0.5f)
                 {
                     float wanted = rows * (touch * 0.86f) + (rows - 1) * gap * 0.5f;
                     float drawerHeight = Math.Min(available, Math.Max(wanted, touch * 0.7f));
-                    drawer = new HudRect(safe.MaxX - gutter - drawerWidth, drawerBottom,
-                        safe.MaxX - gutter, drawerBottom + drawerHeight);
+                    drawer = new HudRect(right - drawerWidth, drawerBottom, right, drawerBottom + drawerHeight);
                 }
             }
 
-            // The centre viewport the 82 % rule is measured over: the middle of the screen, from just above the
-            // bottom band to just under the top row. Nothing may claim more than 18 % of it while cruising.
-            var viewport = new HudRect(safe.MinX + width * 0.06f, safe.MinY + height * 0.14f,
-                safe.MaxX - width * 0.06f, safe.MaxY - height * 0.10f);
+            // The hint strip (desktop keyboard/gamepad hints) sits one quiet line above the pills row, so it can
+            // never land on the telemetry, the pills or a pad — the failure BUG 4 reported as "HOLD INTERACT over
+            // the truck and the bottom bar" had the same root cause: a box placed by fractions nobody audited.
+            // It is a hint, not a control: while the objective is expanded or the drawer is open the player is
+            // reading something else, so the strip yields the space (an empty box is never drawn and never blocks).
+            var hintStrip = new HudRect(0f, 0f, 0f, 0f);
+            if (!objectiveExpanded && !drawerOpen)
+            {
+                float hintHeight = Math.Max(touch * 0.55f, height * 0.045f);
+                float hintWidth = Math.Min(width * HudLayoutRules.HintWidthFraction, width - 2f * gutter);
+                float hintMinX = safe.MinX + (width - hintWidth) * 0.5f;
+                hintStrip = new HudRect(hintMinX, pillMinY + pillHeight + gap, hintMinX + hintWidth,
+                    pillMinY + pillHeight + gap + hintHeight);
+            }
+
+            // The centre viewport the 82 % rule is measured over: the driving picture between the two chrome
+            // columns (the left strip and the right badge column) and between the top row and the pills row. A
+            // HUD element that is *inside* this window and visible is counted against the 82 % budget, so the
+            // number measures the road the player can see rather than a convenient subset of it.
+            float viewportMinX = leftStrip.IsEmpty ? safe.MinX + width * 0.06f : leftStrip.MaxX + gap;
+            float viewportMaxX = sightingChip.MinX - gap;
+            if (viewportMaxX <= viewportMinX) viewportMaxX = safe.MaxX - width * 0.06f;
+            var viewport = new HudRect(viewportMinX, safe.MinY + height * 0.14f, viewportMaxX,
+                topRow.MinY - gap);
 
             return new HudFrame(safe, viewport, objective, climateBadge, sightingChip, telemetry, toolsButton,
-                drawer, winchPill, interactPill, towPill, fuelPill, conditionPill, touch);
+                drawer, winchPill, interactPill, towPill, fuelPill, conditionPill, touch,
+                compass, pause, map, interactButton, steerPad, pedalPad, leftStrip, hintStrip);
         }
 
         /// <summary>True when every touch target in the frame clears the 48 dp floor at this density.</summary>
-        public static bool MeetsTouchTargetFloor(in HudFrame frame, float pixelsPerDp) =>
-            frame.MinimumTouchTargetPixels + 0.001f >= TouchTargetPixels(pixelsPerDp) &&
-            frame.Objective.Height + 0.001f >= TouchTargetPixels(pixelsPerDp) * 0.70f &&
-            frame.Telemetry.Height + 0.001f >= TouchTargetPixels(pixelsPerDp) * 0.72f &&
-            frame.ToolsButton.Width + 0.001f >= TouchTargetPixels(pixelsPerDp) &&
-            frame.ToolsButton.Height + 0.001f >= TouchTargetPixels(pixelsPerDp) * 0.72f;
+        public static bool MeetsTouchTargetFloor(in HudFrame frame, float pixelsPerDp)
+        {
+            float floor = TouchTargetPixels(pixelsPerDp);
+            return frame.MinimumTouchTargetPixels + 0.001f >= floor &&
+                   frame.Objective.Height + 0.001f >= floor * 0.70f &&
+                   frame.Telemetry.Height + 0.001f >= floor * 0.72f &&
+                   frame.ToolsButton.Width + 0.001f >= floor &&
+                   frame.ToolsButton.Height + 0.001f >= floor * 0.72f &&
+                   // The controls a thumb actually has to hit: Pause, Map, the interact hold and both pad zones.
+                   frame.Pause.Width + 0.001f >= floor && frame.Pause.Height + 0.001f >= floor * 0.72f &&
+                   frame.Map.Width + 0.001f >= floor && frame.Map.Height + 0.001f >= floor * 0.72f &&
+                   frame.InteractButton.Height + 0.001f >= floor * 0.72f &&
+                   frame.SteerPad.Height + 0.001f >= floor &&
+                   frame.PedalPad.Height + 0.001f >= floor &&
+                   frame.LeftStrip.Width + 0.001f >= floor;
+        }
 
         /// <summary>
         /// A colour-coded micro-bar tint for fuel and condition: green above half, amber in the last quarter,

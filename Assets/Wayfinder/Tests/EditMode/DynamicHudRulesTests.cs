@@ -195,20 +195,23 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void TheSightingChipSitsBelowThePillAndNeverTouchesIt()
+        public void TheSightingChipHangsUnderTheClimateBadgeAndNeverTouchesThePill()
         {
+            // BUG 4: the chip moved from under the objective to under the climate badge, because the top row is
+            // now objective | compass | Pause | Map and the right column owns everything below it.
             foreach (var screen in new[] { (PhoneWide, PhoneWideH), (PhoneSmallW, PhoneSmallH) })
             {
-                var collapsed = DynamicHudRules.Layout(Safe(screen.Item1, screen.Item2), false, false, 2.5f);
-                Assert.IsFalse(collapsed.Objective.Overlaps(collapsed.SightingChip));
-                Assert.LessOrEqual(collapsed.SightingChip.MaxY, collapsed.Objective.MinY + 0.001f,
-                    "the chip hangs under the objective pill");
-                var expanded = DynamicHudRules.Layout(Safe(screen.Item1, screen.Item2), true, false, 2.5f);
-                Assert.IsFalse(expanded.Objective.Overlaps(expanded.SightingChip),
-                    "expanding the objective pushes the chip down, it does not cover it");
-                Assert.LessOrEqual(expanded.SightingChip.MaxY, expanded.Objective.MinY + 0.001f);
-                Assert.Less(expanded.Objective.Height, expanded.Safe.Height * 0.35f,
-                    "even expanded, the pill is a pill, not a panel");
+                foreach (bool expanded in new[] { false, true })
+                {
+                    var frame = DynamicHudRules.Layout(Safe(screen.Item1, screen.Item2), expanded, false, 2.5f);
+                    Assert.IsFalse(frame.Objective.Overlaps(frame.SightingChip));
+                    Assert.LessOrEqual(frame.SightingChip.MaxY, frame.ClimateBadge.MinY + 0.001f,
+                        "the chip hangs under the climate badge");
+                    Assert.LessOrEqual(frame.ClimateBadge.MaxY, frame.Pause.MinY + 0.001f,
+                        "and the badge hangs under Pause, so 19 C can never sit on it again");
+                    Assert.Less(frame.Objective.Height, frame.Safe.Height * 0.35f,
+                        "even expanded, the pill is a pill, not a panel");
+                }
             }
         }
 
@@ -266,17 +269,25 @@ namespace Wayfinder.Tests
         }
 
         [Test]
-        public void TheBottomBandStartsAboveTheThumbPads()
+        public void TheBottomBandPutsTelemetryBetweenTheThumbsAndEverythingElseAbove()
         {
-            // The steering buttons and pedals own the bottom quarter of the screen; the telemetry strip and the
-            // tools button must sit above that, or a thumb press on the throttle lands on the HUD instead.
+            // BUG 4: the clean HUD puts the telemetry strip *between* the two thumb zones (left steering, right
+            // pedals) instead of above them, which is the only arrangement where the speed is readable while both
+            // thumbs are down. The pads are boxes in the same frame, so "between" is proved, not asserted.
             var frame = DynamicHudRules.Layout(Safe(PhoneWide, PhoneWideH), false, false, 2.5f);
-            float padsTop = PhoneWideH * HudLayoutRules.LeftStackBottomFraction;
-            Assert.GreaterOrEqual(frame.Telemetry.MinY + 0.001f, padsTop,
-                "the telemetry strip must clear the touch pads");
-            Assert.GreaterOrEqual(frame.ToolsButton.MinY + 0.001f, padsTop);
+            float thumbBand = PhoneWideH * HudLayoutRules.LeftStackBottomFraction;
+
+            Assert.LessOrEqual(frame.SteerPad.MaxY + 0.001f, thumbBand + frame.Safe.Height * 0.06f,
+                "the steering pad stays inside the bottom band");
+            Assert.LessOrEqual(frame.PedalPad.MaxY + 0.001f, thumbBand + frame.Safe.Height * 0.06f);
+            Assert.Greater(frame.Telemetry.MinX, frame.SteerPad.MaxX, "the strip starts right of the steering pad");
+            Assert.Less(frame.Telemetry.MaxX, frame.PedalPad.MinX, "and ends left of the pedals");
+            Assert.IsFalse(frame.Telemetry.Overlaps(frame.SteerPad));
+            Assert.IsFalse(frame.Telemetry.Overlaps(frame.PedalPad));
             Assert.Greater(frame.Telemetry.CenterX, PhoneWide * 0.45f);
             Assert.Less(frame.Telemetry.CenterX, PhoneWide * 0.55f);
+            Assert.GreaterOrEqual(frame.ToolsButton.MinY, frame.PedalPad.MaxY,
+                "the tools button sits above the pedals, not on them");
             Assert.Greater(frame.ToolsButton.CenterX, PhoneWide * 0.75f, "the tools button is a thumb away");
         }
 

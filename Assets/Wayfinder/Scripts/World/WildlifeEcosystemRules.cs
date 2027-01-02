@@ -197,8 +197,10 @@ namespace Wayfinder.World
         public const float FishScatterSeconds = 4.5f;
 
         /// <summary>Spawn search: animals are placed within this ring of the rig, and go home beyond it.</summary>
-        public const float SpawnMinRadiusMeters = 26f;
-        public const float SpawnMaxRadiusMeters = 110f;
+        // Close enough to be seen from the driver's seat, far enough that nothing pops in on the bonnet. The phone
+        // build looked empty because the herd seeded 26-110 m out: at 100 m a deer is nine pixels tall.
+        public const float SpawnMinRadiusMeters = 15f;
+        public const float SpawnMaxRadiusMeters = 65f;
         /// <summary>Attempts per animal before it simply is not spawned (deterministic, no retry storm).</summary>
         public const int SpawnAttempts = 24;
         /// <summary>Beyond this from home, a fleeing animal turns into a trotting one.</summary>
