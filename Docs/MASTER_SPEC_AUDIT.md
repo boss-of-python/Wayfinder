@@ -25,7 +25,7 @@ Status legend:
 | ISS-012 | P1 | Partial | Dev/editor digit keys on; VerticalSlice and WorldShell capture commands exist. **Open:** a real LEVEL 0 baseline PNG + JSON needs the Unity editor. |
 | ISS-013 | P1 | Partial | Rounded box mesh, per-instance tint via `SetVectorArray`, instance and draw counts exposed. LOD silhouettes are not visually verified. |
 | ISS-014 | P1 | Done | `ForestSceneryPlanner` takes `sampleHeightY`; near, mid and treeline layers; `GroundHeightAt` wired in the view. |
-| ISS-015 | P1 | Partial | Ground, walls and hero paint are PBR. `SceneBuilder` still uses flat `Material(Color)` for streamer props, winch anchor, tyre and cargo (lines ~682, 683, 893, 1026, 1027). |
+| ISS-015 | P1 | Done | **Closed this pass:** every greybox `Material(Color)` call (streamer props, winch anchor, tyres, wheels, cargo, fleet showcase) already builds a URP Lit material from a catalogued PBR id. The colour→id mapping is now the pure rule `Scripts/Presentation/VisualFidelity/GreyboxPbrRules.cs` (`IdForGreybox`), which `SceneBuilder.PbrIdForColor` delegates to. Guards: `Tests/EditMode/Iss015GreyboxPbrTests.cs` (216-colour grid, known scene colours, NaN/out-of-range inputs, `PbrCatalog.Validate`, source routing). **Open finding (not changed, LEVEL 0 parity):** the tyre and wheel greybox colours (`.11/.12/.13`, `.10/.11/.12`) fall into the bluish branch and resolve to `painted_metal` (metalness 1.0), so rubber reads as metal. Fixing it changes LEVEL 0 output and needs an owner parity decision; tracked under the vehicle-material item. **Second finding:** the `sand_dune` branch is unreachable for strongly warm yellows, because the earlier brownish rule (`r > g·1.12`) claims them first (e.g. `.80/.70/.20` → `dirt_trail`); only paler yellows reach sand. Also left unchanged for LEVEL 0 parity. |
 | ISS-016 | P1 | Done | `Skybox/Procedural` material, `DynamicGI.UpdateEnvironment()`, exponential `HeightFog` with horizon colour (LEVEL 3+). |
 | ISS-017 | P1 | Done | `UrpAmbientOcclusionSetup` attaches SSAO to `WayfinderRenderer`; `AmbientOcclusionController` sets `DirectLightingStrength = 0`; `VehicleGroundShadow` under each rig. Look is Unity-unverified (KI-057). |
 | ISS-018 | P1 | Partial | `WetGroundApplication` drives `_WayfinderWetness` and probe refresh; ripple normals in `WayfinderGroundLit`. **Open:** the High-tier planar reflection pass (mirrored camera) is not implemented. |
@@ -53,8 +53,8 @@ Status legend:
 
 ## Totals
 
-- **Done:** 16 (ISS-001–011, 014, 016, 017, 019, 028)
-- **Partial:** 12 (ISS-012, 013, 015, 018, 020, 021, 022, 026, 030, 032, 033, 039)
+- **Done:** 17 (ISS-001–011, 014, 015, 016, 017, 019, 028)
+- **Partial:** 11 (ISS-012, 013, 018, 020, 021, 022, 026, 030, 032, 033, 039)
 - **Open:** 11 (ISS-023, 024, 025, 027, 029, 031, 034, 035, 036, 037, 038)
 
 ## Gated on a physical Moto G45 / iOS device or the Unity editor

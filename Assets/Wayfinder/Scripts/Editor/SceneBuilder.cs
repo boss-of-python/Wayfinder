@@ -1095,20 +1095,8 @@ namespace Wayfinder.Editor
         /// yellows as sand, and neutral greys split by brightness into asphalt,
         /// granite, paving and packed snow.
         /// </summary>
-        static string PbrIdForColor(Color color)
-        {
-            float luma = .299f * color.r + .587f * color.g + .114f * color.b;
-            bool greenish = color.g > color.r * 1.08f && color.g > color.b * 1.08f;
-            bool brownish = color.r > color.g * 1.12f && color.g >= color.b * .95f;
-            bool bluish = color.b > color.r * 1.12f && color.b > color.g * 1.04f;
-            if (greenish || brownish) return luma < .22f ? "mud_wetland" : "dirt_trail";
-            if (bluish) return luma < .30f ? "painted_metal" : "concrete_paving";
-            if (color.r > .55f && color.g > .45f && color.b < .38f) return "sand_dune";
-            if (luma < .18f) return "asphalt_broken";
-            if (luma < .45f) return "granite_rock";
-            if (luma < .70f) return "concrete_paving";
-            return "snow_packed";
-        }
+        static string PbrIdForColor(Color color) =>
+            Wayfinder.Presentation.GreyboxPbrRules.IdForGreybox(color.r, color.g, color.b);
 
         /// <summary>
         /// Creates (or refreshes) a URP Lit material whose maps come from

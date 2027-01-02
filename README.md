@@ -58,8 +58,8 @@ runtime integration, Unity/device gates, final assets and signed AAB packaging r
 - **Verified without Unity (headless C#):** every non-Unity assembly (Core, Simulation, World,
   Progression, Persistence, Campaign, Platform glue) and every Unity-dependent assembly through a
   stub type-check compile with a real Roslyn C# 9 compiler at warning level 4, pass a .NET
-  Standard 2.1 API-profile check, and **all 961 EditMode NUnit tests pass** (188 at the 15 Oct
-  batches, 366 after the visual ladder, 405 after Phase D + the language pipeline, 937 after the photoreal and master-spec audit passes, 961 after the lifelike-wildlife pass) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in
+  Standard 2.1 API-profile check, and **all 967 EditMode NUnit tests pass** (188 at the 15 Oct
+  batches, 366 after the visual ladder, 405 after Phase D + the language pipeline, 937 after the photoreal and master-spec audit passes, 961 after the lifelike-wildlife pass, 967 after the ISS-015 pass) (`python3 Tools/Build/headless_cs.py all`; raw artifacts in
   `Docs/evidence/headless-cs/`, write-ups in `Docs/EVIDENCE_CS_HEADLESS.md` and
   `Docs/UNITY_HANDOFF.md`). `python3 Tools/Build/unity_type_check.py` type-checks all **12
   assemblies** against hand-written Unity/URP stubs. Running the tests found and fixed a
